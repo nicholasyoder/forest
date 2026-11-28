@@ -72,26 +72,47 @@ bool XdgActivation::eventFilter(QObject *watched, QEvent *event) {
 }
 
 static ::wl_surface *surfaceOf(QWidget *widget) {
-    QWindow *window = widget->window()->windowHandle();
+    QWindow *window = widget ? widget->window()->windowHandle() : nullptr;
     auto *waylandWindow = window ? dynamic_cast<QtWaylandClient::QWaylandWindow*>(window->handle()) : nullptr;
     return waylandWindow ? waylandWindow->wlSurface() : nullptr;
 }
 
-void XdgActivation::request(QWidget *source) {
+XdgActivationToken *XdgActivation::mint(QWidget *source) {
     auto *app = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();
     ::wl_surface *surface = surfaceOf(source);
-    if (!isActive() || !app || !surface)
+    if (!isActive() || !app || !app->lastInputSeat() || !surface)
+        return nullptr;
+
+    auto *token = new XdgActivationToken(get_activation_token());
+    token->set_serial(app->lastInputSerial(), app->lastInputSeat());
+    token->set_surface(surface);
+    token->commit();
+    return token;
+}
+
+void XdgActivation::request(QWidget *source) {
+    XdgActivationToken *token = mint(source);
+    if (!token)
         return;
 
     delete pending;
-    pending = new XdgActivationToken(get_activation_token());
-    pending->set_serial(app->lastInputSerial(), app->lastInputSeat());
-    pending->set_surface(surface);
-    pending->commit();
+    pending = token;
     // `triggered` runs inside this same event; anything left after it was not a launch.
     QTimer::singleShot(0, pending.data(), [this, token = pending.data()](){
         if (pending == token)
             token->deleteLater();
+    });
+}
+
+void XdgActivation::requestToken(QWidget *source, const std::function<void(const QString &)> &callback) {
+    XdgActivationToken *token = mint(source);
+    if (!token) {
+        callback(QString());
+        return;
+    }
+    connect(token, &XdgActivationToken::done, token, [token, callback](){
+        callback(token->token);
+        token->deleteLater();
     });
 }
 

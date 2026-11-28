@@ -2,6 +2,10 @@
 
 #include "notify.h"
 
+#include <QPointer>
+
+#include "xdgactivation.h"
+
 namespace {
 constexpr int max_visible = 5;
 constexpr char startup_property[] = "forestStartupOverlay"; // set by forest while its startup overlay is up
@@ -17,6 +21,7 @@ notify::~notify()
 
 void notify::setup()
 {
+    XdgActivation::instance(); // binds asynchronously; must be ready by the first click
     held = qApp->property(startup_property).toBool();
     if (held)
         qApp->installEventFilter(this);
@@ -54,9 +59,21 @@ uint notify::show_notification(
     npop->set_resident(resident);
     connect(npop, &notifypopup::readyToClose, this, &notify::close_popup);
     connect(npop, &notifypopup::actionInvoked, this, [this, npop](uint id, const QString &key) {
-        emit ActionInvoked(id, key);
+        if (dismissing.contains(id))
+            return;
         if (!npop->resident())
-            close_popup(id, Dismissed);
+            dismissing.insert(id);
+        // Request the token while the popup surface still has pointer focus, before closing it.
+        XdgActivation::instance()->requestToken(npop, [self = QPointer<notify>(this), guard = QPointer<notifypopup>(npop), id, key](const QString &token) {
+            if (!self || !guard || self->popuphash.value(id) != guard)
+                return;
+            self->dismissing.remove(id);
+            if (!token.isEmpty())
+                emit self->ActivationToken(id, token);
+            emit self->ActionInvoked(id, key);
+            if (!guard->resident())
+                self->close_popup(id, Dismissed);
+        });
     });
     connect(npop, &notifypopup::heightChanged, this, &notify::restack);
     popuphash[id] = npop;
@@ -114,6 +131,7 @@ bool notify::close_popup(uint id, uint reason){
 }
 
 void notify::remove_popup(uint id){
+    dismissing.remove(id);
     notifypopup *npop = popuphash.take(id);
     if (npop) {
         stack.removeOne(npop);

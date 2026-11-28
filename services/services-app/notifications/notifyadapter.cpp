@@ -24,7 +24,7 @@ void notifyadapter::GetServerInformation(QString &name, QString &vendor, QString
 void notifyadapter::CloseNotification(uint id)
 {
     if (!service->close_popup(id, notify::ClosedByCall))
-        sendErrorReply(QDBusError::InvalidArgs, "No notification with that id");
+        service->sendErrorReply(QDBusError::InvalidArgs, "No notification with that id");
 }
 
 uint notifyadapter::Notify(const QString &app_name, uint replaces_id, const QString &app_icon, const QString &summary,

@@ -8,7 +8,7 @@
 
 class notify;
 
-class notifyadapter : public QDBusAbstractAdaptor, protected QDBusContext
+class notifyadapter : public QDBusAbstractAdaptor
 {
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "org.freedesktop.Notifications")
@@ -27,6 +27,7 @@ signals:
     // Relayed from notify by setAutoRelaySignals().
     void NotificationClosed(uint id, uint reason);
     void ActionInvoked(uint id, const QString &action_key);
+    void ActivationToken(uint id, const QString &activation_token);
 
 private:
     notify *service;
