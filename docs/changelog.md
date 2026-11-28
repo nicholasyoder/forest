@@ -3,6 +3,8 @@ Changelog
 ============
 
 * Unreleased
+  - Send an xdg-activation token (`ActivationToken`) when clicking a notification or its action buttons so the notifying app can raise and focus its window
+  - Fix a crash when a client calls `CloseNotification` on an already-closed notification id
   - Add an Icons settings page (Appearance → Icons) and sync the icon theme, light/dark color scheme, palette and accent colour live to Qt 6, GTK, libadwaita and Flatpak apps via a Forest Qt platform-theme plugin and GSettings, replacing `qt6ct`
   - Rework desktop icons: changes to `~/Desktop` update only the affected icons, icons keep clear of panels and never pile up when the grid is full, and dragging icons out to other apps now works
   - Add a Desktop Icons settings page (visibility, icon size, grid spacing, sorting and auto-arrange, single-click, hidden files, and Home/Trash/Computer shortcuts) and a Sort by desktop menu

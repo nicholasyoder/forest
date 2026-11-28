@@ -27,6 +27,8 @@ public:
     void watch(QAction *action);
     // Request a token from `source`'s surface; call in the input handler, before hiding a popup.
     void request(QWidget *source);
+    // Request a token from `source`'s surface and pass it to `callback` (empty if unavailable).
+    void requestToken(QWidget *source, const std::function<void(const QString &)> &callback);
     // Uses the token requested during the current input event, if any.
     void launch(const QString &program, const QStringList &arguments);
     // For launchers that spawn the process themselves (XdgDesktopFile): runs
@@ -42,6 +44,7 @@ protected:
 
 private:
     XdgActivation();
+    XdgActivationToken *mint(QWidget *source);
 
     QPointer<XdgActivationToken> pending;
 };

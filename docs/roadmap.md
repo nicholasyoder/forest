@@ -16,10 +16,6 @@ rather than designing it here ahead of time. Small fixes don't need a plan doc.
 
 Pairs with Biome 0.4.0.
 
-- **Notification `ActivationToken`.** Spec 1.2 signal sent before
-  `ActionInvoked` so the client can raise its window via xdg-activation.
-  Without it, clicking e.g. a browser notification may not focus the browser.
-  Needs a way to get an xdg-activation token from Qt for the popup's surface.
 - **More notification hints.** `urgency` (styling; critical shouldn't time
   out), `image-data` / `image-path`, `transient`, `category`/`desktop-entry`
   (better app icon/name lookup).
