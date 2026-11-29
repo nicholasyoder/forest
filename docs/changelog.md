@@ -3,6 +3,7 @@ Changelog
 ============
 
 * Unreleased
+  - Add custom accent colour selection (presets, colour picker and reset to theme default) on Appearance → Theme, syncing live across Forest, Qt 6 apps, Biome's Alt-Tab/snap highlights, and GSettings
   - Window list icon lookup now falls back to `StartupWMClass` and prefers visible desktop entries over `NoDisplay=true` ones
   - Consolidate theme stylesheets onto palette-driven colours and consistent camelCase widget selectors, fix Circle theme scrollbar handles and Light theme wallpaper preview borders, and make panel icon sizes follow theme overrides live
   - Recolor symbolic and `current-color-scheme` SVG icons (including app tray icons in `hicolor`) to match the active light or dark theme

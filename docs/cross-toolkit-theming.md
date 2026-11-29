@@ -1,15 +1,49 @@
-# Cross-Toolkit Theming (research)
+# Cross-Toolkit Theming
 
-Research notes (2026-10) on making third-party Qt, GTK and other apps match
-Forest/Biome. The colors & icons stage is implemented via Forest's Qt 6
-platform-theme plugin (`platformtheme/`, `QT_QPA_PLATFORMTHEME=forest`,
-replacing `qt6ct`) plus `toolkitsync.h` (GSettings + `settings.ini` +
-`xdg-desktop-portal-gtk`); control shapes are not scheduled.
-See "Direction" for the decisions so far.
+Research and status notes on making third-party Qt, GTK and other apps match
+Forest/Biome. See "Current status" for what's implemented and where gaps remain,
+and "Direction" for the longer-term plan.
 
-Today Forest's QSS themes (`usr/share/forest/themes/`) only style Forest's own
-processes. The `usr/share/themes/Forest*/` dirs are GTK2 `gtkrc` + Openbox
-themes: GTK2 is obsolete, so they aren't a useful starting point.
+## Current status
+
+Implemented (colors, accent, icons, fonts — control shapes are unscheduled):
+
+- **Shared theme format (`library/forest-theme`, `forest-theme-devel`):**
+  parses `theme.conf` (`parent_themes`, `[Palette]`, `color_scheme`) and
+  per-layer QSS. Shared by Forest (`fstyleloader`), the Qt platform-theme
+  plugin, and Biome (`[Theme] dir/name/accent` in `Biome.conf`, styling
+  decorations and Alt-Tab/snap highlights live).
+- **Qt 6 (`platformtheme/`, `QT_QPA_PLATFORMTHEME=forest`, replacing `qt6ct`):**
+  watches `Forest.conf` (`theme`, `accent_color`, `icon_theme`) and live-reloads
+  `QPalette` (including `Highlight`, `Accent`, contrasting `HighlightedText`,
+  and derived `Inactive`/`Disabled` roles), `colorScheme()`, fonts, icon theme,
+  and symbolic / `current-color-scheme` SVG icon recoloring (`ForestIconEngine`).
+- **Settings UI:** Appearance → Theme (theme + accent presets, custom RGB colour
+  picker, reset to theme default) and Appearance → Icons.
+- **GTK / portal sync (`library/fstyleloader/toolkitsync.h`):** writes GSettings
+  (`org.gnome.desktop.interface` `color-scheme`, nearest GNOME `accent-color`,
+  `gtk-theme`, `icon-theme`), `gtk-3.0/settings.ini`, `gtk-4.0/settings.ini`,
+  and `.gtkrc-2.0`.
+
+Known gaps in the colors/accent stage:
+
+- **GTK 4 / libadwaita / Flatpak / browsers accent colour:** `xdg-desktop-portal-gtk`
+  (1.15.3) only exposes `color-scheme` and `contrast` on
+  `org.freedesktop.appearance` — it omits `accent-color`. Because libadwaita and
+  GTK 4 prefer the portal over GSettings whenever `xdg-desktop-portal` is
+  running (only falling back to `org.gnome.desktop.interface accent-color` with
+  `ADW_DISABLE_PORTAL=1`), they report `system-supports-accent-colors = false`
+  and stay blue. Fixing this (and supporting arbitrary RGB rather than GNOME's
+  9-colour enum) requires a Forest `org.freedesktop.impl.portal.Settings`
+  backend (tracked in `docs/roadmap.md`).
+- **GTK 3 accent colour:** GTK 3's built-in `Adwaita` / `Adwaita-dark` hardcodes
+  literal `#15539e` / `#3584e4` blue hex values throughout its CSS and does not
+  read `accent-color`. GTK 3 apps (e.g. `gnome-disks`) stay blue on built-in
+  Adwaita until paired with a recolorable GTK 3 theme (such as `adw-gtk3` or a
+  Forest GTK 3 theme).
+
+`usr/share/themes/Forest/` is a legacy GTK2 `gtkrc`; GTK2 is obsolete, so it
+isn't a useful starting point for future GTK3/GTK4 themes.
 
 ## Direction
 
@@ -49,14 +83,14 @@ Options for the control-shape stage:
 - **Kvantum theme**: SVG + config driving an existing Qt style engine.
   Faster to start, less precise, adds a dependency.
 
-Either way, deliver it with a **Forest platform-theme plugin**, which Wayland
-Forest likely needs anyway (fonts, icons, color scheme, maybe file dialogs;
-see the roadmap's icon theme setting). Forest's own apps could then drop much
+Either way, deliver it through the existing **Forest platform-theme plugin**
+(`platformtheme/`, which already handles palette, accent, color scheme, fonts,
+icon theme and symbolic icon recoloring). Forest's own apps could then drop much
 of their QSS for standard controls and keep QSS for Forest-specific widgets
 (panel, desk buttons, etc).
 
-For the colors stage, the platform theme only needs to provide a palette and
-color scheme (Fusion draws with the palette).
+For the implemented colors stage, the platform theme provides the palette and
+color scheme and Fusion draws with them.
 
 ## GTK
 
@@ -68,7 +102,11 @@ color scheme (Fusion draws with the palette).
 - GTK3 and GTK4 use different CSS node names, so it's effectively two
   stylesheets to maintain.
 - Plain GTK3/GTK4 apps use the theme named by `gtk-theme-name` (gsettings /
-  `settings.ini` / portal).
+  `settings.ini` / portal). Built-in GTK3 `Adwaita` / `Adwaita-dark` bakes
+  literal blue hex values (`#15539e`, `#3584e4`) into its CSS rather than
+  reading `accent-color` or a single `@theme_selected_bg_color` variable, so
+  GTK3 apps need a recolorable theme (e.g. `adw-gtk3` or a Forest theme) to
+  follow the accent color.
 
 ### libadwaita
 
@@ -77,7 +115,11 @@ ignores the GTK theme name. Options, most to least supported:
 
 1. **Officially supported:** color scheme (dark/light), accent color
    (libadwaita 1.6+) and contrast, read from the xdg-desktop-portal Settings
-   interface. **This is the chosen approach.**
+   interface. **This is the chosen approach.** Note that when
+   `xdg-desktop-portal` is running, libadwaita reads `accent-color` from the
+   portal and ignores GSettings; since `xdg-desktop-portal-gtk` omits
+   `org.freedesktop.appearance` `accent-color`, a Forest Settings portal
+   backend is required for libadwaita accents to actually apply.
 2. **`~/.config/gtk-4.0/gtk.css` recoloring:** layered on top of libadwaita's
    stylesheet; redefining its named colors (`window_bg_color`,
    `headerbar_bg_color`, etc.) is fairly robust. Unsupported but low-risk.
@@ -89,9 +131,9 @@ ignores the GTK theme name. Options, most to least supported:
 ## Everything else
 
 - **Titlebars** are probably the most visible inconsistency. GTK/libadwaita
-  apps draw their own (headerbars) and won't take Biome's. Qt apps can use
-  server-side decorations if Biome offers them via `xdg-decoration`. See the
-  roadmap item on theming Biome's decorations from Forest themes.
+  apps draw their own (headerbars) and won't take Biome's. Qt and other SSD
+  apps get Biome's decorations via `xdg-decoration`, styled directly from
+  Forest themes (`biome.css` + `shared.css` + `[Theme] accent`).
 - **Electron/Chromium, Firefox** mostly read color scheme and accent from the
   portal/GTK settings. Page content is the app's own.
 - **Flatpak**: host themes aren't visible in the sandbox. A GTK theme must be
@@ -101,8 +143,10 @@ ignores the GTK theme name. Options, most to least supported:
   toolkits, so they're cheap.
 - **Delivering settings on Wayland:** GTK and Qt both read `color-scheme`,
   `accent-color` and `contrast` (`org.freedesktop.appearance`) from the
-  portal Settings interface. Forest needs to supply these: a portal backend,
-  or gsettings plus xdg-desktop-portal-gtk. That's the standard interface, so
+  portal Settings interface. Today `toolkitsync.h` + `xdg-desktop-portal-gtk`
+  only delivers `color-scheme` and `contrast` on that interface (not
+  `accent-color`); a Forest Settings portal backend (on the roadmap) will cover
+  all three, including arbitrary RGB accents. That's the standard interface, so
   it fits the Forest/Biome decoupling goal.
 
 ## Achievable tiers

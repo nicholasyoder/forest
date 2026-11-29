@@ -161,4 +161,20 @@ inline QColor accentColor(const QString &dir, const QStringList &layers) {
     return accent;
 }
 
+// Contrasting foreground (dark or white) for text/icons drawn over `accent`.
+inline QColor highlightedTextFor(const QColor &accent) {
+    const int luma = (299 * accent.red() + 587 * accent.green() + 114 * accent.blue()) / 1000;
+    return luma > 170 ? QColor(0x1e, 0x1e, 0x1e) : QColor(Qt::white);
+}
+
+// Overrides Highlight, Accent and HighlightedText on `pal` when `accent` is valid.
+inline void applyAccent(QPalette &pal, const QColor &accent) {
+    if (!accent.isValid())
+        return;
+    const QColor opaque(accent.red(), accent.green(), accent.blue());
+    pal.setColor(QPalette::All, QPalette::Highlight, opaque);
+    pal.setColor(QPalette::All, QPalette::Accent, opaque);
+    pal.setColor(QPalette::All, QPalette::HighlightedText, highlightedTextFor(opaque));
+}
+
 } // namespace foresttheme

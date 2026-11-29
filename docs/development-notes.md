@@ -51,7 +51,7 @@ Behaviour worth knowing:
   the heads that are still connected.
 - **Biome persists every successful protocol apply** (from any client) to
   `[Outputs]` in `~/.config/Biome/Biome.conf` and restores it at startup.
-  Forest's only write to that file is `[Theme] name` (theme page).
+  Forest's only writes to that file are `[Theme] name` and `accent` (theme page).
 - **Profile hotkeys** are ordinary `[hotkeys]` entries with
   `DBUS:…,method=applyProfile,arg=<profile id>` (or `nextProfile`),
   parsed/formatted by `library/hotkeyconfig`. Renaming a profile updates
