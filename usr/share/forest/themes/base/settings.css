@@ -378,3 +378,33 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
     color: #c0392b;
     margin-bottom: 5px;
 }
+
+#NightLightTempSlider::groove:horizontal {
+    height: 6px;
+    border-radius: 3px;
+    border: 1px solid palette(mid);
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+                                stop:0 #ff8a2b, stop:0.5 #ffd5a8, stop:1 #f2f6ff);
+}
+
+#NightLightTempSlider::groove:horizontal:disabled {
+    background: palette(mid);
+}
+
+#NightLightTempSlider::handle:horizontal {
+    width: 14px;
+    height: 14px;
+    margin: -5px 0;
+    border-radius: 7px;
+    background: palette(button);
+    border: 1px solid palette(mid);
+}
+
+#NightLightTempSlider::handle:horizontal:hover,
+#NightLightTempSlider::handle:horizontal:pressed {
+    border-color: palette(highlight);
+}
+
+#NightLightTempValue {
+    color: palette(placeholder-text);
+}

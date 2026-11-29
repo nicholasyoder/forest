@@ -11,6 +11,7 @@
 #include "iconthemesettings.h"
 #include "cursorthemesettings.h"
 #include "displays/displayspage.h"
+#include "displays/nightlightpage.h"
 #include "loginsettings.h"
 
 class SystemSettings : public QObject, settings_plugin_interface
@@ -31,6 +32,7 @@ private:
     ForestThemeSettings *forest_theme_settings = nullptr;
     IconThemeSettings *icon_theme_settings = nullptr;
     DisplaysPage *displays_page = nullptr;
+    NightLightPage *night_light_page = nullptr;
     LoginSettings *login_settings = nullptr;
 };
 

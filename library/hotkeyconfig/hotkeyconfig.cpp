@@ -63,10 +63,17 @@ QList<BuiltinHotkeyAction> builtinActions(){
     const QString menu = "/org/forest/panel/mainmenu";
     const QString volume = "/org/forest/panel/volume";
     const QString volumeNote = "Needs the Volume panel plugin";
+    DBusHotkeyAction toggleNightLight;
+    toggleNightLight.service = "org.forest";
+    toggleNightLight.path = "/org/forest/nightlight";
+    toggleNightLight.interface = "org.forest.nightlight";
+    toggleNightLight.method = "toggle";
+
     return {
         {"Toggle main menu", forestAction(menu, "togglemenu", true), {}},
         {"Show main menu", forestAction(menu, "showmenu", true), {}},
         {"Show desktop", forestAction("/org/forest/showdesktop", "toggle"), {}},
+        {"Toggle Night Light", toggleNightLight, {}},
         {"Volume up", forestAction(volume, "volumeup"), volumeNote},
         {"Volume down", forestAction(volume, "volumedown"), volumeNote},
         {"Toggle mute", forestAction(volume, "togglemuted"), volumeNote},
