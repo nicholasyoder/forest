@@ -17,9 +17,17 @@
 class menuitem : public QFrame
 {
     Q_OBJECT
+    Q_PROPERTY(QSize iconSize READ iconSize WRITE setIconSize)
 
 public:
     menuitem(QUuid id, QIcon icon, QString text);
+
+    QSize iconSize() const { return itemIconSize; }
+    void setIconSize(const QSize &size) {
+        if (size == itemIconSize) return;
+        itemIconSize = size;
+        update();
+    }
 
 signals:
     void activated(QUuid id, ITEM_EVENT eventtype, QEvent *event);
@@ -44,7 +52,7 @@ private:
     QUuid itemID;
     QIcon itemIcon;
     QString itemText;
-    QSize itemIconSize;
+    QSize itemIconSize{16, 16};
     bool itemSelected = false;
     bool allowDrag = false;
     QPoint dragStartPos;

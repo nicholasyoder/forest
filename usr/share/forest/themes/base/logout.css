@@ -1,17 +1,27 @@
-#logout_MainWindow {
-    background: grey;
+#logoutWindow {
+    background: palette(window);
+    border: 1px solid palette(mid);
     padding: 8px;
 }
 
-#logout_TitleLabel {
+#logoutTitle {
     margin: 0px 0px 0px 8px;
 }
 
-#logout_MainWindow iconbutton {
+#logoutTitle, #logoutWindow iconbutton QLabel {
+    color: palette(text);
+}
+
+#logoutWindow iconbutton {
+    border: 1px solid transparent;
     min-width: 90px;
 }
 
-#logout_MainWindow iconbutton#logout_CloseButton {
+#logoutWindow iconbutton QLabel:disabled {
+    color: palette(placeholder-text);
+}
+
+#logoutWindow iconbutton#logoutCloseButton {
     min-width: 10px;
     margin: 0px 0px 8px 0px;
 }

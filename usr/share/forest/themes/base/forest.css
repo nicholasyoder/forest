@@ -1,5 +1,5 @@
 #panel {
-    background: grey;
+    background: palette(window);
     min-height: 30;
     max-height: 30;
     padding: 3px;
@@ -8,28 +8,33 @@
 #panelSeparator {
     min-width: 1px;
     max-width: 1px;
-    margin: 3px;
-    background: black;
+    margin: 2px 4px;
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1,
+        stop:0 rgba(0,0,0, 0%),
+        stop:0.15 rgba(100,100,100, 80%),
+        stop:0.85 rgba(100,100,100, 80%),
+        stop:1 rgba(0,0,0, 0%));
 }
 
 #panelButton {
-    height: auto;
     font-size: 10pt;
+    border: 1px solid transparent;
+    color: palette(text);
 }
 
 #panelButton[buttontype="Custom"] {
-    text-align: center; 
+    text-align: center;
     padding: 2px;
 }
 
 #panelButton[buttontype="Icon"] {
-    text-align: center; 
+    text-align: center;
     min-width: 28px;
-    icon-size: 22px;
+    qproperty-iconSize: 22px 22px;
 }
 
 #panelButton[buttontype="Text"] {
-    text-align: center; 
+    text-align: center;
     padding-left: 3px;
     padding-right: 3px;
     min-width: 20px;
@@ -40,35 +45,76 @@
     padding-left: 3px;
     padding-right: 3px;
     margin-right: 3px;
-    icon-size: 22px;
+    qproperty-iconSize: 22px 22px;
 }
 
-#deskButton {
+#panelDeskButton {
     min-width: 20px;
     max-width: 20px;
     margin: 1px;
-    border: 1px solid;
+    border: 1px solid palette(placeholder-text);
 }
 
-#deskWindow {
-    border: 1px solid;
+#panelDeskWindow {
+    border: 1px solid palette(placeholder-text);
+    background: palette(mid);
 }
 
-#popup {
-    background: grey;
+#panelDeskButton[active="true"],
+#panelDeskButton[active="true"] #panelDeskWindow {
+    border-color: palette(highlight);
+}
+
+#panelPopup {
+    background: palette(window);
+    border: 1px solid palette(mid);
+    margin: 5px;
+    padding: 7px;
+}
+
+#panelPopup QLabel {
+    color: palette(text);
+}
+
+#mainMenuPopup {
+    min-width: 600px;
+}
+
+#mainMenuList {
+    background: palette(base);
+    border: 1px solid palette(mid);
+    border-bottom: none;
+    min-height: 500px;
+}
+
+#mainMenuScroll {
+    background: transparent;
     padding: 3px;
 }
 
-#panelMainMenuItem {
+#mainMenuItem {
     min-height: 22px;
     max-height: 22px;
-    text-align: left; 
+    text-align: left;
     padding: 4px;
     font-size: 10pt;
-    icon-size: 22px;
-} 
+    border: 1px solid transparent;
+    color: palette(text);
+    qproperty-iconSize: 22px 22px;
+}
 
-/* Desktop icons stuff is identical across themes for now */
+#mainMenuList #mainMenuItem {
+    min-width: 150px;
+}
+
+#mainMenuSearch {
+    background: palette(base);
+    border: 1px solid palette(mid);
+    color: palette(text);
+    font-size: 10pt;
+}
+
+/* Desktop icons are identical across themes for now. */
 #desktopIcons {
     background: transparent;
     border: none;
@@ -87,91 +133,96 @@
     border-left: 1px solid rgba(100,100,100, 60%);
 }
 
-#panelMainmenuSearchbox {
-    font-size: 10pt;
-}
-
-#panelMainMenuListWidget {
-    background: lightgrey;
-    min-height: 500px;
-}
-
-#panelMainMenuListWidget #panelMainMenuItem{
-    min-width: 150px;
-}
-
-#panelMainMenuScrollWidget {
-    background: transparent;
-    padding: 3px;
-}
-
-#panelMainMenuPopup {
-    min-width: 600px;
-}
-
 #notifyPopup, #displayConfirmCard, #displayIdentifyCard {
-    background: grey;
+    background: palette(window);
+    border: 1px solid palette(mid);
+    color: palette(text);
     margin: 4px;
-    padding: 4px;
+    padding: 0px;
 }
 
-#notifyPopup #contentsBox {
-    padding: 8px;
+#notifyPopup QLabel, #displayConfirmCard QLabel, #displayIdentifyCard QLabel {
+    color: palette(text);
 }
 
-#notifyPopup #iconLabel{
+#notifyContents {
+    padding: 12px 12px 8px 12px;
 }
 
-#notifyPopup #summaryLabel{
+#notifyIcon {
+    margin-right: 8px;
+    margin-bottom: 10px;
+}
+
+#notifySummary {
     font-weight: bold;
     font-size: 10pt;
 }
 
-#notifyPopup #bodyLabel{
+#notifyBody {
     font-size: 10pt;
 }
 
-#notifyPopup #appnameLabel{
+#notifyAppName {
     font-style: italic;
     font-size: 8pt;
 }
 
-#notifyPopup QPushButton {
+#notifyCloseButton, #notifyActionButton {
+    border: 1px solid transparent;
+    color: palette(text);
     padding: 3px;
 }
 
-#notifyPopup #closeButton {
+#notifyCloseButton {
     text-align: center;
     min-width: 24px;
     max-width: 24px;
     min-height: 24px;
     max-height: 24px;
+    margin-bottom: 10px;
 }
 
-#notifyPopup #actionsBox {
+#notifyActions {
     padding-top: 8px;
 }
 
-#notifyPopup #actionButton {
+#notifyActionButton {
     padding: 3px 10px;
     margin-left: 6px;
 }
 
-#notifyPopup #NonSegmentedProgressBar {
-    background: grey;
+#notifyProgressBar {
     min-height: 5px;
     max-height: 5px;
+    border-top-left-radius: 0px;
+    border-top-right-radius: 0px;
 }
 
-#notifyPopup #NonSegmentedProgressBar #ProgressIndicator {
-    background: lightgrey;
+#notifyProgressIndicator {
+    border-top-left-radius: 0px;
+    border-top-right-radius: 0px;
+}
+
+#notifyDetail {
+    background: palette(window);
+}
+
+#notifyDetailScroll {
+    background: palette(base);
+    border: 1px solid palette(mid);
+    border-radius: 4px;
+}
+
+#notifyDetailContent {
+    background: palette(base);
 }
 
 #displayConfirmCard {
     min-width: 320px;
 }
 
-#displayConfirmCard #titleLabel {
+#displayConfirmTitle {
     font-weight: bold;
     font-size: 12pt;
 }
@@ -180,13 +231,13 @@
     min-width: 200px;
 }
 
-#displayIdentifyCard #titleLabel {
+#displayIdentifyTitle {
     font-weight: bold;
     font-size: 28pt;
     padding: 10px 20px 0px 20px;
 }
 
-#displayIdentifyCard #modelLabel {
+#displayIdentifyModel {
     padding: 0px 20px 10px 20px;
 }
 

@@ -1,7 +1,9 @@
 QMenu {
-    background: grey;
-    border: none; /* declared so menuanchor can derive margin from the metrics */
-    padding: 3px;
+    background: palette(window);
+    border: 1px solid palette(mid); /* declared so menuanchor can derive margin from the metrics */
+    margin: 5px;
+    padding: 7px;
+    color: palette(text);
     icon-size: 22px;
     font-size: 10pt; /* on ::item, Qt sizes items with the wrong font */
 }
@@ -11,6 +13,12 @@ QMenu::item {
     min-height: 22px;
     max-height: 22px;
     padding: 4px 12px;
+    border: 1px solid transparent;
+    color: palette(text);
+}
+
+QMenu::item:disabled {
+    color: palette(placeholder-text);
 }
 
 /* Positioned from the item's padding edge; ::item padding doesn't apply. */
@@ -19,7 +27,7 @@ QMenu::icon, QMenu::indicator {
 }
 
 QMenu::separator {
-    background: black;
+    background: rgba(150,150,150, 50%);
     height: 1px;
     margin: 4px 2px;
 }
@@ -27,4 +35,65 @@ QMenu::separator {
 QMenu::right-arrow {
     width: 15px;
     height: 10px;
+}
+
+QScrollBar:vertical {
+    background: transparent;
+    border: none;
+    width: 10px;
+    margin: 0;
+}
+
+QScrollBar::handle:vertical {
+    background: palette(placeholder-text);
+    border-radius: 2px;
+    margin: 2px 2px 2px 0px;
+    min-height: 20px;
+}
+
+QScrollBar::add-line:vertical,
+QScrollBar::sub-line:vertical {
+    background: none;
+    border: none;
+    height: 0;
+}
+
+QScrollBar::up-arrow:vertical,
+QScrollBar::down-arrow:vertical {
+    border: none;
+    width: 0;
+    height: 0;
+    background: none;
+}
+
+QScrollBar::add-page:vertical,
+QScrollBar::sub-page:vertical {
+    background: none;
+}
+
+QSlider:horizontal {
+    min-height: 16px;
+}
+
+QSlider::groove {
+    border-radius: 3px;
+    position: absolute;
+}
+
+QSlider::groove:horizontal {
+    top: 4px;
+    bottom: 4px;
+}
+
+QSlider::handle {
+    background: rgb(180,180,180);
+}
+
+QSlider::handle:horizontal {
+    width: 15px;
+    margin: -4px 0px; /* expand outside the groove */
+}
+
+QSlider::add-page, QSlider::sub-page {
+    border-radius: 3px;
 }

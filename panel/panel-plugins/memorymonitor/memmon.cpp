@@ -2,6 +2,7 @@
 
 #include "memmon.h"
 #include "memorymonitorconfig.h"
+#include "miscutills.h"
 #include <QGenericPlugin>
 
 using namespace miscutills;

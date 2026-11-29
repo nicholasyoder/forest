@@ -38,7 +38,7 @@ public:
         QHBoxLayout *hlayout = new QHBoxLayout(this);
         hlayout->setContentsMargins(QMargins(0,0,0,0));
         popupQFrame = new QFrame;
-        popupQFrame->setObjectName("popup");
+        popupQFrame->setObjectName("panelPopup");
         popupQFrame->setLayout(contentlayout);
         hlayout->addWidget(popupQFrame);
 
@@ -59,7 +59,7 @@ public slots:
 
     // activationToken: from a hotkey (GlobalShortcuts' activation_token), for keyboard focus.
     void showpopupActivated(const QString &activationToken){
-        if (!launcherwidget || closedByPress) return;
+        if (!launcherwidget || pressGuard.isActive()) return;
         pendingToken = activationToken;
         QWidget *toplevel = launcherwidget->window();
         toplevel->winId();
@@ -104,13 +104,9 @@ protected:
         QWidget::showEvent(e);
     }
 
-    // Qt delivers the press that closed us to the launcher too; keep the filter until
-    // its release so that click toggles instead of reopening.
     void hideEvent(QHideEvent *e) override {
-        if (QGuiApplication::mouseButtons() != Qt::NoButton)
-            closedByPress = true;
-        else
-            qApp->removeEventFilter(this);
+        pressGuard.onHide();
+        qApp->removeEventFilter(this);
         QWidget::hideEvent(e);
     }
 
@@ -120,10 +116,6 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override {
         if (watched == pendingParent && event->type() == QEvent::Expose && pendingParent->isExposed()) {
             pendingTimeout.start(0);
-        }
-        else if (closedByPress && !isVisible() && event->type() == QEvent::MouseButtonRelease) {
-            qApp->removeEventFilter(this);
-            QTimer::singleShot(0, this, [this]{ closedByPress = false; });
         }
         else if (!isGrabbing() && event->type() == QEvent::MouseButtonPress && isVisible()) {
             QWidget *clicked = qobject_cast<QWidget*>(watched);
@@ -222,7 +214,7 @@ private:
     PositionpPolicy pospolicy;
     bool lastPressOnLauncher = false;
     bool grabbing;
-    bool closedByPress = false;
+    PressCloseGuard pressGuard{this};
 };
 
 #endif // POPUPBOX_H

@@ -39,14 +39,14 @@ public:
         layout->setSpacing(10);
 
         slider = new QSlider(Qt::Horizontal);
-        slider->setObjectName("NightLightTempSlider");
+        slider->setObjectName("nightLightTempSlider");
         slider->setRange(kMinStep, kMaxStep);
         slider->setSingleStep(1);
         slider->setPageStep(5);
         slider->setMinimumWidth(220);
 
         valueLabel = new QLabel;
-        valueLabel->setObjectName("NightLightTempValue");
+        valueLabel->setObjectName("nightLightTempValue");
         valueLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
         valueLabel->setMinimumWidth(52);
 
@@ -125,9 +125,9 @@ NightLightPage::NightLightPage() {
     binder->bind(enabledCheck, QLatin1String(nightlightconfig::enabled), nightlightconfig::enabled_default);
 
     statusState = new QLabel;
-    statusState->setObjectName("DisplaysStatusState");
+    statusState->setObjectName("displaysStatusState");
     statusDetail = new QLabel;
-    statusDetail->setObjectName("DisplaysStatusDetail");
+    statusDetail->setObjectName("displaysStatusDetail");
     QWidget *statusRow = new QWidget;
     QHBoxLayout *statusLayout = new QHBoxLayout(statusRow);
     statusLayout->setContentsMargins(0, 0, 0, 0);
@@ -214,7 +214,7 @@ NightLightPage::NightLightPage() {
 
     QLabel *hotkeyNote = new QLabel(
         tr("Night Light can be toggled with a keyboard shortcut under Input & Hotkeys → Hotkeys."));
-    hotkeyNote->setObjectName("SettingsNoteLabel");
+    hotkeyNote->setObjectName("settingsNoteLabel");
     hotkeyNote->setWordWrap(true);
     settings_item->add_child(new settings_widget("", "", hotkeyNote, true));
 

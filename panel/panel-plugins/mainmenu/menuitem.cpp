@@ -2,16 +2,12 @@
 
 #include "menuitem.h"
 
-#include <QDebug>
-#include "miscutills/miscutills.h"
-
 menuitem::menuitem(QUuid id, QIcon icon, QString text){
     itemID = id;
     itemIcon = icon;
     itemText = text;
-    itemIconSize = miscutills::get_iconsize_stylesheet("#panelMainMenuItem", qApp->styleSheet());
     setContextMenuPolicy(Qt::CustomContextMenu);
-    setObjectName("panelMainMenuItem");
+    setObjectName("mainMenuItem");
 }
 
 void menuitem::setState(ITEM_STATE state){

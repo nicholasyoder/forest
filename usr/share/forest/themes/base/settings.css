@@ -1,31 +1,33 @@
-#SettingsWindow { padding: 0;}
+#settingsWindow {
+    padding: 0;
+}
 
-#ControlsScrollArea {
+#settingsScrollArea {
     border: none;
     background: palette(window);
 }
 
-#ControlsPane {
+#settingsControlsPane {
     padding: 30px;
 }
 
-#ControlsColumn {
+#settingsControlsColumn {
     border: none;
     background: transparent;
     max-width: 700px;
 }
 
-#Sidebar {
+#settingsSidebar {
     background: palette(window);
     border: none;
     border-right: 1px solid palette(mid);
 }
 
-#SearchBox {
+#settingsSearchBox {
     padding: 8px 8px 0px 8px;
 }
 
-#SearchField {
+#settingsSearchField {
     background: palette(base);
     border: 1px solid palette(mid);
     border-radius: 3px;
@@ -33,11 +35,11 @@
     min-height: 20px;
 }
 
-#SearchField:focus {
+#settingsSearchField:focus {
     border-color: palette(highlight);
 }
 
-#CategoryTree {
+#settingsCategoryTree {
     background: transparent;
     border: none;
     padding: 8px;
@@ -47,7 +49,7 @@
     qproperty-rootIsDecorated: false;
 }
 
-#CategoryTree::item {
+#settingsCategoryTree::item {
     border: 1px solid transparent;
     border-radius: 3px;
     padding: 0px 3px;
@@ -56,50 +58,13 @@
     color: palette(text);
 }
 
-
-#CategoryTree::branch, #CategoryTree::branch:selected, #CategoryTree::branch:hover {
+#settingsCategoryTree::branch,
+#settingsCategoryTree::branch:selected,
+#settingsCategoryTree::branch:hover {
     background: transparent;
 }
 
-
-
-QScrollBar:vertical {
-    background: transparent;
-    border: none;
-    width: 10px;
-    margin: 0;
-}
-QScrollBar::handle:vertical {
-    background: palette(placeholder-text);
-    border-radius: 2px;
-    margin: 2px 2px 2px 0px;
-    min-height: 20px;
-}
-QScrollBar::add-line:vertical {
-    background: none;
-    border: none;
-    height: 0;
-}
-
-QScrollBar::sub-line:vertical {
-    background: none;
-    border: none;
-    height: 0;
-}
-QScrollBar::up-arrow:vertical, QScrollBar::down-arrow:vertical {
-    border: none;
-    width: 0;
-    height: 0;
-    background: none;
-}
-
-QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
-    background: none;
-}
-
-
-
-#ControlWidget {
+#settingsRow {
     background: palette(base);
     border: 1px solid palette(mid);
     border-radius: 4px;
@@ -107,115 +72,116 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
     padding: 12px;
 }
 
-#WidgetGroup {
+#settingsGroup {
     background: palette(base);
     border: 1px solid palette(mid);
     border-radius: 3px;
     margin-bottom: 5px;
 }
 
-#WidgetGroup #ControlWidget {
+#settingsGroup #settingsRow {
     margin: 0px;
 }
 
-#WidgetGroup #ControlWidget[groupposition="first"] {
+#settingsGroup #settingsRow[groupposition="first"] {
     border-bottom-left-radius: 0px;
     border-bottom-right-radius: 0px;
-    background: rgba(0,0,0,0%);
-
+    background: transparent;
     border: none;
     border-bottom: 1px solid palette(mid);
 }
 
-#WidgetGroup #ControlWidget[groupposition="middle"] {
+#settingsGroup #settingsRow[groupposition="middle"] {
     border-radius: 0px;
-    background: rgba(0,0,0,0%);
-
+    background: transparent;
     border: none;
     border-bottom: 1px solid palette(mid);
 }
 
-#WidgetGroup #ControlWidget[groupposition="last"] {
+#settingsGroup #settingsRow[groupposition="last"] {
     border: none;
-    background: rgba(0,0,0,0%);
+    background: transparent;
     border-top-left-radius: 0px;
     border-top-right-radius: 0px;
 }
 
-#WidgetGroup #ControlWidget[groupposition="only"] {
+#settingsGroup #settingsRow[groupposition="only"] {
     border: none;
-    background: rgba(0,0,0,0%);
+    background: transparent;
 }
 
-#GroupTitle {
+#settingsGroupTitle {
     font-weight: bold;
     margin: 10px 0px 7px 2px;
 }
 
-#RowDescription {
+#settingsRowDescription {
     color: palette(placeholder-text);
     font-size: 8pt;
     margin: 0px;
     padding: 0px;
 }
 
-#ControlWidget QLabel:disabled {
+#settingsRow QLabel:disabled {
     color: palette(placeholder-text);
 }
 
 /* Flashed rows; after the groupposition rules so they win at equal specificity. */
-#ControlWidget[searchmatch="true"], #WidgetGroup #ControlWidget[searchmatch="true"], #WidgetGroup[searchmatch="true"] {
+#settingsRow[searchmatch="true"],
+#settingsGroup #settingsRow[searchmatch="true"],
+#settingsGroup[searchmatch="true"] {
     background: rgba(255,200,60, 30%);
 }
 
-#ControlWidget[saved="true"], #WidgetGroup #ControlWidget[saved="true"] {
+#settingsRow[saved="true"],
+#settingsGroup #settingsRow[saved="true"] {
     background: rgba(39,174,96, 18%);
 }
 
-#ControlWidget[saved="error"], #WidgetGroup #ControlWidget[saved="error"] {
+#settingsRow[saved="error"],
+#settingsGroup #settingsRow[saved="error"] {
     background: rgba(192,57,43, 20%);
 }
 
-
-#ControlWidget QListWidget {
+#settingsRow QListWidget {
     background: palette(base);
     border: none;
     outline: 0;
 }
 
-#ControlWidget QListWidget::item {
+#settingsRow QListWidget::item {
     background: palette(base);
     padding: 6px;
     border: 1px solid transparent;
     border-radius: 3px;
 }
 
-#ControlWidget QListWidget::item:selected {
+#settingsRow QListWidget::item:selected {
     background: palette(base);
     border: 1px solid palette(mid);
     color: palette(text);
 }
 
-#ControlWidget QListWidget::indicator {
+#settingsRow QListWidget::indicator {
     border: 1px solid palette(placeholder-text);
     border-radius: 8px;
     width: 16px;
     height: 16px;
 }
 
-#ControlWidget QListWidget::indicator:checked {
+#settingsRow QListWidget::indicator:checked {
     background: palette(highlight);
 }
 
-#ControlWidget QListWidget::indicator:unchecked {
+#settingsRow QListWidget::indicator:unchecked {
     background: palette(button);
 }
 
-#ControlWidget #AppletList::item {
+#settingsRow #appletList::item {
     min-height: 22px;
 }
 
-#AppletSettingsButton {
+#appletSettingsButton {
     qproperty-iconSize: 20px 20px;
     background: transparent;
     border: 1px solid transparent;
@@ -224,50 +190,43 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
     margin-right: 6px;
 }
 
-#AppletSettingsButton:hover {
+#appletSettingsButton:hover {
     border-color: palette(mid);
 }
 
-#AppletSettingsButton:pressed {
+#appletSettingsButton:pressed {
     background: palette(button);
 }
 
-/* Plugin specific stuff - this should really be moved to be with the plugin itself somehow. Maybe? */
-
-#WallpaperPreviewBase {
-
-}
-
-#WallpaperPreviewImage {
-    background: rgba(25,25,25, 100%);
-    border: 1px solid rgba(8,8,8, 100%);
+#wallpaperPreviewImage {
+    background: palette(base);
+    border: 1px solid palette(mid);
     border-radius: 4px;
     padding: 5px;
     margin: 18px;
 }
 
-
-#SystemInfoLabel {
+#settingsInfoLabel {
     color: palette(placeholder-text);
     padding-left: 12px;
 }
 
-#HardwareToolbar {
+#hardwareToolbar {
     margin-bottom: 4px;
 }
 
-#HardwareDeviceTree {
+#hardwareDeviceTree {
     background: palette(window);
     border: 1px solid palette(mid);
     border-radius: 3px;
     outline: 0;
 }
 
-#HardwareDeviceTree::item {
+#hardwareDeviceTree::item {
     padding: 3px 4px;
 }
 
-#HardwareDeviceTree QHeaderView::section {
+#hardwareDeviceTree QHeaderView::section {
     background: palette(base);
     color: palette(placeholder-text);
     border: none;
@@ -275,43 +234,39 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
     padding: 4px 6px;
 }
 
-#HardwareDeviceDetail {
+#hardwareDeviceDetail {
     color: palette(placeholder-text);
     font-size: 8pt;
     padding: 2px 2px 0px 2px;
 }
 
-#SettingsNoteLabel {
+#settingsNoteLabel {
     color: palette(placeholder-text);
     font-style: italic;
 }
 
-#SettingsPaneTitle {
-    margin-bottom: 8px;
-}
-
-#DisplaysArea {
+#displaysArea {
     background: palette(window);
     border: 1px solid palette(mid);
     border-radius: 3px;
 }
 
-#DisplaysCanvas, #DisplaysDisabledList {
+#displaysCanvas, #displaysDisabledList {
     padding: 1px;
 }
 
-#DisplaysSeparator {
+#displaysSeparator {
     background: palette(mid);
     min-height: 1px;
     max-height: 1px;
 }
 
-#DisplaysCanvas {
+#displaysCanvas {
     min-height: 120px;
     max-height: 400px;
 }
 
-#DisplaysOutput {
+#displaysOutput {
     background: palette(button);
     border: 1px solid palette(mid);
     border-radius: 4px;
@@ -320,91 +275,82 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
     color: palette(text);
 }
 
-#DisplaysOutput:hover {
+#displaysOutput:hover {
     border-color: palette(highlight);
 }
 
-#DisplaysOutput:checked {
+#displaysOutput:checked {
     background: palette(highlight);
     color: palette(highlighted-text);
 }
 
-#DisplaysOutput:disabled {
+#displaysOutput:disabled {
     color: palette(placeholder-text);
 }
 
-#DisplaysDisabledList #DisplaysOutput {
+#displaysDisabledList #displaysOutput {
     min-width: 110px;
     min-height: 25px;
     background: transparent;
     border: 1px dashed palette(placeholder-text);
 }
 
-#DisplaysDisabledList #DisplaysOutput:hover {
+#displaysDisabledList #displaysOutput:hover {
     border-color: palette(highlight);
 }
 
-#DisplaysDisabledList #DisplaysOutput:checked {
+#displaysDisabledList #displaysOutput:checked {
     background: palette(highlight);
     color: palette(highlighted-text);
 }
 
-#DisplaysOutput[connected="false"], #DisplaysDisabledList #DisplaysOutput[connected="false"] {
+#displaysOutput[connected="false"],
+#displaysDisabledList #displaysOutput[connected="false"] {
     background: rgba(192,57,43, 15%);
     border: 1px dashed rgba(192,57,43, 80%);
 }
 
-#DisplaysStatusState {
+#displaysStatusState {
     font-weight: bold;
 }
 
-#DisplaysStatusState[status="active"] {
+#displaysStatusState[status="active"] {
     color: #27ae60;
 }
 
-#DisplaysStatusState[status="unsaved"] {
+#displaysStatusState[status="unsaved"] {
     color: #e67e22;
 }
 
-#DisplaysStatusState[status="viewonly"] {
+#displaysStatusState[status="viewonly"] {
     color: #c0392b;
 }
 
-#DisplaysStatusState[status="inactive"], #DisplaysStatusState[status="waiting"], #DisplaysStatusDetail {
+#displaysStatusState[status="inactive"],
+#displaysStatusState[status="waiting"],
+#displaysStatusDetail {
     color: palette(placeholder-text);
 }
 
-#DisplaysErrorLabel {
+#displaysErrorLabel {
     color: #c0392b;
     margin-bottom: 5px;
 }
 
-#NightLightTempSlider::groove:horizontal {
-    height: 6px;
-    border-radius: 3px;
-    border: 1px solid palette(mid);
+#nightLightTempSlider::groove:horizontal {
     background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
                                 stop:0 #ff8a2b, stop:0.5 #ffd5a8, stop:1 #f2f6ff);
 }
 
-#NightLightTempSlider::groove:horizontal:disabled {
+#nightLightTempSlider::groove:horizontal:disabled {
     background: palette(mid);
 }
 
-#NightLightTempSlider::handle:horizontal {
-    width: 14px;
-    height: 14px;
-    margin: -5px 0;
-    border-radius: 7px;
-    background: palette(button);
-    border: 1px solid palette(mid);
+#nightLightTempSlider::add-page,
+#nightLightTempSlider::sub-page {
+    background: transparent;
 }
 
-#NightLightTempSlider::handle:horizontal:hover,
-#NightLightTempSlider::handle:horizontal:pressed {
-    border-color: palette(highlight);
-}
-
-#NightLightTempValue {
+#nightLightTempValue {
     color: palette(placeholder-text);
 }

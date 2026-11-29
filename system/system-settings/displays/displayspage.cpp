@@ -59,9 +59,9 @@ DisplaysPage::DisplaysPage(){
     profileLayout->addWidget(deleteButton);
 
     statusState = new QLabel;
-    statusState->setObjectName("DisplaysStatusState");
+    statusState->setObjectName("displaysStatusState");
     statusDetail = new QLabel;
-    statusDetail->setObjectName("DisplaysStatusDetail");
+    statusDetail->setObjectName("displaysStatusDetail");
     QWidget *statusRow = new QWidget;
     QHBoxLayout *statusLayout = new QHBoxLayout(statusRow);
     statusLayout->setContentsMargins(QMargins(0,0,0,0));
@@ -77,13 +77,13 @@ DisplaysPage::DisplaysPage(){
     connect(canvas, &ArrangementCanvas::selected, this, &DisplaysPage::select);
     connect(canvas, &ArrangementCanvas::moved, this, &DisplaysPage::edit);
     disabledSeparator = new QFrame;
-    disabledSeparator->setObjectName("DisplaysSeparator");
+    disabledSeparator->setObjectName("displaysSeparator");
     disabledSeparator->hide();
     disabledList = new DisabledOutputs;
     connect(disabledList, &DisabledOutputs::selected, this, &DisplaysPage::select);
     disabledList->hide();
     QFrame *area = new QFrame;
-    area->setObjectName("DisplaysArea");
+    area->setObjectName("displaysArea");
     QVBoxLayout *areaLayout = new QVBoxLayout(area);
     areaLayout->setContentsMargins(QMargins(0,0,0,0));
     areaLayout->setSpacing(0);
@@ -122,13 +122,13 @@ DisplaysPage::DisplaysPage(){
     group->add_child(new settings_widget("", "", arrangement));
 
     errorLabel = new QLabel;
-    errorLabel->setObjectName("DisplaysErrorLabel");
+    errorLabel->setObjectName("displaysErrorLabel");
     errorLabel->setWordWrap(true);
     errorLabel->hide();
     settings_item->add_child(new settings_widget("", "", errorLabel, true));
 
     selectedLabel = new ElidingLabel;
-    selectedLabel->setObjectName("SystemInfoLabel");
+    selectedLabel->setObjectName("settingsInfoLabel");
     selectedLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     enabledCheck = new QCheckBox;
     resolutionCombo = new QComboBox;
@@ -162,7 +162,7 @@ DisplaysPage::DisplaysPage(){
     output_group->add_child(new settings_widget("Orientation", "", transformCombo));
 
     QLabel *hotkeyNote = new QLabel(tr("Saved profiles can be given keyboard shortcuts under Input & Hotkeys → Hotkeys."));
-    hotkeyNote->setObjectName("SettingsNoteLabel");
+    hotkeyNote->setObjectName("settingsNoteLabel");
     hotkeyNote->setWordWrap(true);
     settings_item->add_child(new settings_widget("", "", hotkeyNote, true));
 

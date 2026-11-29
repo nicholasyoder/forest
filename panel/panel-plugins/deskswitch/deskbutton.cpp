@@ -7,12 +7,12 @@
 deskbutton::deskbutton(int desknumber)
 {
     desknum = desknumber;
-    setObjectName("deskButton");
+    setObjectName("panelDeskButton");
     setProperty("active", false);
 
     for (int i = 0; i < 3; i++){
         QFrame *window = new QFrame(this);
-        window->setObjectName("deskWindow");
+        window->setObjectName("panelDeskWindow");
         window->setAttribute(Qt::WA_TransparentForMouseEvents);
         window->hide();
         windows << window;

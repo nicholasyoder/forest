@@ -17,7 +17,6 @@
 #include <QScreen>
 #include <QSettings>
 #include <QPainter>
-#include <QRegularExpression>
 #include <QIcon>
 
 namespace miscutills {
@@ -51,24 +50,6 @@ namespace miscutills {
         process.waitForFinished();
         return process.readAllStandardOutput();
     }
-
-    QSize get_iconsize_stylesheet(QString selector, QString stylesheet){
-            int size = 16;
-            QRegularExpression re(selector+" {(\n[^}]*)*");
-            QRegularExpressionMatch match = re.match(stylesheet);
-            if (match.hasMatch()) {
-                QString matched = match.captured(0);
-                QStringList items = matched.split(";");
-                foreach(QString item, items){
-                    QStringList key_value = item.split(":");
-                    if(key_value[0].contains("icon-size")){
-                        QString s = key_value[1].remove("px").trimmed();
-                        size = s.toInt();
-                    }
-                }
-            }
-            return QSize(size, size);
-        }
 
     QString pad_with_zeros(int number){
         if (number < 10) return "000" + QString::number(number);

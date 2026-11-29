@@ -16,8 +16,8 @@ menupage::menupage(QList<menuitem*> items)
     itemVLayout->setSpacing(0);
     itemVLayout->setSizeConstraint(QLayout::SetMinAndMaxSize);
     scrollWidget->setLayout(itemVLayout);
-    scrollWidget->setObjectName("panelMainMenuScrollWidget");
-    scrollArea->setObjectName("panelMainMenuListWidget");
+    scrollWidget->setObjectName("mainMenuScroll");
+    scrollArea->setObjectName("mainMenuList");
 
     setLayout(baseVLayout);
     baseVLayout->addWidget(scrollArea);

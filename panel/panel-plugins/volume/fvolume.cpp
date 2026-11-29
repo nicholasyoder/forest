@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include <QFileSystemWatcher>
+#include <QLabel>
 
 #include "fvolume.h"
 #include "volumeconfig.h"

@@ -9,6 +9,7 @@
 #include <QColor>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QList>
 #include <QPalette>
 #include <QSettings>
@@ -20,6 +21,32 @@ namespace foresttheme {
 inline QString defaultDir() { return QStringLiteral("/usr/share/forest/themes"); }
 inline QString defaultTheme() { return QStringLiteral("Round-Dark"); }
 inline QString defaultIconTheme() { return QStringLiteral("Papirus"); }
+
+struct Info {
+    QString id;          // directory name (stored in config)
+    QString name;        // display name from theme.conf, or id
+    QString description;
+};
+
+// Visible themes (without hidden=true) in `dir`, sorted by directory name.
+inline QList<Info> list(const QString &dir = defaultDir()) {
+    QList<Info> result;
+    const QDir themeDir(dir);
+    for (const QString &entry : themeDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
+        const QString confPath = themeDir.filePath(entry + "/theme.conf");
+        if (!QFileInfo::exists(confPath))
+            continue;
+        QSettings conf(confPath, QSettings::IniFormat);
+        if (conf.value("hidden", false).toBool())
+            continue;
+        result.append({
+            entry,
+            conf.value("name", entry).toString(),
+            conf.value("description").toString(),
+        });
+    }
+    return result;
+}
 
 // parent_themes in load order, then `name` itself.
 inline QStringList chain(const QString &dir, const QString &name) {

@@ -26,7 +26,7 @@ PanelSettings::PanelSettings()
 
 AppletDelegate::AppletDelegate(QAbstractItemView *view) : QStyledItemDelegate(view), view(view){
     style_source = new QToolButton(view->viewport());
-    style_source->setObjectName("AppletSettingsButton");
+    style_source->setObjectName("appletSettingsButton");
     style_source->setIcon(QIcon::fromTheme("configure"));
     style_source->hide();
     view->viewport()->setMouseTracking(true);
@@ -144,7 +144,7 @@ QList<settings_page*> PanelSettings::pages(){
     settings_widget_group *applets_group = new settings_widget_group("Applets");
     panel_page->add_child(applets_group);
     applet_list_w = new ListWidget;
-    applet_list_w->setObjectName("AppletList");
+    applet_list_w->setObjectName("appletList");
     applet_list_w->setDragDropMode(QAbstractItemView::InternalMove);
     AppletDelegate *delegate = new AppletDelegate(applet_list_w);
     connect(delegate, &AppletDelegate::gearClicked, panel_page, [this](const QString &path){ emit panel_page->open_requested(path); });

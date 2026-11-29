@@ -102,11 +102,11 @@ void mainmenu::loadUI(){
     rightVLayout->addWidget(searchBox);
 
     searchBox->setPlaceholderText("Search...");
-    searchBox->setObjectName("panelMainmenuSearchbox");
+    searchBox->setObjectName("mainMenuSearch");
     connect(searchBox, SIGNAL(textChanged(QString)), this, SLOT(search(QString)));
 
     pBox = new popup(mainHLayout, this, CenteredOnWidget);
-    pBox->setObjectName("panelMainMenuPopup");
+    pBox->setObjectName("mainMenuPopup");
     //pBox->setFixedSize(500,500);
     connect(pBox, &popup::keypressed, this, &mainmenu::handleKeyPressed);
     // Route through closemenu()'s allowClose guard so the opening press can't close it.

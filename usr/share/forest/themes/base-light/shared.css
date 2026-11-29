@@ -1,29 +1,48 @@
-QMenu {
-    background: rgba(235,235,235, 98%);
-    border-color: rgba(255,255,255, 90%);
-    color: black;
-}
-
-QMenu::item {
-    color: black;
-}
-
-QMenu::item:selected {
-    background: rgba(255,255,255, 100%);
+/* Shared hover/pressed outline for flat buttons, menus, sidebar rows and notification actions. */
+QMenu::item:selected,
+#panelButton:hover,
+#panelButton:pressed,
+#mainMenuItem:hover,
+#mainMenuItem:pressed,
+#notifyCloseButton:hover,
+#notifyCloseButton:pressed,
+#notifyActionButton,
+#settingsCategoryTree::item:hover,
+#settingsCategoryTree::item:selected,
+#logoutWindow iconbutton:hover,
+#logoutWindow iconbutton:pressed {
     border-top: 1px solid rgba(160,160,160, 30%);
     border-right: 1px solid rgba(160,160,160, 35%);
     border-bottom: 1px solid rgba(160,160,160, 40%);
     border-left: 1px solid rgba(160,160,160, 30%);
 }
 
-QMenu::item:selected:pressed {
+QMenu::item:selected,
+#panelButton:hover,
+#mainMenuItem:hover,
+#notifyCloseButton:hover,
+#notifyActionButton:hover,
+#settingsCategoryTree::item:hover,
+#settingsCategoryTree::item:selected,
+#logoutWindow iconbutton:hover {
+    background: rgba(255,255,255, 100%);
+}
+
+QMenu::item:selected:pressed,
+#panelButton:pressed,
+#mainMenuItem:pressed,
+#notifyCloseButton:pressed,
+#notifyActionButton:pressed,
+#settingsCategoryTree::item:selected:pressed,
+#settingsCategoryTree::item:hover:pressed,
+#logoutWindow iconbutton:pressed {
     background: rgba(245,245,245, 100%);
 }
 
-QMenu::item:disabled {
-    color: rgb(150,150,150);
+QSlider::add-page {
+    background: rgb(110,110,110);
 }
 
-QMenu::separator {
-    background: rgba(180,180,180, 80%);
+QSlider::sub-page {
+    background: rgb(150,150,150);
 }

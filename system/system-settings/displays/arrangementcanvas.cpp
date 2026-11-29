@@ -15,7 +15,7 @@ constexpr int kSnapPixels = 12;
 }
 
 OutputBox::OutputBox(QWidget *parent) : QPushButton(parent){
-    setObjectName("DisplaysOutput");
+    setObjectName("displaysOutput");
     setCheckable(true);
 }
 
@@ -27,7 +27,7 @@ void OutputBox::setConnected(bool connected){
 }
 
 ArrangementCanvas::ArrangementCanvas(QWidget *parent) : QFrame(parent){
-    setObjectName("DisplaysCanvas");
+    setObjectName("displaysCanvas");
     QSizePolicy policy(QSizePolicy::Preferred, QSizePolicy::Preferred);
     policy.setHeightForWidth(true);
     setSizePolicy(policy);
@@ -236,7 +236,7 @@ QPoint ArrangementCanvas::snapped(const OutputLayout &layout, int index, QPoint 
 }
 
 DisabledOutputs::DisabledOutputs(QWidget *parent) : QFrame(parent){
-    setObjectName("DisplaysDisabledList");
+    setObjectName("displaysDisabledList");
     m_row = new QHBoxLayout(this);
     m_row->setContentsMargins(0, 0, 0, 0); // QSS padding instead
     m_row->setSpacing(0); // QSS margin on the boxes instead

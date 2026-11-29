@@ -82,10 +82,27 @@ configure_file(usr/share/polkit-1/actions/org.forest.login.policy.in
 install(FILES ${CMAKE_BINARY_DIR}/org.forest.login.policy DESTINATION share/polkit-1/actions)
 install(DIRECTORY usr/lib/systemd/system/ DESTINATION lib/systemd/system COMPONENT greeter)
 install(DIRECTORY usr/lib/systemd/user/ DESTINATION lib/systemd/user)
+# Single source of truth for default theme/dir/icon theme: library/forest-theme/include/forest-theme/foresttheme.h.
+file(READ "${CMAKE_SOURCE_DIR}/library/forest-theme/include/forest-theme/foresttheme.h" _foresttheme_h)
+foreach(_pair
+    "FOREST_THEME_DIR;defaultDir"
+    "FOREST_DEFAULT_THEME;defaultTheme"
+    "FOREST_DEFAULT_ICON_THEME;defaultIconTheme")
+    list(GET _pair 0 _var)
+    list(GET _pair 1 _fn)
+    string(REGEX MATCH "${_fn}\\(\\)[^\\\"]*\"([^\"]+)\"" _match "${_foresttheme_h}")
+    if(NOT CMAKE_MATCH_1)
+        message(FATAL_ERROR "Failed to extract ${_fn}() from foresttheme.h")
+    endif()
+    set(${_var} "${CMAKE_MATCH_1}")
+endforeach()
+
 configure_file(etc/forest/Panel.conf.in ${CMAKE_BINARY_DIR}/Panel.conf @ONLY)
+configure_file(etc/forest/Forest.conf.in ${CMAKE_BINARY_DIR}/Forest.conf @ONLY)
+configure_file(etc/biome/conf.d/50-forest.conf.in ${CMAKE_BINARY_DIR}/50-forest.conf @ONLY)
 # Last: non-root staging installs abort here, skipping any rule after.
-install(DIRECTORY etc/forest/ DESTINATION /etc/forest PATTERN "greetd.toml" EXCLUDE PATTERN "Panel.conf.in" EXCLUDE)
-install(FILES ${CMAKE_BINARY_DIR}/Panel.conf DESTINATION /etc/forest)
+install(DIRECTORY etc/forest/ DESTINATION /etc/forest PATTERN "greetd.toml" EXCLUDE PATTERN "*.in" EXCLUDE)
+install(FILES ${CMAKE_BINARY_DIR}/Panel.conf ${CMAKE_BINARY_DIR}/Forest.conf DESTINATION /etc/forest)
 install(FILES etc/forest/greetd.toml DESTINATION /etc/forest COMPONENT greeter)
 install(FILES etc/pam.d/forest-locker DESTINATION /etc/pam.d)
-install(FILES etc/biome/conf.d/50-forest.conf DESTINATION /etc/biome/conf.d)
+install(FILES ${CMAKE_BINARY_DIR}/50-forest.conf DESTINATION /etc/biome/conf.d)

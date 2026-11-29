@@ -1,7 +1,7 @@
 [General]
 needDefaults=false
-theme=Round-Dark
-icon_theme=Papirus
+theme=@FOREST_DEFAULT_THEME@
+icon_theme=@FOREST_DEFAULT_ICON_THEME@
 version=0.12.0
 
 [desktop]

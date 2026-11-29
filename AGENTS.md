@@ -117,7 +117,7 @@ Parsing the theme format (`parent_themes` chain, `[Palette]` → `QPalette`, per
 
 Theme inheritance example — "Round-Dark" has `parent_themes=base,base-rounded,base-dark`, so it loads `base/forest.css` → `base-rounded/forest.css` → `base-dark/forest.css` → `Round-Dark/forest.css`, then `base/shared.css` → … → `Round-Dark/shared.css`. Files are the outer loop, so every layer's `shared.css` comes after every layer's component CSS: a later layer can't override a parent's `shared.css` rule from its component file. Adding a new component means adding a `<component>.css` to `base/` (and overrides in variant themes as needed).
 
-Biome reads the same layers (`biome.css` + `shared.css`) through `etc/biome/conf.d/50-forest.conf` (`[Theme] dir/name`); the theme page also writes `[Theme] name` to the user's `Biome.conf` so decorations follow live.
+Biome reads the same layers (`biome.css` + `shared.css`) through `etc/biome/conf.d/50-forest.conf.in` (`[Theme] dir/name`); the theme page also writes `[Theme] name` to the user's `Biome.conf` so decorations follow live.
 
 Cross-toolkit colors and icons: `platformtheme/` builds a Qt 6 `QPlatformTheme` plugin (`libforestplatformtheme.so`, `QT_QPA_PLATFORMTHEME=forest`) that reads `Forest.conf` (`theme`, `icon_theme`) + `foresttheme` and live-reloads palette, `colorScheme()`, `QPalette::Accent`, fonts and icon theme across Qt 6 apps via `QFileSystemWatcher`. `library/fstyleloader/toolkitsync.h` syncs the same settings to GTK/libadwaita/browsers/Flatpaks via `gsettings` (`org.gnome.desktop.interface`, mirrored into `org.freedesktop.appearance` by `xdg-desktop-portal-gtk`) and `settings.ini` / `.gtkrc-2.0`.
 

@@ -1,26 +1,7 @@
-QWidget#biomeTitlebar,
-biome_decoration--DecorationBorder {
-    background: rgb(235, 235, 235);
-}
-QWidget#biomeTitlebar,
-QWidget#biomeBorderLeft,
-QWidget#biomeBorderRight,
-QWidget#biomeBorderBottom {
-    border-color: rgb(160, 160, 160);
-}
-
-QLabel#biomeTitle { color: rgb(30, 30, 30); }
-biome_decoration--DecorationFrame#biomeFrame[focused="false"] QLabel#biomeTitle {
-    color: rgb(120, 120, 120);
-}
-
 /* Urgent: amber-tinted titlebar and borders. */
 biome_decoration--DecorationFrame#biomeFrame[urgent="true"] QWidget#biomeTitlebar,
 biome_decoration--DecorationFrame#biomeFrame[urgent="true"] biome_decoration--DecorationBorder {
     background: rgb(245, 220, 165);
-}
-biome_decoration--DecorationFrame#biomeFrame[urgent="true"] QLabel#biomeTitle {
-    color: rgb(30, 30, 30);
 }
 
 biome_decoration--DecorationButton#biomeButtonMinimize {
@@ -65,13 +46,7 @@ biome_decoration--DecorationButton#biomeButtonClose:pressed {
     border-color: rgba(190, 40, 40, 90%);
 }
 
-QFrame#biomeSwitcherPanel {
-    background: rgb(235, 235, 235);
-    border-color: rgba(120, 120, 120, 50%);
-}
 QToolButton#biomeSwitcherIcon[selected="true"] {
     background: rgb(212, 212, 212);
     border-color: rgb(160, 160, 160);
 }
-QToolButton#biomeSwitcherIcon[urgent="true"] { border-color: rgb(200, 140, 40); }
-QLabel#biomeSwitcherTitleLabel { color: rgb(30, 30, 30); }

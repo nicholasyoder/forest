@@ -215,7 +215,7 @@ notifypopup::notifypopup(const QString &app_name, const QString &summary, const 
     tophlayout->setSpacing(0);
 
     iconlabel = new QLabel;
-    iconlabel->setObjectName("iconLabel");
+    iconlabel->setObjectName("notifyIcon");
     tophlayout->addWidget(iconlabel, 0, Qt::AlignTop);
 
     QVBoxLayout *topvlayout = new QVBoxLayout;
@@ -224,12 +224,12 @@ notifypopup::notifypopup(const QString &app_name, const QString &summary, const 
 
     summarylabel = new QLabel;
     summarylabel->setTextFormat(Qt::PlainText); // body-markup isn't advertised for summary
-    summarylabel->setObjectName("summaryLabel");
+    summarylabel->setObjectName("notifySummary");
     topvlayout->addWidget(summarylabel);
 
     appnamelabel = new QLabel;
     appnamelabel->setTextFormat(Qt::PlainText);
-    appnamelabel->setObjectName("appnameLabel");
+    appnamelabel->setObjectName("notifyAppName");
     topvlayout->addWidget(appnamelabel);
     topvlayout->addStretch(1);
 
@@ -238,7 +238,7 @@ notifypopup::notifypopup(const QString &app_name, const QString &summary, const 
 
     QPushButton *closebt = new QPushButton;
     closebt->setIcon(QIcon::fromTheme("dialog-close"));
-    closebt->setObjectName("closeButton");
+    closebt->setObjectName("notifyCloseButton");
     connect(closebt, &QPushButton::clicked, this, [this]{ closepopup(2); }); // spec reason: dismissed
     tophlayout->addWidget(closebt, 0, Qt::AlignTop);
     contentsvlayout->addLayout(tophlayout);
@@ -246,13 +246,13 @@ notifypopup::notifypopup(const QString &app_name, const QString &summary, const 
     bodylabel = new FadingLabel(QString());
     bodylabel->setTextFormat(Qt::RichText);
     bodylabel->setOpenExternalLinks(true);
-    bodylabel->setObjectName("bodyLabel");
+    bodylabel->setObjectName("notifyBody");
     bodylabel->setWordWrap(true);
     bodylabel->setAlignment(Qt::AlignTop);
     contentsvlayout->addWidget(bodylabel);
 
     actionsbox = new QFrame;
-    actionsbox->setObjectName("actionsBox");
+    actionsbox->setObjectName("notifyActions");
     actionslayout = new QHBoxLayout(actionsbox);
     actionslayout->setContentsMargins(QMargins(0,0,0,0));
     contentsvlayout->addWidget(actionsbox);
@@ -262,7 +262,7 @@ notifypopup::notifypopup(const QString &app_name, const QString &summary, const 
     basevlayout->setSpacing(0);
 
     QFrame *contents_box = new QFrame;
-    contents_box->setObjectName("contentsBox");
+    contents_box->setObjectName("notifyContents");
     contents_box->setLayout(contentsvlayout);
     basevlayout->addWidget(contents_box);
 
@@ -384,7 +384,7 @@ void notifypopup::set_actions(const QStringList &actions){
             continue;
         }
         QPushButton *actionbt = new QPushButton(actions[i + 1]);
-        actionbt->setObjectName("actionButton");
+        actionbt->setObjectName("notifyActionButton");
         connect(actionbt, &QPushButton::clicked, this, [this, key]{ emit actionInvoked(popupid, key); });
         actionslayout->addWidget(actionbt);
     }
@@ -435,7 +435,7 @@ int notifypopup::read_stack_overlap() const{
     // Last matching rule wins; handles "margin: a [b [c [d]]]" and margin-top/bottom.
     const QString side = anchor_top ? "bottom" : "top";
     int overlap = 0;
-    QRegularExpression rule("#notifyPopup\\b[^{}]*\\{([^}]*)\\}");
+    QRegularExpression rule("(?:^|[},])\\s*#notifyPopup\\b(?:\\s*,[^{}]*)?\\s*\\{([^}]*)\\}");
     QRegularExpressionMatchIterator it = rule.globalMatch(qApp->styleSheet());
     while (it.hasNext()) {
         for (const QString &decl : it.next().captured(1).split(';')) {
@@ -549,7 +549,7 @@ void notifypopup::mouseReleaseEvent(QMouseEvent *event){
     QDialog *detail = new QDialog;
     detail->setAttribute(Qt::WA_DeleteOnClose);
     detail->setWindowTitle(summary_text);
-    detail->setProperty("FSS-color", "surface");
+    detail->setObjectName("notifyDetail");
 
     QLabel *header = new QLabel("<b>" + summary_text.toHtmlEscaped() + "</b>");
     header->setWordWrap(true);
@@ -562,14 +562,14 @@ void notifypopup::mouseReleaseEvent(QMouseEvent *event){
     body_label->setAlignment(Qt::AlignTop);
 
     QWidget *scroll_contents = new QWidget;
-    scroll_contents->setProperty("FSS-color", "pane");
+    scroll_contents->setObjectName("notifyDetailContent");
 
     QVBoxLayout *scroll_layout = new QVBoxLayout(scroll_contents);
     scroll_layout->addWidget(body_label);
     scroll_layout->addStretch(1);
 
     QScrollArea *scroll = new QScrollArea;
-    scroll->setProperty("FSS-widget-type", "pane");
+    scroll->setObjectName("notifyDetailScroll");
     scroll->setWidget(scroll_contents);
     scroll->setWidgetResizable(true);
 
