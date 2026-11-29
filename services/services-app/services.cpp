@@ -24,4 +24,7 @@ void services::setupPlug(){
     fdisplays = new Displays;
     fdisplays->setup();
     connect(fdisplays, &Displays::hotkeysChanged, fhotkeys, &foresthotkeys::reloadhotkeys);
+
+    fnightlight = new NightLight;
+    fnightlight->setup();
 }

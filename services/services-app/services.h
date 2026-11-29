@@ -14,6 +14,7 @@
 #include "showdesktop/showdesktop.h"
 #include "systemtray/statusnotifierwatcher.h"
 #include "displays/displays.h"
+#include "nightlight/nightlight.h"
 
 class services : public QObject, app_plugin_interface
 {
@@ -35,6 +36,7 @@ private:
     ShowDesktop *fshowdesktop;
     StatusNotifierWatcher *fsystemtray;
     Displays *fdisplays;
+    NightLight *fnightlight;
 };
 
 #endif // SERVICES_H

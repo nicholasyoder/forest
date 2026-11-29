@@ -34,8 +34,8 @@ const QString kEdited = "#edited";
 }
 
 DisplaysPage::DisplaysPage(){
-    settings_item = new settings_page("displays/displays", "Displays", "preferences-desktop-display");
-    settings_item->set_keywords({"monitor", "screen", "resolution", "refresh", "scale", "rotation", "orientation", "profile", "primary", "identify"});
+    settings_item = new settings_page("displays/displays", "Display Configuration", "preferences-desktop-display", 0);
+    settings_item->set_keywords({"display", "configuration", "layout", "arrangement", "monitor", "screen", "resolution", "refresh", "scale", "rotation", "orientation", "profile", "primary", "identify"});
 
     profileCombo = new QComboBox;
     profileCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);

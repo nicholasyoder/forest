@@ -12,6 +12,7 @@ add_library(services-app MODULE
     systemtray/statusnotifierwatcher.cpp
     displays/displays.cpp
     displays/confirmcards.cpp
+    nightlight/nightlight.cpp
     services.h
     hotkeys/foresthotkeys.h
     hotkeys/hotkey.h
@@ -26,7 +27,11 @@ add_library(services-app MODULE
     systemtray/statusnotifierwatcher.h
     displays/displays.h
     displays/confirmcards.h
+    nightlight/nightlight.h
 )
+
+forest_generate_wayland_protocol_client(services-app
+    ${CMAKE_SOURCE_DIR}/protocol/wlr-gamma-control-unstable-v1.xml)
 
 target_compile_definitions(services-app PRIVATE PLUG_LIBRARY QT_DEPRECATED_WARNINGS FOREST_VERSION="${PROJECT_VERSION}")
 

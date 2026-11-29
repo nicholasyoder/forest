@@ -16,11 +16,6 @@ rather than designing it here ahead of time. Small fixes don't need a plan doc.
 
 Pairs with Biome 0.4.0.
 
-- **Night light setting.** Displays page control for screen colour
-  temperature (warm tint at night, like wlsunset): on/off, day/night
-  temperatures, schedule (sunrise/sunset or fixed times). Biome serves
-  `wlr-gamma-control-unstable-v1`; Forest needs a small client (own daemon or
-  a managed `wlsunset`). Scope beyond temperature (brightness, gamma) TBD.
 - **Theme CSS consolidation** ([detail](review-2026-11.md#theme-css)). Shared rules into
   `base`, colours via `palette()`, icon sizes via `qproperty`. Do before the
   accent colour; Biome regenerates `builtin.qss` after.

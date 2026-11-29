@@ -9,6 +9,7 @@ add_library(system-settings MODULE
     systemsettings.cpp
     displays/arrangementcanvas.cpp
     displays/displayspage.cpp
+    displays/nightlightpage.cpp
     aboutpage.h
     cursorthemesettings.h
     forestthemesettings.h
@@ -20,6 +21,7 @@ add_library(system-settings MODULE
     systemsettings.h
     displays/arrangementcanvas.h
     displays/displayspage.h
+    displays/nightlightpage.h
 )
 
 target_compile_definitions(system-settings PRIVATE PLUG_LIBRARY QT_DEPRECATED_WARNINGS FOREST_VERSION="${PROJECT_VERSION}")
