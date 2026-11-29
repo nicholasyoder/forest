@@ -12,16 +12,6 @@ Kept at bullet-list altitude deliberately: when a feature is actually picked
 up, draft a real implementation plan for it then (a new `docs/<item>-plan.md`),
 rather than designing it here ahead of time. Small fixes don't need a plan doc.
 
-## 0.12.0 — desktop & notification polish
-
-Pairs with Biome 0.4.0.
-
-- **Custom accent colour.** Let the user override the theme's `highlight`
-  palette colour from the settings UI (Themes page). The Qt platform theme
-  and `toolkitsync` already forward `highlight` (mapped to the nearest GNOME
-  accent enum for GTK/gsettings); arbitrary RGB on
-  `org.freedesktop.appearance` would need a Forest Settings portal backend.
-
 ## 0.13.0 — hardware & system
 
 Pairs with Biome 0.5.0 (data-control, for the clipboard manager).
@@ -135,6 +125,12 @@ Pairs with Biome 0.5.0 (data-control, for the clipboard manager).
   autostart, quicklaunch, panel.
 - **Session services outside the applet process** (needs decision;
   [detail](review-2026-11.md#services-process)).
+- **Forest Settings portal backend.** Implement `org.freedesktop.impl.portal.Settings`
+  exposing `org.freedesktop.appearance` (`color-scheme`, arbitrary RGB `accent-color`,
+  `contrast`) from `Forest.conf`, wired via `Settings=forest` in `forest-portals.conf`
+  (0.13.0). `xdg-desktop-portal-gtk` only mirrors `color-scheme` and `contrast` — it
+  omits `accent-color`, so GTK 4 / libadwaita / Flatpak apps and browsers ignore the
+  accent colour until Forest supplies it directly.
 - **Fingerprint unlock** (low priority). The lockscreen runs one PAM stack;
   `pam_fprintd` blocks typing until it times out. Parallel password and
   fingerprint conversations, as GDM does.

@@ -31,8 +31,11 @@ public:
     static void applypalette(){
         bool found = false;
         const QPalette base = QApplication::style()->standardPalette();
-        const QPalette pal = foresttheme::palette(themesdir(), themechain(), base, &found);
-        qApp->setPalette(found ? pal : base);
+        QPalette pal = foresttheme::palette(themesdir(), themechain(), base, &found);
+        if (!found)
+            pal = base;
+        foresttheme::applyAccent(pal, accentoverride());
+        qApp->setPalette(pal);
     }
 
 private:
@@ -41,6 +44,11 @@ private:
     static QStringList themechain(){
         QSettings settings("Forest", "Forest");
         return foresttheme::chain(themesdir(), settings.value("theme", foresttheme::defaultTheme()).toString());
+    }
+
+    static QColor accentoverride(){
+        QSettings settings("Forest", "Forest");
+        return QColor(settings.value("accent_color").toString());
     }
 };
 

@@ -17,7 +17,8 @@
 
 namespace {
 
-QPalette buildPalette(const QString &dir, const QStringList &layers, Qt::ColorScheme scheme, bool *found)
+QPalette buildPalette(const QString &dir, const QStringList &layers, Qt::ColorScheme scheme,
+                      const QColor &accent, bool *found)
 {
     QPalette base;
     // Seed unconfigured roles (BrightText, Inactive, Disabled) from dark/light defaults before overlaying theme.conf.
@@ -30,6 +31,7 @@ QPalette buildPalette(const QString &dir, const QStringList &layers, Qt::ColorSc
     }
     QPalette pal = foresttheme::palette(dir, layers, base, found);
     if (*found) {
+        foresttheme::applyAccent(pal, accent);
         const QColor link = pal.color(QPalette::Link);
         pal.setColor(QPalette::All, QPalette::LinkVisited,
                      scheme == Qt::ColorScheme::Dark ? link.lighter(115) : link.darker(120));
@@ -81,12 +83,13 @@ bool ForestPlatformTheme::reloadConfig()
     QSettings conf(configFilePath(), QSettings::IniFormat);
     const QString themeName = conf.value(QStringLiteral("theme"), foresttheme::defaultTheme()).toString();
     const QString iconTheme = conf.value(QStringLiteral("icon_theme"), foresttheme::defaultIconTheme()).toString();
+    const QColor accent(conf.value(QStringLiteral("accent_color")).toString());
 
     const QString dir = foresttheme::defaultDir();
     const QStringList layers = foresttheme::chain(dir, themeName);
     const Qt::ColorScheme scheme = foresttheme::colorScheme(dir, layers);
     bool hasPalette = false;
-    const QPalette pal = buildPalette(dir, layers, scheme, &hasPalette);
+    const QPalette pal = buildPalette(dir, layers, scheme, accent, &hasPalette);
 
     const bool changed = (themeName != m_themeName)
                       || (iconTheme != m_iconTheme)

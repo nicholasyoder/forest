@@ -161,18 +161,21 @@ inline void updateGtk2Key(const QString &key, const QString &value) {
 
 } // namespace detail
 
-inline void applyTheme(const QString &themeName) {
+inline void applyTheme(const QString &themeName, const QColor &accentOverride = {}) {
     const QString name = themeName.isEmpty() ? foresttheme::defaultTheme() : themeName;
     const QString dir = foresttheme::defaultDir();
     const QStringList layers = foresttheme::chain(dir, name);
     const bool dark = (foresttheme::colorScheme(dir, layers) == Qt::ColorScheme::Dark);
-    const QString accent = detail::nearestGnomeAccent(foresttheme::accentColor(dir, layers));
+    const QColor effectiveAccent = accentOverride.isValid()
+        ? accentOverride
+        : foresttheme::accentColor(dir, layers);
+    const QString accent = detail::nearestGnomeAccent(effectiveAccent);
 
     const QString gtkTheme = dark ? QStringLiteral("Adwaita-dark") : QStringLiteral("Adwaita");
     const QString preferDark = dark ? QStringLiteral("1") : QStringLiteral("0");
 
-    // xdg-desktop-portal-gtk mirrors org.gnome.desktop.interface color-scheme into
-    // org.freedesktop.appearance for GTK4/libadwaita, browsers, and Flatpak apps.
+    // xdg-desktop-portal-gtk mirrors color-scheme (not accent-color) into
+    // org.freedesktop.appearance; accent-color is still written for direct GSettings readers.
     detail::gsettingsSet(QStringLiteral("color-scheme"),
                          dark ? QStringLiteral("prefer-dark") : QStringLiteral("prefer-light"));
     detail::gsettingsSet(QStringLiteral("accent-color"), accent);
@@ -204,7 +207,8 @@ inline void applyIconTheme(const QString &iconTheme) {
 
 inline void apply() {
     QSettings settings(QStringLiteral("Forest"), QStringLiteral("Forest"));
-    applyTheme(settings.value(QStringLiteral("theme"), foresttheme::defaultTheme()).toString());
+    applyTheme(settings.value(QStringLiteral("theme"), foresttheme::defaultTheme()).toString(),
+               QColor(settings.value(QStringLiteral("accent_color")).toString()));
     applyIconTheme(settings.value(QStringLiteral("icon_theme"), foresttheme::defaultIconTheme()).toString());
 }
 
