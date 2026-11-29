@@ -1,9 +1,10 @@
 # Release checklist (Forest + Biome)
 
 Releases usually ship both repos together; use the version numbers in the
-roadmap headings. Claude prepares everything below on `develop`; the user then merges to
-`master`, tags, and builds the RPMs by hand. Claude never merges, tags or
-builds packages.
+roadmap headings. The agent prepares everything below on `develop`, and can
+build test RPMs and prep the test VM when asked. Only fast-forward `master`
+and push release tags once the user gives the go-ahead; the user creates the
+GitHub releases.
 
 ## Forest
 
@@ -52,7 +53,7 @@ builds packages.
 5. **Packaging audit:** as for Forest: new installed files, `BuildRequires`
    (e.g. `cmake(ForestTheme)`), `debian/control` `Build-Depends`.
 
-## Build order (for the user)
+## Build order
 
 `forest-theme-devel` (built from the forest spec) must be installed before
 building Biome (`BuildRequires: cmake(ForestTheme)`). So: build forest RPMs,
