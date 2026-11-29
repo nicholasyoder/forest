@@ -24,7 +24,7 @@ list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/cmake)
 include(ForestDeps)
 
 # Find Qt6
-find_package(Qt6 REQUIRED COMPONENTS Core Gui GuiPrivate Widgets DBus Network WaylandClient WaylandClientPrivate)
+find_package(Qt6 REQUIRED COMPONENTS Core Gui GuiPrivate Svg Widgets DBus Network WaylandClient WaylandClientPrivate)
 
 # Find external dependencies
 find_package(PkgConfig REQUIRED)

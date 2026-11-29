@@ -12,6 +12,7 @@ BuildRequires:  cmake
 BuildRequires:  pkgconfig
 BuildRequires:  qt6-qtbase-devel
 BuildRequires:  qt6-qtbase-private-devel
+BuildRequires:  qt6-qtsvg-devel
 BuildRequires:  layer-shell-qt-devel
 BuildRequires:  libdbusmenu-lxqt-devel
 BuildRequires:  polkit-qt6-1-devel

@@ -12,7 +12,7 @@
 #include <QWindow>
 #include <qpa/qwindowsysteminterface.h>
 
-#include <private/xdgiconloader/xdgiconloader_p.h>
+#include "foresticonengine.h"
 #include <forest-theme/foresttheme.h>
 
 namespace {
@@ -202,9 +202,7 @@ QIcon ForestPlatformTheme::fileIcon(const QFileInfo &fileInfo, QPlatformTheme::I
     return xdgFileIcon(fileInfo);
 }
 
-// XdgIconLoaderEngine recolors FollowsColorScheme=true SVGs (e.g. Papirus panel icons)
-// from QGuiApplication::palette(), which Qt's built-in QIconLoaderEngine does not.
 QIconEngine *ForestPlatformTheme::createIconEngine(const QString &iconName) const
 {
-    return new XdgIconLoaderEngine(iconName);
+    return new ForestIconEngine(iconName);
 }

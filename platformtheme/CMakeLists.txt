@@ -2,6 +2,8 @@ find_package(qt6xdgiconloader REQUIRED)
 
 add_library(forestplatformtheme MODULE
     main.cpp
+    foresticonengine.cpp
+    foresticonengine.h
     forestplatformtheme.cpp
     forestplatformtheme.h
 )
@@ -11,6 +13,7 @@ target_link_libraries(forestplatformtheme PRIVATE
     Qt6::Core
     Qt6::Gui
     Qt6::GuiPrivate
+    Qt6::Svg
     Qt6XdgIconLoader
     ForestTheme::ForestTheme
 )
