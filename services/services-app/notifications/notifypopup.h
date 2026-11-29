@@ -20,11 +20,13 @@
 #include <QPaintEvent>
 #include <QRegularExpression>
 #include <QVariantAnimation>
+#include <QVariantMap>
 #include <QTextDocument>
 #include <QAbstractTextDocumentLayout>
 
 #include <qt6xdg/XdgIcon>
 
+class XdgDesktopFile;
 namespace LayerShellQt { class Window; }
 
 
@@ -240,7 +242,10 @@ class notifypopup : public QWidget
     Q_OBJECT
 
 public:
-    notifypopup(QString app_name, QString summary, QString body, QString app_icon, const QStringList &actions, int timeout, uint id);
+    enum class Urgency : uchar { Low = 0, Normal = 1, Critical = 2 };
+
+    notifypopup(const QString &app_name, const QString &summary, const QString &body, const QString &app_icon,
+                const QStringList &actions, const QVariantMap &hints, int timeout, uint id);
 
     // Distance from the anchored screen edge, used to stack popups.
     void set_stack_offset(int offset);
@@ -249,9 +254,9 @@ public:
 
     // Replace the content of a live popup (notification replaces_id) and restart its timeout.
     void update_content(const QString &app_name, const QString &summary, const QString &body, const QString &app_icon,
-                        const QStringList &actions, int timeout);
-    void set_resident(bool r) { resident_ = r; }
+                        const QStringList &actions, const QVariantMap &hints, int timeout);
     bool resident() const { return resident_; }
+    bool transient() const { return transient_; }
 
 signals:
     void heightChanged();
@@ -259,7 +264,6 @@ signals:
     void actionInvoked(uint id, const QString &action_key);
 
 private slots:
-    QIcon geticon(QString icon_name, QString app_name);
     void closepopup(uint reason){ timeout_anim->stop(); emit readyToClose(popupid, reason); }
 
 protected:
@@ -270,15 +274,23 @@ protected:
     void mouseReleaseEvent(QMouseEvent *event) override;
 
 private:
+    void apply_content(const QString &app_name, const QString &summary, const QString &body, const QString &app_icon,
+                       const QStringList &actions, const QVariantMap &hints, int timeout);
+    QPixmap resolve_icon(const QString &app_icon, const QString &app_name, const QVariantMap &hints,
+                         const XdgDesktopFile *desktop, const QString &category) const;
     void set_actions(const QStringList &actions);
     void apply_timeout(int timeout);
+    void apply_style_properties(const QString &urgency_name, const QString &category);
     int read_stack_overlap() const;
 
     uint popupid;
     bool resident_ = false;
+    bool transient_ = false;
+    Urgency urgency_ = Urgency::Normal;
     int overlap = 0;
     int min_timeout = 0, max_timeout = 0, default_timeout = 0; // ms; 0 default = never expire
     bool has_default_action = false;
+    QFrame *popup_frame = nullptr;
     QLabel *iconlabel = nullptr;
     QLabel *summarylabel = nullptr;
     QLabel *appnamelabel = nullptr;

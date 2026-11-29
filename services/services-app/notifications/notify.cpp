@@ -43,11 +43,9 @@ uint notify::show_notification(
         const QVariantMap &hints,
         int expire_timeout)
 {
-    const bool resident = hints.value("resident").toBool();
     if (replaces_id != 0 && popuphash.contains(replaces_id)) {
         notifypopup *popup = popuphash.value(replaces_id); // updated in place: no remap, keeps its stack slot
-        popup->update_content(app_name, summary, body, app_icon, actions, expire_timeout);
-        popup->set_resident(resident);
+        popup->update_content(app_name, summary, body, app_icon, actions, hints, expire_timeout);
         return replaces_id;
     }
 
@@ -55,8 +53,7 @@ uint notify::show_notification(
     if (next_id == 0)
         next_id = 1; // 0 is reserved by the spec
 
-    notifypopup *npop = new notifypopup(app_name, summary, body, app_icon, actions, expire_timeout, id);
-    npop->set_resident(resident);
+    notifypopup *npop = new notifypopup(app_name, summary, body, app_icon, actions, hints, expire_timeout, id);
     connect(npop, &notifypopup::readyToClose, this, &notify::close_popup);
     connect(npop, &notifypopup::actionInvoked, this, [this, npop](uint id, const QString &key) {
         if (dismissing.contains(id))

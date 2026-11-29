@@ -10,7 +10,7 @@ notifyadapter::notifyadapter(notify *parent) : QDBusAbstractAdaptor(parent), ser
 
 QStringList notifyadapter::GetCapabilities()
 {
-    return {"body", "body-markup", "actions"};
+    return {"body", "body-markup", "actions", "icon-static"};
 }
 
 void notifyadapter::GetServerInformation(QString &name, QString &vendor, QString &version, QString &spec_version)
