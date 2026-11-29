@@ -3,6 +3,7 @@ Changelog
 ============
 
 * Unreleased
+  - Window list icon lookup now falls back to `StartupWMClass` and prefers visible desktop entries over `NoDisplay=true` ones
   - Consolidate theme stylesheets onto palette-driven colours and consistent camelCase widget selectors, fix Circle theme scrollbar handles and Light theme wallpaper preview borders, and make panel icon sizes follow theme overrides live
   - Recolor symbolic and `current-color-scheme` SVG icons (including app tray icons in `hicolor`) to match the active light or dark theme
   - Add Night Light screen color temperature settings (Displays → Night Light) with day/night temperatures, custom schedule or always-on mode, smooth transitions, live slider preview, and a built-in Toggle Night Light hotkey; rename the display layout page to Displays → Display Configuration
