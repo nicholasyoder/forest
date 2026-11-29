@@ -2,7 +2,7 @@
 Changelog
 ============
 
-* Unreleased
+* Release 0.12.0 - 2026-11-29
   - Add custom accent colour selection (presets, colour picker and reset to theme default) on Appearance → Theme, syncing live across Forest, Qt 6 apps, Biome's Alt-Tab/snap highlights, and GSettings
   - Window list icon lookup now falls back to `StartupWMClass` and prefers visible desktop entries over `NoDisplay=true` ones
   - Consolidate theme stylesheets onto palette-driven colours and consistent camelCase widget selectors, fix Circle theme scrollbar handles and Light theme wallpaper preview borders, and make panel icon sizes follow theme overrides live
@@ -16,6 +16,7 @@ Changelog
   - Add a Desktop Icons settings page (visibility, icon size, grid spacing, sorting and auto-arrange, single-click, hidden files, and Home/Trash/Computer shortcuts) and a Sort by desktop menu
   - Add wallpaper slideshow mode (folder, interval, shuffle, fade transitions, and a desktop Next wallpaper action) and solid-colour / background-colour support for both desktop and login/lock screen wallpapers
   - Add Graphics and Disk Capacity to the About page, move it into a System category alongside a new Hardware details page (firmware, storage, PCI/USB devices, and Copy Report), link to it from About, and remember the settings window size and maximized state
+  - Fix the greeter passing semicolon-separated `DesktopNames` in `XDG_CURRENT_DESKTOP`, which prevented `xdg-desktop-portal` from matching Biome's GlobalShortcuts backend
 
 * Release 0.11.2 - 2026-11-23
   - Remove the unused `nmcontrol` panel plugin stub, a stale generated header and the `desktop::reloadsettings` D-Bus method

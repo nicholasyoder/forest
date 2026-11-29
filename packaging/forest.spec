@@ -1,5 +1,5 @@
 Name:           forest
-Version:        0.11.2
+Version:        0.12.0
 Release:        1%{?dist}
 Summary:        Lightweight Qt-based desktop environment
 
@@ -27,7 +27,7 @@ BuildRequires:  wayland-protocols-devel >= 1.40
 BuildRequires:  systemd-devel
 BuildRequires:  systemd-rpm-macros
 
-Requires:       biome >= 0.3.1
+Requires:       biome >= 0.4.0
 Requires:       xdg-desktop-portal
 Requires:       xdg-desktop-portal-gtk
 Requires:       dbus-tools
@@ -51,7 +51,7 @@ to encounter partially implemented features.
 Summary:        greetd greeter using the Forest theme system
 Requires:       %{name} = %{version}-%{release}
 Requires:       greetd
-Requires:       biome >= 0.3.1
+Requires:       biome >= 0.4.0
 Recommends:     xorg-x11-xinit
 Recommends:     xorg-x11-server-Xorg
 
@@ -135,6 +135,22 @@ install -pm 0644 man/*.1 %{buildroot}%{_mandir}/man1/
 %{_mandir}/man1/forest-greeter.1*
 
 %changelog
+* Sun Nov 29 2026 Nicholas Yoder <nicholasyoder@proton.me> - 0.12.0-1
+- Add custom accent colour selection (presets, colour picker and reset to theme default) on Appearance → Theme, syncing live across Forest, Qt 6 apps, Biome's Alt-Tab/snap highlights, and GSettings
+- Window list icon lookup now falls back to `StartupWMClass` and prefers visible desktop entries over `NoDisplay=true` ones
+- Consolidate theme stylesheets onto palette-driven colours and consistent camelCase widget selectors, fix Circle theme scrollbar handles and Light theme wallpaper preview borders, and make panel icon sizes follow theme overrides live
+- Recolor symbolic and `current-color-scheme` SVG icons (including app tray icons in `hicolor`) to match the active light or dark theme
+- Add Night Light screen color temperature settings (Displays → Night Light) with day/night temperatures, custom schedule or always-on mode, smooth transitions, live slider preview, and a built-in Toggle Night Light hotkey; rename the display layout page to Displays → Display Configuration
+- Support more notification hints: urgency styling (with critical notifications staying until dismissed), `image-data`/`image-path` images, `transient` auto-expiry, and `desktop-entry`/`category` app name and icon lookup
+- Send an xdg-activation token (`ActivationToken`) when clicking a notification or its action buttons so the notifying app can raise and focus its window
+- Fix a crash when a client calls `CloseNotification` on an already-closed notification id
+- Add an Icons settings page (Appearance → Icons) and sync the icon theme, light/dark color scheme, palette and accent colour live to Qt 6, GTK, libadwaita and Flatpak apps via a Forest Qt platform-theme plugin and GSettings, replacing `qt6ct`
+- Rework desktop icons: changes to `~/Desktop` update only the affected icons, icons keep clear of panels and never pile up when the grid is full, and dragging icons out to other apps now works
+- Add a Desktop Icons settings page (visibility, icon size, grid spacing, sorting and auto-arrange, single-click, hidden files, and Home/Trash/Computer shortcuts) and a Sort by desktop menu
+- Add wallpaper slideshow mode (folder, interval, shuffle, fade transitions, and a desktop Next wallpaper action) and solid-colour / background-colour support for both desktop and login/lock screen wallpapers
+- Add Graphics and Disk Capacity to the About page, move it into a System category alongside a new Hardware details page (firmware, storage, PCI/USB devices, and Copy Report), link to it from About, and remember the settings window size and maximized state
+- Fix the greeter passing semicolon-separated `DesktopNames` in `XDG_CURRENT_DESKTOP`, which prevented `xdg-desktop-portal` from matching Biome's GlobalShortcuts backend
+
 * Mon Nov 23 2026 Nicholas Yoder <nicholasyoder@proton.me> - 0.11.2-1
 - Remove the unused `nmcontrol` panel plugin stub, a stale generated header and the `desktop::reloadsettings` D-Bus method
 - Greeter and logout fixes: greetd replies are matched to requests in order, the greeter lists users through NSS/SSSD and sessions through `XdgDesktopFile`, and the logout dialog no longer crashes on an unknown saved action or reports a slow polkit prompt as a failure
