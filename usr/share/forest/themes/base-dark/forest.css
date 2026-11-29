@@ -108,6 +108,11 @@ QWidget[FSS-widget-type="pane"] {
     color: white;
 }
 
+#notifyPopup[urgency="critical"] {
+    background: rgb(52, 24, 24);
+    border-color: rgb(210, 75, 75);
+}
+
 #notifyPopup QPushButton {
     color: white;
 }

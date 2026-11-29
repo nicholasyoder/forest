@@ -16,9 +16,6 @@ rather than designing it here ahead of time. Small fixes don't need a plan doc.
 
 Pairs with Biome 0.4.0.
 
-- **More notification hints.** `urgency` (styling; critical shouldn't time
-  out), `image-data` / `image-path`, `transient`, `category`/`desktop-entry`
-  (better app icon/name lookup).
 - **More hardware info on the About page** (#61). Machine vendor/model,
   GPU, root-disk capacity, BIOS/firmware, boot mode, Secure Boot state,
   motherboard. Maybe a separate "more details" page (lshw-gtk-like).

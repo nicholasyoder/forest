@@ -3,6 +3,7 @@ Changelog
 ============
 
 * Unreleased
+  - Support more notification hints: urgency styling (with critical notifications staying until dismissed), `image-data`/`image-path` images, `transient` auto-expiry, and `desktop-entry`/`category` app name and icon lookup
   - Send an xdg-activation token (`ActivationToken`) when clicking a notification or its action buttons so the notifying app can raise and focus its window
   - Fix a crash when a client calls `CloseNotification` on an already-closed notification id
   - Add an Icons settings page (Appearance → Icons) and sync the icon theme, light/dark color scheme, palette and accent colour live to Qt 6, GTK, libadwaita and Flatpak apps via a Forest Qt platform-theme plugin and GSettings, replacing `qt6ct`
