@@ -16,9 +16,6 @@ rather than designing it here ahead of time. Small fixes don't need a plan doc.
 
 Pairs with Biome 0.4.0.
 
-- **More hardware info on the About page** (#61). Machine vendor/model,
-  GPU, root-disk capacity, BIOS/firmware, boot mode, Secure Boot state,
-  motherboard. Maybe a separate "more details" page (lshw-gtk-like).
 - **Night light setting.** Displays page control for screen colour
   temperature (warm tint at night, like wlsunset): on/off, day/night
   temperatures, schedule (sunrise/sunset or fixed times). Biome serves

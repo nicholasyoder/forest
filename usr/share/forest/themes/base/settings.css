@@ -9,6 +9,12 @@
     padding: 30px;
 }
 
+#ControlsColumn {
+    border: none;
+    background: transparent;
+    max-width: 700px;
+}
+
 #Sidebar {
     background: palette(window);
     border: none;
@@ -99,7 +105,6 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
     border-radius: 4px;
     margin-bottom: 5px;
     padding: 12px;
-    max-width: 700px;
 }
 
 #WidgetGroup {
@@ -244,6 +249,36 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
 
 #SystemInfoLabel {
     color: palette(placeholder-text);
+    padding-left: 12px;
+}
+
+#HardwareToolbar {
+    margin-bottom: 4px;
+}
+
+#HardwareDeviceTree {
+    background: palette(window);
+    border: 1px solid palette(mid);
+    border-radius: 3px;
+    outline: 0;
+}
+
+#HardwareDeviceTree::item {
+    padding: 3px 4px;
+}
+
+#HardwareDeviceTree QHeaderView::section {
+    background: palette(base);
+    color: palette(placeholder-text);
+    border: none;
+    border-bottom: 1px solid palette(mid);
+    padding: 4px 6px;
+}
+
+#HardwareDeviceDetail {
+    color: palette(placeholder-text);
+    font-size: 8pt;
+    padding: 2px 2px 0px 2px;
 }
 
 #SettingsNoteLabel {
@@ -342,5 +377,4 @@ QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {
 #DisplaysErrorLabel {
     color: #c0392b;
     margin-bottom: 5px;
-    max-width: 700px;
 }

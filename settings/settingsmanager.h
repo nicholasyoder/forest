@@ -26,6 +26,7 @@ public:
     ~SettingsManager();
 
     void set_initial_path(QString path){ initial_path = path; }
+    void show_window();
 
 public slots:
     void load_settings_ui();
@@ -35,6 +36,8 @@ public slots:
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
+    void closeEvent(QCloseEvent *event) override;
 
 private slots:
     void open_index(QModelIndex index);
@@ -66,6 +69,8 @@ private:
     QHash<QUuid, QList<QPair<QString, QPointer<QWidget>>>> row_frames; // page ID -> (search text, ControlWidget or titled WidgetGroup)
     QPersistentModelIndex shown_index; // source index of the open page
     QString initial_path;
+    QSize normal_size;
+    bool start_maximized = false;
     bool loaded = false;
     QPersistentModelIndex hovered_index;
 };

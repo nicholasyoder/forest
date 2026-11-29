@@ -6,6 +6,7 @@
 #include "../../library/pluginutills/settings_plugin_interface.h"
 
 #include "aboutpage.h"
+#include "hardwarepage.h"
 #include "forestthemesettings.h"
 #include "iconthemesettings.h"
 #include "cursorthemesettings.h"
@@ -25,6 +26,7 @@ public:
 
 private:
     AboutPage *about_page = nullptr;
+    HardwarePage *hardware_page = nullptr;
     CursorThemeSettings *cursor_theme_settings = nullptr;
     ForestThemeSettings *forest_theme_settings = nullptr;
     IconThemeSettings *icon_theme_settings = nullptr;

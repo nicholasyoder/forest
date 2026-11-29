@@ -35,7 +35,7 @@ int main(int argc, char *argv[])
     w.set_initial_path(path);
     if (!bus.registerObject("/org/forest/Settings", &w, QDBusConnection::ExportScriptableSlots))
         qCritical() << "Failed to register /org/forest/Settings on DBus:" << bus.lastError().message();
-    w.show();
+    w.show_window();
 
     return a.exec();
 }

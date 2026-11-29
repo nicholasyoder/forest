@@ -34,6 +34,7 @@ pkg_check_modules(ALSA REQUIRED IMPORTED_TARGET alsa)
 pkg_check_modules(POLKIT_QT6 REQUIRED IMPORTED_TARGET polkit-qt6-agent-1 polkit-qt6-core-1)
 pkg_check_modules(QT6XDG REQUIRED IMPORTED_TARGET Qt6Xdg)
 pkg_check_modules(XKBCOMMON REQUIRED IMPORTED_TARGET xkbcommon)
+pkg_check_modules(UDEV REQUIRED IMPORTED_TARGET libudev)
 
 find_package(LayerShellQt REQUIRED)
 find_package(dbusmenu-lxqt REQUIRED)

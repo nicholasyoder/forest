@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "aboutpage.h"
+#include "hardwareinfo.h"
 
 #include <QFrame>
 #include <QHBoxLayout>
-#include <QFile>
-#include <QLocale>
 #include <QPixmap>
-#include <QSysInfo>
+#include <QPushButton>
+#include <QVBoxLayout>
 
 AboutPage::AboutPage(){
-    settings_item = new settings_page("about/about", "About", "help-about");
-    settings_item->set_keywords({"system", "info", "version", "hardware", "computer", "ram"});
+    settings_item = new settings_page("system/about", "About", "help-about", 0);
+    settings_item->set_keywords({"system", "info", "version", "hardware", "computer", "ram", "gpu", "graphics", "disk", "storage"});
     connect(settings_item, &settings_category::opened, this, &AboutPage::load_about_data);
 
     QFrame *logo_base = new QFrame;
@@ -37,63 +37,65 @@ AboutPage::AboutPage(){
     logo_v_layout->addWidget(logo_label);
     logo_h_layout->addLayout(logo_v_layout);
     logo_h_layout->addStretch(1);
-    settings_widget *logo_item = new settings_widget("", "", logo_base, true);
-    settings_item->add_child(logo_item);
+    settings_item->add_child(new settings_widget("", "", logo_base, true));
 
     settings_widget_group *info_wg = new settings_widget_group;
     settings_item->add_child(info_wg);
 
-    os_name_label = new QLabel;
-    os_name_label->setObjectName("SystemInfoLabel");
-    settings_widget *os_name_item = new settings_widget("OS Name", "", os_name_label);
-    info_wg->add_child(os_name_item);
-    kernel_version_label = new QLabel;
-    kernel_version_label->setObjectName("SystemInfoLabel");
-    settings_widget *kernel_version_item = new settings_widget("Kernel Version", "", kernel_version_label);
-    info_wg->add_child(kernel_version_item);
-    cpu_model_label = new QLabel;
-    cpu_model_label->setObjectName("SystemInfoLabel");
-    settings_widget *cpu_model_item = new settings_widget("CPU Model", "", cpu_model_label);
-    info_wg->add_child(cpu_model_item);
-    architecture_label = new QLabel;
-    architecture_label->setObjectName("SystemInfoLabel");
-    settings_widget *architecture_item = new settings_widget("Architecture", "", architecture_label);
-    info_wg->add_child(architecture_item);
-    memory_label = new QLabel;
-    memory_label->setObjectName("SystemInfoLabel");
-    settings_widget *memory_item = new settings_widget("Usable Memory", "", memory_label);
-    info_wg->add_child(memory_item);
-    hostname_label = new QLabel;
-    hostname_label->setObjectName("SystemInfoLabel");
-    settings_widget *hostname_item = new settings_widget("Host Name", "", hostname_label);
-    info_wg->add_child(hostname_item);
+    os_name_label = make_info_label();
+    info_wg->add_child(new settings_widget("OS Name", "", os_name_label));
+    kernel_version_label = make_info_label();
+    info_wg->add_child(new settings_widget("Kernel Version", "", kernel_version_label));
+    cpu_model_label = make_info_label();
+    info_wg->add_child(new settings_widget("CPU Model", "", cpu_model_label));
+    architecture_label = make_info_label();
+    info_wg->add_child(new settings_widget("Architecture", "", architecture_label));
+    memory_label = make_info_label();
+    info_wg->add_child(new settings_widget("Usable Memory", "", memory_label));
+    graphics_label = make_info_label();
+    info_wg->add_child(new settings_widget("Graphics", "", graphics_label));
+    storage_label = make_info_label();
+    info_wg->add_child(new settings_widget("Disk Capacity", "", storage_label));
+    hostname_label = make_info_label();
+    info_wg->add_child(new settings_widget("Host Name", "", hostname_label));
+
+    settings_widget_group *more_wg = new settings_widget_group;
+    settings_item->add_child(more_wg);
+    QPushButton *details_btn = new QPushButton("Hardware Details");
+    connect(details_btn, &QPushButton::clicked, settings_item, [this]{
+        emit settings_item->open_requested("system/hardware");
+    });
+    more_wg->add_child(new settings_widget(
+        "More Hardware Information",
+        "Machine, motherboard, firmware, storage drives, network, and connected devices",
+        details_btn));
+}
+
+QLabel *AboutPage::make_info_label(){
+    QLabel *label = new QLabel;
+    label->setObjectName("SystemInfoLabel");
+    label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    label->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    return label;
 }
 
 void AboutPage::load_about_data(){
     logo_label->setText("Forest " FOREST_VERSION);
     logo_image->setPixmap(QPixmap("/usr/share/forest/pics/logo.png"));
 
-    os_name_label->setText(QSysInfo::prettyProductName());
-    kernel_version_label->setText(QSysInfo::kernelVersion());
-    architecture_label->setText(QSysInfo::currentCpuArchitecture());
-    hostname_label->setText(QSysInfo::machineHostName());
-    cpu_model_label->setText(proc_value("/proc/cpuinfo", "model name"));
+    const HardwareInfo::Overview ov = HardwareInfo::collect_overview();
+    os_name_label->setText(ov.os_name);
+    kernel_version_label->setText(ov.kernel_version);
+    cpu_model_label->setText(ov.cpu_model);
+    architecture_label->setText(ov.architecture);
+    memory_label->setText(HardwareInfo::format_bytes(ov.usable_memory_bytes));
+    hostname_label->setText(ov.hostname);
 
-    qint64 mem_kb = proc_value("/proc/meminfo", "MemTotal").split(' ', Qt::SkipEmptyParts).value(0).toLongLong();
-    memory_label->setText(mem_kb > 0 ? QLocale().formattedDataSize(mem_kb * 1024, 1) : QString());
-}
+    const QString gpu_text = ov.graphics.join('\n');
+    graphics_label->setText(gpu_text);
+    graphics_label->setVisible(!gpu_text.isEmpty());
 
-// First "<key>: value" line of a /proc file.
-QString AboutPage::proc_value(const QString &path, const QString &key){
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) return QString();
-    // /proc files report size 0, so atEnd()/readLine() are unreliable; read it whole.
-    const QList<QByteArray> lines = file.readAll().split('\n');
-    for (const QByteArray &raw : lines) {
-        const QString line = QString::fromUtf8(raw);
-        if (!line.startsWith(key)) continue;
-        int colon = line.indexOf(':');
-        if (colon >= 0) return line.mid(colon + 1).trimmed();
-    }
-    return QString();
+    const QString disk_text = HardwareInfo::format_bytes(ov.root_disk_bytes);
+    storage_label->setText(disk_text);
+    storage_label->setVisible(!disk_text.isEmpty());
 }
