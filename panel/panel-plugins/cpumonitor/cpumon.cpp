@@ -2,6 +2,7 @@
 
 #include "cpumon.h"
 #include "cpumonitorconfig.h"
+#include "miscutills.h"
 #include <QGenericPlugin>
 
 using namespace miscutills;

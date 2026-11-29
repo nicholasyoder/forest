@@ -1,25 +1,41 @@
-/* Biome window decorations and Alt-Tab switcher: shapes and sizes shared by
-   all themes. Radii live in base-rounded/base-circle, colours and icons in
+/* Biome window decorations and Alt-Tab switcher: shapes and palette colours shared by
+   all themes. Radii live in base-rounded/base-circle, non-palette colours and icons in
    base-dark/base-light. Selector contract: biome/docs/architecture-notes.md. */
 biome_decoration--DecorationFrame#biomeFrame {
     background: transparent;
 }
 
+QWidget#biomeTitlebar,
+biome_decoration--DecorationBorder {
+    background: palette(window);
+}
+
 QWidget#biomeTitlebar {
     border-style: solid;
     border-width: 1px 1px 0px 1px;
+    border-color: palette(dark);
 }
 
 QLabel#biomeTitle {
     background: transparent;
+    color: palette(text);
     font-size: 10pt;
     padding: 0px 6px;
+}
+
+biome_decoration--DecorationFrame#biomeFrame[focused="false"] QLabel#biomeTitle {
+    color: palette(placeholder-text);
+}
+
+biome_decoration--DecorationFrame#biomeFrame[urgent="true"] QLabel#biomeTitle {
+    color: palette(text);
 }
 
 QWidget#biomeBorderLeft,
 QWidget#biomeBorderRight,
 QWidget#biomeBorderBottom {
     border-style: solid;
+    border-color: palette(dark);
 }
 QWidget#biomeBorderLeft   { min-width: 3px; border-width: 0px 0px 0px 1px; }
 QWidget#biomeBorderRight  { min-width: 3px; border-width: 0px 1px 0px 0px; }
@@ -70,8 +86,8 @@ QWidget#biomeSwitcherHighlightRoot {
 }
 
 QFrame#biomeSwitcherPanel {
-    border-style: solid;
-    border-width: 1px;
+    background: palette(window);
+    border: 1px solid palette(mid);
     padding: 16px;
 }
 
@@ -82,8 +98,13 @@ QToolButton#biomeSwitcherIcon {
     qproperty-iconSize: 48px 48px;
 }
 
+QToolButton#biomeSwitcherIcon[urgent="true"] {
+    border-color: rgb(200, 140, 40);
+}
+
 QLabel#biomeSwitcherTitleLabel {
     background: transparent;
+    color: palette(text);
     font-size: 10pt;
     padding-top: 10px;
     qproperty-alignment: AlignHCenter;

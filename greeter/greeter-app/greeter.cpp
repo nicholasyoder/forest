@@ -70,9 +70,9 @@ QWidget *Greeter::createCard()
     auto *powerRow = new QHBoxLayout;
     powerRow->addStretch();
     auto *shutdownBtn = new QPushButton("Shutdown");
-    shutdownBtn->setObjectName("login_PowerButton");
+    shutdownBtn->setObjectName("loginPowerButton");
     auto *rebootBtn = new QPushButton("Reboot");
-    rebootBtn->setObjectName("login_PowerButton");
+    rebootBtn->setObjectName("loginPowerButton");
     powerRow->addWidget(shutdownBtn);
     powerRow->addWidget(rebootBtn);
     card->addLayout(powerRow);

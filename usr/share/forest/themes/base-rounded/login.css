@@ -1,21 +1,7 @@
-#login_Card {
-    border: 1px solid lightgrey;
+#loginCard {
     border-radius: 6px;
 }
 
-#login_UserTile {
-    border-radius: 4px;
-}
-
-#login_Card QLineEdit {
-    border-radius: 3px;
-}
-
-#login_SessionTile {
-    border-radius: 4px;
-}
-
-#login_Card QPushButton {
-    border: 1px solid transparent;
+#loginCard QLineEdit, #loginCard QPushButton {
     border-radius: 3px;
 }

@@ -74,7 +74,7 @@ QString faceIconPath(const QString &username, const QString &homeDir)
 Card::Card(QWidget *parent)
     : QFrame(parent)
 {
-    setObjectName("login_Card");
+    setObjectName("loginCard");
     new QVBoxLayout(this);
     layout()->setSpacing(8);
 }
@@ -92,7 +92,7 @@ void Card::addLayout(QLayout *layout)
 Clock::Clock(QWidget *parent)
     : QLabel(parent)
 {
-    setObjectName("login_Clock");
+    setObjectName("loginClock");
     setAlignment(Qt::AlignCenter);
     auto *timer = new QTimer(this);
     connect(timer, &QTimer::timeout, this, &Clock::tick);

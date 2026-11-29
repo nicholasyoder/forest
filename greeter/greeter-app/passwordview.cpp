@@ -24,12 +24,12 @@ PasswordView::PasswordView(const QList<SessionInfo> &sessions, QWidget *parent)
     manualLay->setContentsMargins(0, 0, 0, 0);
     manualLay->setSpacing(8);
     auto *genericAvatar = new QLabel;
-    genericAvatar->setObjectName("login_PasswordAvatar");
+    genericAvatar->setObjectName("loginPasswordAvatar");
     genericAvatar->setPixmap(loginui::circularAvatar({}, 96, "?"));
     genericAvatar->setAlignment(Qt::AlignCenter);
     manualLay->addWidget(genericAvatar, 0, Qt::AlignHCenter);
     m_usernameEdit = new QLineEdit;
-    m_usernameEdit->setObjectName("login_UsernameEdit");
+    m_usernameEdit->setObjectName("loginUsernameEdit");
     m_usernameEdit->setPlaceholderText("Username");
     // Layer surfaces can't place popups.
     m_usernameEdit->setContextMenuPolicy(Qt::NoContextMenu);
@@ -43,15 +43,15 @@ PasswordView::PasswordView(const QList<SessionInfo> &sessions, QWidget *parent)
 
     auto *sessionRow = new QHBoxLayout;
     auto *sessionLabel = new QLabel("Session:");
-    sessionLabel->setObjectName("login_Label");
+    sessionLabel->setObjectName("loginLabel");
     m_sessionBtn = new QPushButton(sessions.isEmpty() ? QString() : sessions.first().name);
-    m_sessionBtn->setObjectName("login_SessionButton");
+    m_sessionBtn->setObjectName("loginSessionButton");
     sessionRow->addWidget(sessionLabel);
     sessionRow->addWidget(m_sessionBtn, 1);
     m_form->addRow(sessionRow);
 
     auto *backButton = new QPushButton("Back");
-    backButton->setObjectName("login_BackButton");
+    backButton->setObjectName("loginBackButton");
     m_form->addLeadingButton(backButton);
 
     connect(m_form, &loginui::PasswordForm::submitted, this, [this](const QString &password) {

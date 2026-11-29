@@ -14,6 +14,7 @@
 #include "panelpluginterface.h"
 #include "panelbutton.h"
 #include "popup.h"
+#include "miscutills.h"
 
 #include "audioengine.h"
 #include "audiodevice.h"

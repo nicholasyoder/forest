@@ -1,111 +1,5 @@
-/* Colors */
-QWidget[FSS-color="surface"] { background: rgb(235,235,235); }
-QWidget[FSS-color="pane"] { background: rgb(220,220,220); }
-
-/* Widget Types */
-QWidget[FSS-widget-type="pane"] {
-    background: rgb(220,220,220);
-    border-color: rgb(200,200,200);
-}
-
-#panel {
-    background: rgba(235,235,235, 98%);
-}
-
-#panelSeparator {
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 rgba(0,0,0, 0%), stop:0.15 rgba(100,100,100, 80%), stop:0.85 rgba(100,100,100, 80%), stop:1 rgba(0,0,0, 0%));
-}
-
-#deskButton {
-    border-color: rgb(150,150,150);
-}
-
-#deskWindow {
-    border-color: rgb(150,150,150);
-    background: rgb(200,200,200);
-}
-
-#deskButton[active="true"] {
-    border-color: palette(highlight);
+#panelDeskButton[active="true"] {
     background: rgba(0,0,0, 10%);
-}
-
-#deskButton[active="true"] #deskWindow {
-    border-color: palette(highlight);
-}
-
-#panelButton {
-    color: black;
-}
-
-#panelButton:hover  {
-    background: rgba(255,255,255, 100%);
-    border-top: 1px solid rgba(160,160,160, 30%);
-    border-right: 1px solid rgba(160,160,160, 35%);
-    border-bottom: 1px solid rgba(160,160,160, 40%);
-    border-left: 1px solid rgba(160,160,160, 30%);
-}
-
-#panelButton:pressed  {
-    background: rgba(245,245,245, 100%);
-    border-top: 1px solid rgba(160,160,160, 30%);
-    border-right: 1px solid rgba(160,160,160, 35%);
-    border-bottom: 1px solid rgba(160,160,160, 40%);
-    border-left: 1px solid rgba(160,160,160, 30%);
-}
-
-#popup {
-    background: rgba(235,235,235, 98%);
-    border-color: rgba(255,255,255, 90%);
-}
-
-#popup QLabel {
-    color: black;
-}
-
-#panelMainMenuItem {
-    color: black;
-}
-
-#panelMainMenuItem:hover  {
-    background: rgba(255,255,255, 100%);
-    border-top: 1px solid rgba(160,160,160, 30%);
-    border-right: 1px solid rgba(160,160,160, 35%);
-    border-bottom: 1px solid rgba(160,160,160, 40%);
-    border-left: 1px solid rgba(160,160,160, 30%);
-}
-
-#panelMainMenuItem:pressed  {
-    background: rgba(245,245,245, 100%);
-    border-top: 1px solid rgba(160,160,160, 30%);
-    border-right: 1px solid rgba(160,160,160, 35%);
-    border-bottom: 1px solid rgba(160,160,160, 40%);
-    border-left: 1px solid rgba(160,160,160, 30%);
-}
-
-#panelMainmenuSearchbox {
-    background: rgb(220,220,220);
-    border-color: rgb(200,200,200);
-    color: black;
-}
-
-#panelMainMenuListWidget {
-    background: rgb(220,220,220);
-    border-color: rgb(200,200,200);
-}
-
-#notifyPopup, #displayConfirmCard, #displayIdentifyCard {
-    background: rgba(235,235,235, 98%);
-    border-color: rgba(255,255,255, 90%);
-    color: white;
-}
-
-#notifyPopup QLabel, #displayConfirmCard QLabel, #displayIdentifyCard QLabel{
-    color: black;
-}
-
-#notifyPopup #summaryLabel{
-    color: black;
 }
 
 #notifyPopup[urgency="critical"] {
@@ -113,54 +7,10 @@ QWidget[FSS-widget-type="pane"] {
     border-color: rgb(200, 50, 50);
 }
 
-#notifyPopup QPushButton {
-    color: black;
-}
-
-/* Close button stays flat until hovered; action buttons keep the outline at rest. */
-#notifyPopup #actionButton {
-    border-top: 1px solid rgba(160,160,160, 30%);
-    border-right: 1px solid rgba(160,160,160, 35%);
-    border-bottom: 1px solid rgba(160,160,160, 40%);
-    border-left: 1px solid rgba(160,160,160, 30%);
-}
-
-#notifyPopup QPushButton:hover  {
-    background: rgba(255,255,255, 100%);
-    border-top: 1px solid rgba(160,160,160, 30%);
-    border-right: 1px solid rgba(160,160,160, 35%);
-    border-bottom: 1px solid rgba(160,160,160, 40%);
-    border-left: 1px solid rgba(160,160,160, 30%);
-}
-
-#notifyPopup QPushButton:pressed  {
-    background: rgba(245,245,245, 100%);
-    border-top: 1px solid rgba(160,160,160, 30%);
-    border-right: 1px solid rgba(160,160,160, 35%);
-    border-bottom: 1px solid rgba(160,160,160, 40%);
-    border-left: 1px solid rgba(160,160,160, 30%);
-}
-
-#notifyPopup #NonSegmentedProgressBar {
+#notifyProgressBar {
     background: rgba(190,190,190, 50%);
 }
 
-#notifyPopup #NonSegmentedProgressBar #ProgressIndicator {
+#notifyProgressIndicator {
     background: rgba(175,175,175, 50%);
-}
-
-QSlider::handle {
-    background: rgba(180,180,180, 100%);
-}
-
-QSlider::add-page {
-    background: rgba(110,110,110, 100%);
-}
-
-QSlider::sub-page {
-    background: rgba(150,150,150, 100%);
-}
-
-QScrollBar::handle {
-    background: rgb(150,150,150);
 }

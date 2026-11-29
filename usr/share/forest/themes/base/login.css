@@ -1,93 +1,116 @@
-#login_Card {
-    background: grey;
+#loginCard {
+    background: palette(window);
+    border: 1px solid palette(mid);
     padding: 24px;
     min-width: 300px;
     max-width: 380px;
 }
 
-#login_Clock {
+#loginCard QLabel, #loginClock {
+    color: palette(text);
+}
+
+#loginClock {
     font-size: 75pt;
     padding-bottom: 8px;
     qproperty-alignment: AlignCenter;
 }
 
-#login_UserTile {
+#loginUserTile, #loginSessionTile {
+    border: 1px solid transparent;
     border-radius: 4px;
     padding: 0;
     margin: 0;
 }
 
-#login_UserTileName {
+#loginUserTile:hover, #loginSessionTile:hover {
+    background: palette(light);
+}
+
+#loginUserTile[selected="true"], #loginSessionTile[selected="true"] {
+    background: palette(button);
+    border-color: palette(mid);
+}
+
+#loginUserTileName, #loginSessionTileName {
     font-size: 12pt;
 }
 
-#login_PasswordAvatar {
+#loginPasswordAvatar {
     margin-bottom: 4px;
 }
 
-#login_UserDisplayName {
+#loginUserDisplayName {
     font-size: 14pt;
     font-weight: bold;
     qproperty-alignment: AlignCenter;
     margin-bottom: 4px;
 }
 
-#login_PromptLabel {
-    margin-top: 4px;
+#loginCard QLineEdit {
+    background: palette(base);
+    color: palette(text);
+    border: 1px solid palette(mid);
 }
 
-#login_UsernameEdit,
-#login_PasswordEdit {
+#loginCard QLineEdit:focus {
+    border-color: palette(highlight);
+}
+
+#loginUsernameEdit, #loginPasswordEdit {
     min-height: 24px;
     padding: 2px 4px;
 }
 
-#login_Label {
+#loginLabel {
     margin-top: 4px;
 }
 
-#login_SessionTile {
-    border-radius: 4px;
-    padding: 0;
-    margin: 0;
+#loginCard QPushButton {
+    background: palette(button);
+    color: palette(text);
+    border: 1px solid palette(mid);
 }
 
-#login_SessionTileName {
-    font-size: 12pt;
+#loginCard QPushButton:hover {
+    background: palette(light);
 }
 
-#login_SessionButton {
+#loginCard QPushButton:pressed {
+    background: palette(mid);
+}
+
+#loginSessionButton {
     min-height: 24px;
     padding: 2px 4px;
     qproperty-alignment: AlignLeft;
 }
 
-#login_BackButton,
-#login_LoginButton {
+#loginBackButton, #loginLoginButton {
     padding: 4px 12px;
     margin-top: 8px;
 }
 
-#login_StatusLabel {
+#loginStatusLabel {
     padding: 4px;
     margin-top: 4px;
-    color: red;
 }
 
-#login_CapsLockLabel {
+#loginStatusLabel[error="false"], #loginCapsLockLabel {
+    color: palette(placeholder-text);
+}
+
+#loginCapsLockLabel {
     padding: 2px;
 }
 
-#login_PowerButton {
+#loginPowerButton {
     margin-top: 8px;
     padding: 2px 10px;
 }
 
-/* Keep scroll area background transparent inside the card */
-#login_Card QScrollArea {
-    background: transparent;
-}
-
-#login_Card QScrollArea > QWidget > QWidget {
+/* Keep scroll area background transparent inside the card. */
+#loginCard QScrollArea,
+#loginCard QScrollArea > QWidget > QWidget {
     background: transparent;
 }

@@ -1,9 +1,7 @@
-#logout_MainWindow {
-    border: 1px solid lightgrey;
+#logoutWindow {
     border-radius: 6px;
 }
 
-#logout_MainWindow iconbutton {
-    border: 1px solid transparent;
+#logoutWindow iconbutton {
     border-radius: 3px;
 }

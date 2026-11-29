@@ -10,7 +10,7 @@ namespace settingsrow {
 
 QWidget *row_of(QWidget *widget){
     for (QWidget *w = widget; w; w = w->parentWidget())
-        if (w->objectName() == "ControlWidget") return w;
+        if (w->objectName() == "settingsRow") return w;
     return nullptr;
 }
 

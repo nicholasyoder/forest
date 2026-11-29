@@ -19,7 +19,7 @@ public:
                       bool isOther, QWidget *parent = nullptr)
         : QFrame(parent)
     {
-        setObjectName("login_UserTile");
+        setObjectName("loginUserTile");
         setCursor(Qt::PointingHandCursor);
 
         auto *lay = new QHBoxLayout(this);
@@ -27,13 +27,13 @@ public:
         lay->setSpacing(12);
 
         auto *avatar = new QLabel;
-        avatar->setObjectName("login_UserTileAvatar");
+        avatar->setObjectName("loginUserTileAvatar");
         avatar->setPixmap(loginui::circularAvatar(iconPath, 48, isOther ? "?" : name));
         avatar->setFixedSize(48, 48);
         lay->addWidget(avatar);
 
         auto *nameLabel = new QLabel(name);
-        nameLabel->setObjectName("login_UserTileName");
+        nameLabel->setObjectName("loginUserTileName");
         lay->addWidget(nameLabel);
         lay->addStretch();
     }

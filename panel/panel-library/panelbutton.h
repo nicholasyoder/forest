@@ -3,86 +3,77 @@
 #ifndef PANELBUTTON_H
 #define PANELBUTTON_H
 
-#include <QObject>
-#include <QWidget>
-#include <QPainter>
-#include <QSettings>
-#include <QDebug>
-#include <QMouseEvent>
-#include <QHBoxLayout>
-#include <QLabel>
+#include <QFrame>
 #include <QIcon>
-#include <QPushButton>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QStyle>
 #include <QStyleOptionButton>
-#include <QFile>
 
 #include <qt6xdg/XdgIcon>
-#include "../../library/miscutills/miscutills.h"
-#include "QApplication"
 
 class panelbutton : public QFrame
 {
     Q_OBJECT
+    Q_PROPERTY(QSize iconSize READ iconSize WRITE setIconSize)
 
 public:
     enum Type { Custom, Icon, Text, IconAndText };
 
     // Fixed at construction: QSS [buttontype=...] rules are only matched at polish time.
-    explicit panelbutton(Type type = Custom){
+    explicit panelbutton(Type type = Custom) : bttype(type) {
         static const char *const names[] = {"Custom", "Icon", "Text", "IconAndText"};
         setObjectName("panelButton");
         setProperty("buttontype", names[type]);
-        if (type == Icon || type == IconAndText)
-            bticonsize = miscutills::get_iconsize_stylesheet("#panelButton\\[buttontype=\"" + QString(names[type]) + "\"\\]", qApp->styleSheet());
     }
 
-
-    QIcon geticon(QString icon){
-        QIcon ico;
-        if (QIcon::hasThemeIcon(icon)){ico = QIcon::fromTheme(icon);}
-        else{
-            if (icon.startsWith("/")){ico = QIcon(icon);}
-            else{
-                QFile icofile("/usr/share/pixmaps/" + icon + ".png");
-                if (icofile.exists()){ico = QIcon("/usr/share/pixmaps/" + icon + ".png");}
-                else{
-                    QFile icofile2("/usr/share/pixmaps/" + icon);
-                    if (icofile2.exists()){ico = QIcon("/usr/share/pixmaps/" + icon);}
-                    else{
-                        QFile icofile3("/usr/share/pixmaps/" + icon + ".svg");
-                        if (icofile3.exists()){ico = QIcon("/usr/share/pixmaps/" + icon + ".svg");}
-                        else{ico = XdgIcon::fromTheme(icon, QIcon::fromTheme("unknown"));}
-                    }
-                }
-            }
-        }
-        return ico;
+    QIcon geticon(const QString &icon) const {
+        if (icon.startsWith('/'))
+            return QIcon(icon);
+        if (QIcon::hasThemeIcon(icon))
+            return QIcon::fromTheme(icon);
+        return XdgIcon::fromTheme(icon, QIcon::fromTheme("unknown"));
     }
 
-    QString text(){return bttext;}
-    QIcon icon(){return bticon;}
-    QSize iconSize(){return bticonsize;}
-    bool isDown(){return btdown;}
-    bool isMouseOver(){return btmouseover;}
+    QString text() const { return bttext; }
+    QIcon icon() const { return bticon; }
+    QSize iconSize() const { return bticonsize; }
+    bool isDown() const { return btdown; }
+    bool isMouseOver() const { return btmouseover; }
 
-    void setText(QString text){
-        if (text == bttext) return;
-        bttext = text;
-        if (property("buttontype") == "Text") {
+    QSize sizeHint() const override {
+        if (bttype == Text) {
             QStyleOptionButton option;
             option.initFrom(this);
-            option.text = text;
-            setStyleSheet("min-width: " + QString::number(option.fontMetrics.horizontalAdvance(text)) + "px;");
+            option.text = bttext;
+            const QSize textSize(option.fontMetrics.horizontalAdvance(bttext), option.fontMetrics.height());
+            return style()->sizeFromContents(QStyle::CT_PushButton, &option, textSize, this);
         }
-        else {
-            update();
-        }
+        return QFrame::sizeHint();
     }
-    void setIcon(QIcon icon){bticon = icon; update();}
-    void setIcon(QString icon){bticon = geticon(icon); update();}
-    void setIconSize(QSize size){bticonsize = size; update();}
-    void setDown(bool down){btdown = down; update();}
-    void setMouseOver(bool mouseover){btmouseover = mouseover; update();}
+
+    QSize minimumSizeHint() const override {
+        return bttype == Text ? sizeHint() : QFrame::minimumSizeHint();
+    }
+
+    void setText(const QString &text){
+        if (text == bttext) return;
+        const int oldWidth = bttype == Text ? fontMetrics().horizontalAdvance(bttext) : 0;
+        bttext = text;
+        if (bttype == Text && fontMetrics().horizontalAdvance(bttext) != oldWidth)
+            updateGeometry();
+        update();
+    }
+    void setIcon(const QIcon &icon){ bticon = icon; update(); }
+    void setIcon(const QString &icon){ bticon = geticon(icon); update(); }
+    void setIconSize(const QSize &size){
+        if (size == bticonsize) return;
+        bticonsize = size;
+        updateGeometry();
+        update();
+    }
+    void setDown(bool down){ btdown = down; update(); }
+    void setMouseOver(bool mouseover){ btmouseover = mouseover; update(); }
 
 signals:
     void leftclicked();
@@ -92,10 +83,10 @@ signals:
     void leaveevent();
 
 protected:
-    void enterEvent(QEnterEvent *){setMouseOver(true); emit enterevent();}
-    void leaveEvent(QEvent *){setMouseOver(false); emit leaveevent();}
-    void mousePressEvent(QMouseEvent *){setDown(true);}
-    void mouseReleaseEvent(QMouseEvent *event){
+    void enterEvent(QEnterEvent *) override { setMouseOver(true); emit enterevent(); }
+    void leaveEvent(QEvent *) override { setMouseOver(false); emit leaveevent(); }
+    void mousePressEvent(QMouseEvent *) override { setDown(true); }
+    void mouseReleaseEvent(QMouseEvent *event) override {
         setDown(false);
         if (event->button() == Qt::LeftButton)
             emit leftclicked();
@@ -105,7 +96,7 @@ protected:
         emit mouseReleased(event);
     }
 
-    void paintEvent(QPaintEvent *){
+    void paintEvent(QPaintEvent *) override {
         QStyleOptionButton option;
         option.initFrom(this);
         if (isDown())
@@ -115,8 +106,8 @@ protected:
         else
             option.state |= QStyle::State_Raised;
 
-        if (text()!="" && !icon().isNull())
-            option.text = option.fontMetrics.elidedText(text(), Qt::ElideRight, style()->subElementRect(QStyle::SE_PushButtonContents, &option, this).width() - iconSize().width()-2);
+        if (!text().isEmpty() && !icon().isNull())
+            option.text = option.fontMetrics.elidedText(text(), Qt::ElideRight, style()->subElementRect(QStyle::SE_PushButtonContents, &option, this).width() - iconSize().width() - 2);
         else
             option.text = text();
 
@@ -128,9 +119,10 @@ protected:
     }
 
 private:
+    Type bttype;
     QString bttext;
     QIcon bticon;
-    QSize bticonsize;
+    QSize bticonsize{16, 16};
     bool btdown = false;
     bool btmouseover = false;
 };

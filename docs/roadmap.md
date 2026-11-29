@@ -16,12 +16,8 @@ rather than designing it here ahead of time. Small fixes don't need a plan doc.
 
 Pairs with Biome 0.4.0.
 
-- **Theme CSS consolidation** ([detail](review-2026-11.md#theme-css)). Shared rules into
-  `base`, colours via `palette()`, icon sizes via `qproperty`. Do before the
-  accent colour; Biome regenerates `builtin.qss` after.
 - **Custom accent colour.** Let the user override the theme's `highlight`
-  palette colour from the settings UI (Themes page). Hardcoded greens in
-  theme CSS need to move to `palette(highlight)` first. The Qt platform theme
+  palette colour from the settings UI (Themes page). The Qt platform theme
   and `toolkitsync` already forward `highlight` (mapped to the nearest GNOME
   accent enum for GTK/gsettings); arbitrary RGB on
   `org.freedesktop.appearance` would need a Forest Settings portal backend.

@@ -1,18 +1,29 @@
 QMenu {
-    border: 1px solid lightgrey;
     border-radius: 20px;
-    margin: 5px;
-    padding: 7px;
 }
 
 QMenu::item {
     min-height: 18px;
     max-height: 18px;
-    border: 1px solid transparent;
     border-radius: 16px;
     padding: 6px 14px;
 }
 
 QMenu::icon, QMenu::indicator {
     left: 10px;
+}
+
+QScrollBar:vertical {
+    width: 14px;
+}
+
+QScrollBar::handle:vertical {
+    border-top-right-radius: 10px;
+    border-bottom-right-radius: 10px;
+    border-top-left-radius: 2px;
+    border-bottom-left-radius: 2px;
+}
+
+QSlider::handle {
+    border-radius: 7px;
 }

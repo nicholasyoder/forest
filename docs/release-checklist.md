@@ -9,7 +9,7 @@ builds packages.
 
 1. **Versions.** Bump all of:
    - `CMakeLists.txt` (`project(forest VERSION …)`)
-   - `etc/forest/Forest.conf` (`version=`). Existing user configs are bumped
+   - `etc/forest/Forest.conf.in` (`version=`). Existing user configs are bumped
      automatically by `SettingsUpgradeManager::perform_upgrades()`; it only
      needs a new `upgrade_X_Y_Z` when settings must actually be migrated.
    - `packaging/forest.spec` (`Version:`)

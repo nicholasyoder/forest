@@ -48,13 +48,13 @@ WallpaperEditor::WallpaperEditor(settings_page *page, const Options &options, QO
     , m_options(options)
 {
     QFrame *previewBase = new QFrame;
-    previewBase->setObjectName("WallpaperPreviewBase");
+    previewBase->setObjectName("wallpaperPreviewBase");
     QHBoxLayout *previewLayout = new QHBoxLayout(previewBase);
     previewLayout->setContentsMargins(0, 0, 0, 0);
     previewLayout->setSpacing(0);
     previewLayout->addStretch(1);
     m_preview = new QLabel;
-    m_preview->setObjectName("WallpaperPreviewImage");
+    m_preview->setObjectName("wallpaperPreviewImage");
     m_preview->setFixedSize(PreviewSize);
     previewLayout->addWidget(m_preview);
     previewLayout->addStretch(1);
@@ -80,7 +80,7 @@ WallpaperEditor::WallpaperEditor(settings_page *page, const Options &options, QO
     imageLayout->setContentsMargins(0, 0, 0, 0);
     imageLayout->setSpacing(8);
     m_imageLabel = new QLabel;
-    m_imageLabel->setObjectName("RowDescription");
+    m_imageLabel->setObjectName("settingsRowDescription");
     m_browsePhoto = new QPushButton(tr("Browse"));
     imageLayout->addWidget(m_imageLabel);
     imageLayout->addWidget(m_browsePhoto);
@@ -93,7 +93,7 @@ WallpaperEditor::WallpaperEditor(settings_page *page, const Options &options, QO
         folderLayout->setContentsMargins(0, 0, 0, 0);
         folderLayout->setSpacing(8);
         m_folderLabel = new QLabel;
-        m_folderLabel->setObjectName("RowDescription");
+        m_folderLabel->setObjectName("settingsRowDescription");
         m_browseFolder = new QPushButton(tr("Browse"));
         folderLayout->addWidget(m_folderLabel);
         folderLayout->addWidget(m_browseFolder);

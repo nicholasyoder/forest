@@ -182,7 +182,7 @@ SettingsManager::SettingsManager(){
     this->setWindowTitle("Forest Settings");
     this->setWindowIcon(QIcon::fromTheme("preferences-system"));
 
-    setObjectName("SettingsWindow");
+    setObjectName("settingsWindow");
 
     stacked_layout = new QStackedLayout;
     stacked_layout->setContentsMargins(QMargins(0,0,0,0));
@@ -198,12 +198,12 @@ SettingsManager::SettingsManager(){
 
     // Spacing goes on a wrapper: QLineEdit places its clear button ignoring its own QSS margin.
     QFrame *search_box = new QFrame;
-    search_box->setObjectName("SearchBox");
+    search_box->setObjectName("settingsSearchBox");
     QVBoxLayout *search_layout = new QVBoxLayout(search_box);
     search_layout->setContentsMargins(QMargins(0,0,0,0));
     search_field = new QLineEdit;
     search_layout->addWidget(search_field);
-    search_field->setObjectName("SearchField");
+    search_field->setObjectName("settingsSearchField");
     search_field->setPlaceholderText("Search");
     search_field->setClearButtonEnabled(true);
     search_field->installEventFilter(this);
@@ -215,7 +215,7 @@ SettingsManager::SettingsManager(){
     });
 
     tree = new CategoryTreeView;
-    tree->setObjectName("CategoryTree");
+    tree->setObjectName("settingsCategoryTree");
     tree->setModel(proxy);
     tree->setHeaderHidden(true);
     tree->setEditTriggers(QAbstractItemView::NoEditTriggers);
@@ -229,7 +229,7 @@ SettingsManager::SettingsManager(){
     connect(tree, &QTreeView::expanded, this, &SettingsManager::collapse_others);
 
     QFrame *sidebar = new QFrame;
-    sidebar->setObjectName("Sidebar");
+    sidebar->setObjectName("settingsSidebar");
     QVBoxLayout *sidebar_layout = new QVBoxLayout(sidebar);
     sidebar_layout->setContentsMargins(QMargins(0,0,0,0));
     sidebar_layout->setSpacing(0);
@@ -553,7 +553,7 @@ void SettingsManager::display_widgets(QUuid parent_id, QList<settings_item*> ite
 
     // Capped by QSS max-width so groups, titles, and rows stay aligned when the window widens.
     QFrame *column = new QFrame;
-    column->setObjectName("ControlsColumn");
+    column->setObjectName("settingsControlsColumn");
     QVBoxLayout *page_layout = new QVBoxLayout(column);
     foreach(settings_item* item, items){
         if (settings_widget *widget_item = dynamic_cast<settings_widget*>(item)) {
@@ -566,7 +566,7 @@ void SettingsManager::display_widgets(QUuid parent_id, QList<settings_item*> ite
     page_layout->addStretch(1);
 
     QFrame *controls_pane = new QFrame;
-    controls_pane->setObjectName("ControlsPane");
+    controls_pane->setObjectName("settingsControlsPane");
     QHBoxLayout *pane_layout = new QHBoxLayout(controls_pane);
     pane_layout->setContentsMargins(QMargins(0,0,0,0));
     pane_layout->setSpacing(0);
@@ -575,7 +575,7 @@ void SettingsManager::display_widgets(QUuid parent_id, QList<settings_item*> ite
     pane_layout->addStretch(0);
 
     QScrollArea *controls_area = new QScrollArea;
-    controls_area->setObjectName("ControlsScrollArea");
+    controls_area->setObjectName("settingsScrollArea");
     if (stacked_layout->geometry().isValid())
         controls_area->resize(stacked_layout->geometry().size());
     controls_area->setWidget(controls_pane);
@@ -594,10 +594,10 @@ QWidget* SettingsManager::create_group(QUuid page_id, settings_widget_group *gro
     column_layout->setSpacing(0);
 
     QFrame *frame = new QFrame;
-    frame->setObjectName("WidgetGroup");
+    frame->setObjectName("settingsGroup");
     if (!group->name().isEmpty()) {
         QLabel *title = new QLabel(group->name());
-        title->setObjectName("GroupTitle");
+        title->setObjectName("settingsGroupTitle");
         column_layout->addWidget(title);
         row_frames[page_id].append({group->name().toLower(), frame});
     }
@@ -640,7 +640,7 @@ QWidget* SettingsManager::create_group(QUuid page_id, settings_widget_group *gro
 
 QWidget* SettingsManager::create_control(QUuid page_id, settings_widget* item, std::function<void()> visibility_changed){
     QFrame *control_widget = new QFrame;
-    control_widget->setObjectName("ControlWidget");
+    control_widget->setObjectName("settingsRow");
     QHBoxLayout *h_layout = new QHBoxLayout(control_widget);
     h_layout->setContentsMargins(QMargins(0,0,0,0));
     h_layout->setSpacing(0);
@@ -654,7 +654,7 @@ QWidget* SettingsManager::create_control(QUuid page_id, settings_widget* item, s
         labels.append(name_label);
         if (!item->description().isEmpty()) {
             QLabel *description_label = new QLabel(item->description());
-            description_label->setObjectName("RowDescription");
+            description_label->setObjectName("settingsRowDescription");
             description_label->setWordWrap(true);
             label_layout->addWidget(description_label);
             labels.append(description_label);

@@ -2,7 +2,6 @@
 
 #include "forestthemesettings.h"
 
-#include <QDir>
 #include <QSettings>
 #include <QSignalBlocker>
 
@@ -29,20 +28,14 @@ void ForestThemeSettings::load_desktop_themes(){
     forest_theme_list->clear();
 
     QSettings settings("Forest", "Forest");
-    QString current_theme = settings.value("theme", foresttheme::defaultTheme()).toString();
+    const QString current_theme = settings.value("theme", foresttheme::defaultTheme()).toString();
 
-    QDir theme_dir("/usr/share/forest/themes");
-    QStringList entrylist = theme_dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
-    foreach (QString entry, entrylist) {
-        QSettings theme_settings(theme_dir.path() + "/" + entry + "/theme.conf", QSettings::IniFormat);
-        if (theme_settings.value("hidden", false).toBool())
-            continue;
-
+    for (const foresttheme::Info &theme : foresttheme::list()) {
         QListWidgetItem *item = new QListWidgetItem;
-        item->setData(Qt::UserRole, entry);
-        item->setText(theme_settings.value("name", entry).toString());
+        item->setData(Qt::UserRole, theme.id);
+        item->setText(theme.name);
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
-        item->setCheckState(entry == current_theme ? Qt::Checked : Qt::Unchecked);
+        item->setCheckState(theme.id == current_theme ? Qt::Checked : Qt::Unchecked);
         forest_theme_list->addItem(item);
     }
 }

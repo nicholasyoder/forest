@@ -21,7 +21,7 @@ namespace {
 
 QLabel *make_value_label(const QString &text) {
     QLabel *label = new QLabel(text);
-    label->setObjectName("SystemInfoLabel");
+    label->setObjectName("settingsInfoLabel");
     label->setTextInteractionFlags(Qt::TextSelectableByMouse);
     label->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     return label;
@@ -62,19 +62,19 @@ QWidget *HardwarePage::make_device_panel(const QString &placeholder,
                                          const QStringList &details,
                                          const QStringList &search_blobs) {
     QWidget *panel = new QWidget;
-    panel->setObjectName("HardwareDevicePanel");
+    panel->setObjectName("hardwareDevicePanel");
     QVBoxLayout *layout = new QVBoxLayout(panel);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(6);
 
     QLineEdit *filter = new QLineEdit;
-    filter->setObjectName("HardwareFilter");
+    filter->setObjectName("hardwareFilter");
     filter->setPlaceholderText(placeholder);
     filter->setClearButtonEnabled(true);
     layout->addWidget(filter);
 
     QTreeWidget *tree = new QTreeWidget;
-    tree->setObjectName("HardwareDeviceTree");
+    tree->setObjectName("hardwareDeviceTree");
     tree->setColumnCount(headers.size());
     tree->setHeaderLabels(headers);
     tree->setRootIsDecorated(false);
@@ -102,7 +102,7 @@ QWidget *HardwarePage::make_device_panel(const QString &placeholder,
     layout->addWidget(tree);
 
     QLabel *detail_label = new QLabel("Select a device to view details.");
-    detail_label->setObjectName("HardwareDeviceDetail");
+    detail_label->setObjectName("hardwareDeviceDetail");
     detail_label->setWordWrap(true);
     detail_label->setTextInteractionFlags(Qt::TextSelectableByMouse);
     layout->addWidget(detail_label);
@@ -141,7 +141,7 @@ void HardwarePage::load_hardware() {
 
     // Action bar: refresh and copy plain-text report.
     QWidget *toolbar = new QWidget;
-    toolbar->setObjectName("HardwareToolbar");
+    toolbar->setObjectName("hardwareToolbar");
     QHBoxLayout *tb_layout = new QHBoxLayout(toolbar);
     tb_layout->setContentsMargins(0, 0, 0, 0);
     tb_layout->setSpacing(8);

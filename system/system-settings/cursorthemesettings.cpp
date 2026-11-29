@@ -33,7 +33,7 @@ CursorThemeSettings::CursorThemeSettings(){
 
     QLabel *note_label = new QLabel(tr(
         "Changes may not fully take effect until you log out and back in."));
-    note_label->setObjectName("SettingsNoteLabel");
+    note_label->setObjectName("settingsNoteLabel");
     note_label->setWordWrap(true);
     settings_item->add_child(new settings_widget("", "", note_label));
 

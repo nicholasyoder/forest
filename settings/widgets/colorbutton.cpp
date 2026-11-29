@@ -7,7 +7,7 @@
 #include <QStyleOptionButton>
 
 ColorButton::ColorButton(QWidget *parent) : QPushButton(parent){
-    setObjectName("ColorButton");
+    setObjectName("settingsColorButton");
     setMinimumWidth(56);
     connect(this, &QPushButton::clicked, this, &ColorButton::pick);
 }

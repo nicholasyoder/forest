@@ -73,7 +73,7 @@ AboutPage::AboutPage(){
 
 QLabel *AboutPage::make_info_label(){
     QLabel *label = new QLabel;
-    label->setObjectName("SystemInfoLabel");
+    label->setObjectName("settingsInfoLabel");
     label->setTextInteractionFlags(Qt::TextSelectableByMouse);
     label->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
     return label;

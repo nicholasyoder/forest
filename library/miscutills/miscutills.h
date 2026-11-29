@@ -26,9 +26,6 @@ namespace miscutills {
     // Run bash command, wait for finished, and return output
     QString run_shell_command(QString command);
 
-    // Load a custom iconsize directive in a stylesheet
-    QSize get_iconsize_stylesheet(QString selector, QString stylesheet);
-
     // Pad value with zeros
     QString pad_with_zeros(int number);
 

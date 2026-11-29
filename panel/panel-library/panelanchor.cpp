@@ -12,41 +12,48 @@
 #include <QTimer>
 #include <QWidget>
 
+PressCloseGuard::PressCloseGuard(QObject *parent) : QObject(parent) {}
+
+PressCloseGuard::~PressCloseGuard()
+{
+    if (qApp)
+        qApp->removeEventFilter(this);
+}
+
+void PressCloseGuard::onHide(Qt::MouseButtons buttons)
+{
+    if (QGuiApplication::mouseButtons() & buttons) {
+        active = true;
+        qApp->installEventFilter(this);
+    }
+}
+
+bool PressCloseGuard::eventFilter(QObject *, QEvent *event)
+{
+    if (active && event->type() == QEvent::MouseButtonRelease) {
+        qApp->removeEventFilter(this);
+        QTimer::singleShot(0, this, [this]{ active = false; });
+    }
+    return false;
+}
+
 namespace {
 
-// Menus open on right release, so a right-click on the open menu's launcher would
-// close it on press and reopen it on release. Flags that press until its release is delivered.
-class ToggleGuard : public QObject
+class MenuToggleGuard : public PressCloseGuard
 {
 public:
-    explicit ToggleGuard(QMenu *menu) : QObject(menu)
+    explicit MenuToggleGuard(QMenu *menu) : PressCloseGuard(menu)
     {
-        connect(menu, &QMenu::aboutToHide, this, [this]{
-            if (QGuiApplication::mouseButtons() & Qt::RightButton) {
-                closedByPress = true;
-                qApp->installEventFilter(this);
-            }
-        });
+        connect(menu, &QMenu::aboutToHide, this, [this]{ onHide(); });
     }
 
     QPointer<QWidget> launcher;
-    bool closedByPress = false;
-
-protected:
-    bool eventFilter(QObject *, QEvent *event) override
-    {
-        if (event->type() == QEvent::MouseButtonRelease) {
-            qApp->removeEventFilter(this);
-            QTimer::singleShot(0, this, [this]{ closedByPress = false; });
-        }
-        return false;
-    }
 };
 
-ToggleGuard *toggleGuard(QMenu *menu)
+MenuToggleGuard *menuToggleGuard(QMenu *menu)
 {
     for (QObject *child : menu->children())
-        if (auto *guard = dynamic_cast<ToggleGuard*>(child))
+        if (auto *guard = dynamic_cast<MenuToggleGuard*>(child))
             return guard;
     return nullptr;
 }
@@ -83,17 +90,17 @@ void anchorMenuOnLauncher(QMenu *menu, QWidget *launcher, PositionpPolicy policy
 
 bool menuClosedByLauncherClick(QMenu *menu, QWidget *launcher)
 {
-    const ToggleGuard *guard = toggleGuard(menu);
-    return guard && guard->closedByPress && guard->launcher == launcher;
+    const MenuToggleGuard *guard = menuToggleGuard(menu);
+    return guard && guard->isActive() && guard->launcher == launcher;
 }
 
 void popupMenuOnLauncher(QMenu *menu, QWidget *launcher, PositionpPolicy policy)
 {
     if (menuClosedByLauncherClick(menu, launcher))
         return;
-    ToggleGuard *guard = toggleGuard(menu);
+    MenuToggleGuard *guard = menuToggleGuard(menu);
     if (!guard)
-        guard = new ToggleGuard(menu);
+        guard = new MenuToggleGuard(menu);
     guard->launcher = launcher;
     anchorMenuOnLauncher(menu, launcher, policy);
     menu->popup(launcher->mapToGlobal(QPoint(0, 0)));

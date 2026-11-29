@@ -81,11 +81,11 @@ void logoutmanager::setup(){
     closehlayout->setContentsMargins(QMargins(0,0,0,0));
     closehlayout->setSpacing(0);
     QLabel *titlelabel = new QLabel("Choose Action:");
-    titlelabel->setObjectName("logout_TitleLabel");
+    titlelabel->setObjectName("logoutTitle");
     closehlayout->addWidget(titlelabel);
     closehlayout->addStretch(5);
     iconbutton *closebt = new iconbutton(QIcon::fromTheme("dialog-close"), 16, 16);
-    closebt->setObjectName("logout_CloseButton");
+    closebt->setObjectName("logoutCloseButton");
     connect(closebt, SIGNAL(clicked()), this, SLOT(cancel()));
     closehlayout->addWidget(closebt);
     basevlayout->addLayout(closehlayout);
@@ -105,7 +105,7 @@ void logoutmanager::setup(){
     actionshlayout->addWidget(lockbt);
     basevlayout->addLayout(actionshlayout);
     QFrame *mainframe = new QFrame;
-    mainframe->setObjectName("logout_MainWindow");
+    mainframe->setObjectName("logoutWindow");
     mainframe->setLayout(basevlayout);
     QVBoxLayout *vlayout = new QVBoxLayout(this);
     vlayout->setContentsMargins(QMargins(0,0,0,0));

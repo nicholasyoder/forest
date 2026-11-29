@@ -3,10 +3,30 @@
 #ifndef PANELANCHOR_H
 #define PANELANCHOR_H
 
+#include <QObject>
 #include <QRect>
 
 class QMenu;
 class QWidget;
+
+// Flags a hide caused by a mouse press until its matching release is delivered,
+// so a click on the launcher toggles a popup or menu instead of reopening it.
+class PressCloseGuard : public QObject
+{
+    Q_OBJECT
+public:
+    explicit PressCloseGuard(QObject *parent = nullptr);
+    ~PressCloseGuard() override;
+
+    void onHide(Qt::MouseButtons buttons = Qt::AllButtons);
+    bool isActive() const { return active; }
+
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
+private:
+    bool active = false;
+};
 
 enum PositionpPolicy { CenteredOnWidget, EdgeAlignedOnWidget, CenteredOnMouse, EdgeAlignedOnMouse };
 
@@ -23,7 +43,6 @@ PanelAnchor panelAnchor(QWidget *launcher, PositionpPolicy policy);
 void anchorMenuOnLauncher(QMenu *menu, QWidget *launcher, PositionpPolicy policy);
 
 // Anchors and pops up menu, unless this click on launcher is the one that just closed it.
-// Keep menu unparented: panelbutton's own stylesheet would cascade into it.
 void popupMenuOnLauncher(QMenu *menu, QWidget *launcher, PositionpPolicy policy);
 
 // True while delivering the release whose press closed menu, if menu was last opened from launcher.

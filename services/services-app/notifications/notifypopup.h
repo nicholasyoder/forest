@@ -40,7 +40,7 @@ public:
         baselayout->setContentsMargins(QMargins(0,0,0,0));
         baselayout->setSpacing(0);
         style_sheet_target = new QFrame(this);
-        style_sheet_target->setObjectName("ProgressIndicator");
+        style_sheet_target->setObjectName("notifyProgressIndicator");
         style_sheet_target->setVisible(false);
         baselayout->addWidget(style_sheet_target);
 
@@ -144,13 +144,13 @@ class NonSegmentedProgressBar : public QFrame {
 public:
     explicit NonSegmentedProgressBar(qreal value=1){
         _value = value;
-        setObjectName("NonSegmentedProgressBar");
+        setObjectName("notifyProgressBar");
 
         base_layout = new QHBoxLayout(this);
         base_layout->setContentsMargins(QMargins(0,0,0,0));
         base_layout->setSpacing(0);
         progress_indicator = new ProgressIndicator(value);
-        progress_indicator->setObjectName("ProgressIndicator");
+        progress_indicator->setObjectName("notifyProgressIndicator");
         base_layout->addWidget(progress_indicator, 1);
         spacer_item = new QSpacerItem(0, 1);
         base_layout->addSpacerItem(spacer_item);

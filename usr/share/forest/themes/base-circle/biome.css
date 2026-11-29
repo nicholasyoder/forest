@@ -1,4 +1,4 @@
-/* 4px borders keep the client's square corners inside the 12px outer radius. */
+/* 5px borders keep the client's square corners inside the 15px outer radius. */
 QWidget#biomeTitlebar {
     border-top-left-radius: 15px;
     border-top-right-radius: 15px;

@@ -48,9 +48,9 @@ ConfirmCard::ConfirmCard(QScreen *screen, bool keyboard, QDeadlineTimer deadline
     QFrame *frame = setupCard(this, screen, "displayConfirmCard", keyboard, "forest-display-confirm");
 
     QLabel *title = new QLabel(tr("Keep these display settings?"));
-    title->setObjectName("titleLabel");
+    title->setObjectName("displayConfirmTitle");
     countdown = new QLabel;
-    countdown->setObjectName("countdownLabel");
+    countdown->setObjectName("displayConfirmCountdown");
 
     QPushButton *revertButton = new QPushButton(tr("Revert"));
     QPushButton *keepButton = new QPushButton(tr("Keep"));
@@ -157,13 +157,13 @@ void IdentifyCards::show(const QHash<QString, QString> &labels){
         QFrame *frame = setupCard(card, screen, "displayIdentifyCard", false, "forest-display-identify");
 
         QLabel *name = new QLabel(screen->name());
-        name->setObjectName("titleLabel");
+        name->setObjectName("displayIdentifyTitle");
         name->setAlignment(Qt::AlignCenter);
         QVBoxLayout *layout = new QVBoxLayout(frame);
         layout->addWidget(name);
         if (!labels[screen->name()].isEmpty()){
             QLabel *model = new QLabel(labels[screen->name()]);
-            model->setObjectName("modelLabel");
+            model->setObjectName("displayIdentifyModel");
             model->setAlignment(Qt::AlignCenter);
             layout->addWidget(model);
         }
