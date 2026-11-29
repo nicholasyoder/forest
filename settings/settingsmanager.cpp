@@ -4,6 +4,7 @@
 #include "settingsrow.h"
 #include "xdgactivation.h"
 
+#include <QCloseEvent>
 #include <QDebug>
 #include <QDir>
 #include <QHoverEvent>
@@ -14,7 +15,9 @@
 #include <QLabel>
 #include <QKeyEvent>
 #include <QPluginLoader>
+#include <QResizeEvent>
 #include <QScrollArea>
+#include <QSettings>
 #include <QShortcut>
 #include <QSortFilterProxyModel>
 #include <QStyle>
@@ -101,18 +104,6 @@ QStringList row_labels(const QList<settings_item*> &items){
     return labels;
 }
 
-// Centres a widget like the settings rows (capped by QSS max-width).
-QWidget *centered(QWidget *widget){
-    QWidget *wrapper = new QWidget;
-    QHBoxLayout *layout = new QHBoxLayout(wrapper);
-    layout->setContentsMargins(QMargins(0,0,0,0));
-    layout->setSpacing(0);
-    layout->addStretch(0);
-    layout->addWidget(widget, 1);
-    layout->addStretch(0);
-    return wrapper;
-}
-
 // Mirrors the control's show/hide onto its row and its enabled state onto the row's labels.
 // The row is never disabled: under a disabled parent, the control's setEnabled(true) is a silent no-op.
 class RowSync : public QObject {
@@ -152,7 +143,7 @@ struct category_info { QString id, title, icon; };
 
 // Tree order. Plugins only name the ID; unknown IDs land in "other".
 const QList<category_info> categories = {
-    {"about", "About", "help-about"},
+    {"system", "System", "computer"},
     {"appearance", "Appearance", "preferences-desktop-theme"},
     {"desktop", "Desktop & Panel", "preferences-desktop"},
     {"displays", "Displays", "preferences-desktop-display"},
@@ -248,12 +239,37 @@ SettingsManager::SettingsManager(){
     hlayout->addWidget(sidebar);
     hlayout->addLayout(stacked_layout, 1);
 
-    this->resize(850,600);
+    QSettings settings("Forest", "Settings");
+    normal_size = settings.value("window/size", QSize(1000, 720)).toSize().expandedTo(QSize(600, 450));
+    start_maximized = settings.value("window/maximized", false).toBool();
+    resize(normal_size);
     XdgActivation::instance(); // binds asynchronously; must be ready by the first OpenPage
-    QTimer::singleShot(0, this, &SettingsManager::load_settings_ui);
 }
 
 SettingsManager::~SettingsManager(){}
+
+void SettingsManager::show_window(){
+    // Load before showing so the initial page is laid out at the real window size on first paint.
+    if (!loaded)
+        load_settings_ui();
+    if (start_maximized)
+        showMaximized();
+    else
+        show();
+}
+
+void SettingsManager::resizeEvent(QResizeEvent *event){
+    QFrame::resizeEvent(event);
+    if (!isMaximized() && !isFullScreen())
+        normal_size = event->size();
+}
+
+void SettingsManager::closeEvent(QCloseEvent *event){
+    QSettings settings("Forest", "Settings");
+    settings.setValue("window/size", normal_size);
+    settings.setValue("window/maximized", isMaximized());
+    QFrame::closeEvent(event);
+}
 
 bool SettingsManager::eventFilter(QObject *watched, QEvent *event){
     if (watched == search_field && event->type() == QEvent::KeyPress) {
@@ -306,7 +322,9 @@ void SettingsManager::OpenPage(const QString &path, const QString &activation_to
             open_path(path);
         }
     }
-    showNormal();
+    if (isMinimized())
+        setWindowState(windowState() & ~Qt::WindowMinimized);
+    show();
     raise();
     XdgActivation::instance()->activateWindow(this, activation_token);
 }
@@ -533,10 +551,13 @@ void SettingsManager::display_widgets(QUuid parent_id, QList<settings_item*> ite
         return;
     }
 
-    QVBoxLayout *page_layout = new QVBoxLayout();
+    // Capped by QSS max-width so groups, titles, and rows stay aligned when the window widens.
+    QFrame *column = new QFrame;
+    column->setObjectName("ControlsColumn");
+    QVBoxLayout *page_layout = new QVBoxLayout(column);
     foreach(settings_item* item, items){
         if (settings_widget *widget_item = dynamic_cast<settings_widget*>(item)) {
-            page_layout->addWidget(widget_item->is_custom() ? centered(widget_item->widget()) : create_control(parent_id, widget_item));
+            page_layout->addWidget(widget_item->is_custom() ? widget_item->widget() : create_control(parent_id, widget_item));
             continue;
         }
         if (settings_widget_group *widget_group = dynamic_cast<settings_widget_group*>(item))
@@ -546,10 +567,17 @@ void SettingsManager::display_widgets(QUuid parent_id, QList<settings_item*> ite
 
     QFrame *controls_pane = new QFrame;
     controls_pane->setObjectName("ControlsPane");
-    controls_pane->setLayout(page_layout);
+    QHBoxLayout *pane_layout = new QHBoxLayout(controls_pane);
+    pane_layout->setContentsMargins(QMargins(0,0,0,0));
+    pane_layout->setSpacing(0);
+    pane_layout->addStretch(0);
+    pane_layout->addWidget(column, 1);
+    pane_layout->addStretch(0);
 
     QScrollArea *controls_area = new QScrollArea;
     controls_area->setObjectName("ControlsScrollArea");
+    if (stacked_layout->geometry().isValid())
+        controls_area->resize(stacked_layout->geometry().size());
     controls_area->setWidget(controls_pane);
     controls_area->setWidgetResizable(true);
     controls_area->setFocusPolicy(Qt::NoFocus);
@@ -578,7 +606,7 @@ QWidget* SettingsManager::create_group(QUuid page_id, settings_widget_group *gro
     QVBoxLayout *group_layout = new QVBoxLayout(frame);
     group_layout->setContentsMargins(QMargins(0,0,0,0));
     group_layout->setSpacing(0);
-    // Outer row widgets (children of column, so the lambda can't outlive them); their ControlWidget holds groupposition.
+    // ControlWidget rows (children of frame, so the lambda can't outlive them); each holds groupposition.
     auto rows = std::make_shared<QList<QWidget*>>();
     // Positions skip hidden rows; a group with none visible hides with its title.
     auto update_positions = [column, rows]{
@@ -588,7 +616,7 @@ QWidget* SettingsManager::create_group(QUuid page_id, settings_widget_group *gro
         column->setVisible(!visible.isEmpty() || rows->isEmpty());
         for (int i = 0; i < visible.size(); i++) {
             QString position = visible.size() == 1 ? "only" : i == 0 ? "first" : i == visible.size() - 1 ? "last" : "middle";
-            QWidget *control = visible[i]->findChild<QWidget*>("ControlWidget");
+            QWidget *control = visible[i];
             if (control->property("groupposition").toString() == position) continue;
             control->setProperty("groupposition", position);
             settingsrow::repolish(control);
@@ -637,8 +665,7 @@ QWidget* SettingsManager::create_control(QUuid page_id, settings_widget* item, s
     // Unnamed rows are full width.
     h_layout->addWidget(item->widget(), item->name().isEmpty() ? 1 : 0);
 
-    QWidget *row = centered(control_widget);
     // After reparenting: setParent hides a visible widget, which would read as the page hiding it.
-    new RowSync(item->widget(), row, labels, visibility_changed);
-    return row;
+    new RowSync(item->widget(), control_widget, labels, visibility_changed);
+    return control_widget;
 }

@@ -3,9 +3,8 @@
 #ifndef ABOUTPAGE_H
 #define ABOUTPAGE_H
 
-#include <QObject>
 #include <QLabel>
-#include <QDebug>
+#include <QObject>
 
 #include "../../library/pluginutills/settings_plugin_interface.h"
 
@@ -18,13 +17,11 @@ public:
 public slots:
     settings_page* get_settings_item(){ return settings_item; }
 
-signals:
-
 private slots:
     void load_about_data();
 
 private:
-    static QString proc_value(const QString &path, const QString &key);
+    QLabel *make_info_label();
 
     QLabel *logo_label = nullptr;
     QLabel *logo_image = nullptr;
@@ -33,6 +30,8 @@ private:
     QLabel *cpu_model_label = nullptr;
     QLabel *architecture_label = nullptr;
     QLabel *memory_label = nullptr;
+    QLabel *graphics_label = nullptr;
+    QLabel *storage_label = nullptr;
     QLabel *hostname_label = nullptr;
 
     settings_page *settings_item = nullptr;

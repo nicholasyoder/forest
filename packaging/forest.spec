@@ -23,6 +23,7 @@ BuildRequires:  pam-devel
 BuildRequires:  libxkbcommon-devel
 BuildRequires:  wayland-devel
 BuildRequires:  wayland-protocols-devel >= 1.40
+BuildRequires:  systemd-devel
 BuildRequires:  systemd-rpm-macros
 
 Requires:       biome >= 0.3.1
