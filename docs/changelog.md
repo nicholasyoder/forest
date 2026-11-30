@@ -3,6 +3,7 @@ Changelog
 ============
 
 * Unreleased
+  - Replace the battery monitor's sysfs poller with an event-driven UPower backend, add a redesigned popup with optional peripheral battery display (mice, keyboards, headsets, etc.), and add Battery Monitor settings for low/critical thresholds and suspend/hibernate actions (#38)
   - Add a Devices panel plugin and mounts service to mount, unlock, open, unmount and safely remove removable drives, encrypted volumes, MTP devices and active GVfs network mounts
   - Add System → Mounts settings to configure drive mount points and remount-at-login rules and manage saved GVfs network shares (SMB, SFTP, WebDAV, FTP, NFS) with one-click connect/disconnect in the Devices popup, plus a Panel → Devices settings page
   - Add a native SSHFS mount provider to track active SSHFS mounts and configure saved SSHFS entries with local mount points and mount-at-login in System → Mounts

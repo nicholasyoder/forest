@@ -1,3 +1,4 @@
 {
-    "name": "Battery Monitor"
+    "name": "Battery Monitor",
+    "settings": "desktop/panel/batterymonitor"
 }

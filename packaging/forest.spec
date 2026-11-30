@@ -41,6 +41,7 @@ Requires:       qterminal
 Requires:       pcmanfm-qt
 Requires:       gvfs
 Requires:       polkit
+Requires:       upower
 Requires:       jetbrains-mono-fonts
 Requires:       dejavu-sans-fonts
 Recommends:     gvfs-fuse
