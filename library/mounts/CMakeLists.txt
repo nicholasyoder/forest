@@ -1,6 +1,8 @@
 add_library(mounts STATIC
     mountitem.cpp
     mountitem.h
+    mountsconfig.cpp
+    mountsconfig.h
 )
 
 set_target_properties(mounts PROPERTIES POSITION_INDEPENDENT_CODE ON)

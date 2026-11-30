@@ -145,7 +145,7 @@ All in `library/` (except `panel-library`). They're linked into each plugin modu
 - **`sessionlock`** — ext-session-lock-v1 shell integration (lockscreen)
 - **`loginui`** — greeter/lockscreen widgets (`PasswordForm`, `ScreenSet`, wallpaper, avatar)
 - **`fileops`** — threaded copy/move/delete/trash with conflict dialogs (desktop)
-- **`mounts`** — `MountItem` JSON codec and `/org/forest/mounts` D-Bus constants (shared by `services-app` and the `devices` panel plugin)
+- **`mounts`** — `MountItem` / `MountsConfig` (`Mounts.conf`) JSON codecs, URI helpers, and `/org/forest/mounts` D-Bus constants (shared by `services-app`, the `devices` panel plugin, and `system-settings`)
 - **`panel-library`** (`panel/panel-library`) — shared widgets and interfaces for panel plugins (`panelpluginterface`, `panelbutton`, `popup`, `panelanchor`, `graphwidget`)
 
 Helper CMake functions in `cmake/ForestDeps.cmake` (e.g. `forest_link_flogger(target)`) link these static libs.

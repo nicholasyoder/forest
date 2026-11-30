@@ -12,6 +12,7 @@
 #include "cursorthemesettings.h"
 #include "displays/displayspage.h"
 #include "displays/nightlightpage.h"
+#include "mounts/mountspage.h"
 #include "loginsettings.h"
 
 class SystemSettings : public QObject, settings_plugin_interface
@@ -28,6 +29,7 @@ public:
 private:
     AboutPage *about_page = nullptr;
     HardwarePage *hardware_page = nullptr;
+    MountsPage *mounts_page = nullptr;
     CursorThemeSettings *cursor_theme_settings = nullptr;
     ForestThemeSettings *forest_theme_settings = nullptr;
     IconThemeSettings *icon_theme_settings = nullptr;

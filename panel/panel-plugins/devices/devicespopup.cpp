@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "devicespopup.h"
+#include "mountsconfig.h"
 
 #include <QFrame>
 #include <QHBoxLayout>
@@ -66,7 +67,9 @@ public:
             const Qt::TextElideMode mode = item.isNetwork() ? Qt::ElideMiddle : Qt::ElideRight;
             const QString elidedSub = subLabel->fontMetrics().elidedText(subText, mode, 210);
             subLabel->setText(elidedSub);
-            if (elidedSub != subText)
+            if (item.isNetwork() && !item.mounted && !item.uri.isEmpty())
+                subLabel->setToolTip(mounts::sanitizeUri(item.uri));
+            else if (elidedSub != subText)
                 subLabel->setToolTip(subText);
             textCol->addWidget(subLabel);
         }
@@ -101,13 +104,17 @@ public:
 
         if (!item.mounted && item.canMount) {
             const bool locked = (item.kind == QLatin1String("encrypted"));
-            addActionButton(
-                locked ? QStringList{QStringLiteral("object-unlocked"), QStringLiteral("udiskie-unlock"),
-                                     QStringLiteral("unlock")}
+            const QStringList icons = locked
+                ? QStringList{QStringLiteral("object-unlocked"), QStringLiteral("udiskie-unlock"),
+                              QStringLiteral("unlock")}
+                : (item.isNetwork()
+                       ? QStringList{QStringLiteral("network-connect"), QStringLiteral("media-mount"),
+                                     QStringLiteral("go-up")}
                        : QStringList{QStringLiteral("media-mount"), QStringLiteral("udiskie-mount"),
-                                     QStringLiteral("go-up"), QStringLiteral("drive-removable-media")},
-                locked ? tr("Unlock") : tr("Mount"),
-                &DeviceRow::mountClicked);
+                                     QStringLiteral("go-up"), QStringLiteral("drive-removable-media")});
+            const QString tip = locked ? tr("Unlock")
+                                       : (item.isNetwork() ? tr("Connect") : tr("Mount"));
+            addActionButton(icons, tip, &DeviceRow::mountClicked);
         }
 
         if (item.canEject) {
