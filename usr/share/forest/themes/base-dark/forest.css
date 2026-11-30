@@ -19,6 +19,6 @@
     border-color: palette(light);
 }
 
-#deviceUsageBar {
+#deviceUsageBar, #batteryBar {
     background: palette(light);
 }

@@ -3,48 +3,74 @@
 #ifndef BATTERYMONITOR_H
 #define BATTERYMONITOR_H
 
-#define PATH_TO_PS_DIR "/sys/class/power_supply/"
-
-#include <QWidget>
+#include <QHash>
+#include <QString>
+#include <QStringList>
 #include <QTimer>
-#include <QDir>
-#include <QLabel>
+#include <functional>
 
-#include "panelpluginterface.h"
-#include "battery.h"
 #include "panelbutton.h"
+#include "panelpluginterface.h"
 #include "popup.h"
 
-class batterymonitor : public panelbutton, panelpluginterface
-{
+class BatteryPopup;
+class QAction;
+class QMenu;
+class UPowerBackend;
+struct BatteryInfo;
+
+class batterymonitor : public panelbutton, panelpluginterface {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "forest.panel.batterymonitor.plugin" FILE "batterymonitor.json")
     Q_INTERFACES(panelpluginterface)
 
 public:
     batterymonitor();
-    ~batterymonitor();
+    ~batterymonitor() override;
 
-    //begin plugininterface
-    void setupPlug(QBoxLayout *layout, QList<QAction*> itemlist);
-    void closePlug(){this->close(); deleteLater();}
-    //end plugininterface
+    void setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) override;
+    void closePlug() override { this->close(); deleteLater(); }
+    void reloadSettings() override;
 
 protected:
     void changeEvent(QEvent *event) override;
 
 private slots:
-    void updatedata();
-    void showpopup();
+    void onBackendChanged();
+    void togglePopup();
+    void executeCriticalAction();
 
 private:
-    void updateicon();
+    void loadSettings();
+    void updateUi();
+    void updateIcon(const QStringList &candidates);
+    void checkAlerts(bool hasSystem, const BatteryInfo &systemDev,
+                     const QList<BatteryInfo> &peripherals);
+    void sendNotification(const QString &summary, const QString &body, const QString &icon,
+                          quint8 urgency, qint32 timeoutMs, quint32 replaceId,
+                          std::function<void(quint32)> onId = {});
+    void closeNotification(quint32 id);
 
-    QList<battery*> batterylist;
+    UPowerBackend *m_backend = nullptr;
+    QMenu *m_menu = nullptr;
+    QAction *m_showPeripheralsAction = nullptr;
+    BatteryPopup *m_content = nullptr;
+    popup *m_popup = nullptr;
+    QTimer *m_criticalTimer = nullptr;
+
     // Last lookup's candidates; hasThemeIcon() only runs again when they change.
-    QStringList iconcandidates;
-    QTimer *updatetimer = new QTimer(this);
-    popup *pbox = nullptr;
-    QLabel *popuplabel = new QLabel;
+    QStringList m_iconCandidates;
+
+    bool m_showPeripherals = false;
+    bool m_lowNotifyEnabled = true;
+    int m_lowThreshold = 15;
+    int m_criticalThreshold = 5;
+    QString m_criticalAction = QStringLiteral("notify");
+
+    bool m_lowNotified = false;
+    bool m_criticalNotified = false;
+    quint32 m_sysNotificationId = 0;
+    QHash<QString, quint32> m_peripheralNotifIds;
 };
+
 #endif // BATTERYMONITOR_H

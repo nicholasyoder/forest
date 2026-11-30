@@ -246,45 +246,53 @@ QScrollArea {
     background: transparent;
 }
 
-#devicesSectionHeader {
+#devicesSectionHeader, #batterySectionHeader {
     font-size: 8.5pt;
     font-weight: bold;
     color: palette(placeholder-text);
     padding: 4px 6px 2px 6px;
 }
 
-#devicesEmptyLabel {
+#devicesEmptyLabel, #batteryEmptyLabel {
     color: palette(placeholder-text);
     padding: 14px 8px;
 }
 
-#devicesList {
+#devicesList, #batteryList {
     background: transparent;
 }
 
-#deviceRow {
+#deviceRow, #batteryRow {
     border: 1px solid transparent;
 }
 
-#deviceName {
+#deviceName, #batteryName, #batteryPercent {
     font-weight: bold;
     font-size: 9.5pt;
 }
 
-#deviceSubtitle {
+#deviceSubtitle, #batterySubtitle {
     font-size: 8.5pt;
     color: palette(placeholder-text);
 }
 
-#deviceUsageBar {
+#deviceUsageBar, #batteryBar {
     border: none;
     border-radius: 2px;
     background: palette(mid);
 }
 
-#deviceUsageBar::chunk {
+#deviceUsageBar::chunk, #batteryBar::chunk {
     border-radius: 2px;
     background: palette(highlight);
+}
+
+#batteryBar[level="low"]::chunk {
+    background: rgb(225, 160, 40);
+}
+
+#batteryBar[level="critical"]::chunk {
+    background: rgb(215, 65, 65);
 }
 
 #deviceActionButton {

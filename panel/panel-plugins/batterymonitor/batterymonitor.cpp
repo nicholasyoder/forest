@@ -1,126 +1,204 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "batterymonitor.h"
+#include "batteryconfig.h"
+#include "batterypopup.h"
+#include "panelanchor.h"
+#include "upowerbackend.h"
 
-enum class chargestate { Discharging, Charging, Charged };
+#include <QAction>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
+#include <QDebug>
+#include <QMenu>
+#include <QSettings>
+#include <QSignalBlocker>
+#include <QVBoxLayout>
 
-// Most to least granular naming scheme; each name plain before -symbolic, since
-// Qt doesn't recolour symbolic icons.
-static QStringList iconnames(qreal fraction, chargestate state){
-    const int level = qBound(0, qRound(fraction * 10), 10) * 10;
-    const QString suffix = state == chargestate::Charging ? "-charging" : "";
-    QStringList names;
+namespace {
 
-    if (state == chargestate::Charged)
-        names << QString("battery-%1-charged").arg(level, 3, 10, QChar('0'));
-    names << QString("battery-%1%2").arg(level, 3, 10, QChar('0')).arg(suffix);
+constexpr int kCriticalGraceMs = 30 * 1000;
+constexpr double kHysteresisPercent = 2.0;
 
-    if (state == chargestate::Charged)
-        names << QString("battery-level-%1-charged").arg(level);
-    names << QString("battery-level-%1%2").arg(level).arg(suffix);
-
-    const QString word = fraction < 0.1 ? "caution" : fraction < 0.2 ? "low" : fraction < 0.8 ? "good" : "full";
-    if (state == chargestate::Charged)
-        names << "battery-full-charged";
-    names << "battery-" + word + suffix;
-
-    names << "battery";
-
-    QStringList withsymbolic;
-    for (const QString &name : names)
-        withsymbolic << name << name + "-symbolic";
-    return withsymbolic;
+QString firstThemeIconName(const QStringList &names, const QString &fallback) {
+    for (const QString &name : names) {
+        if (!name.isEmpty() && QIcon::hasThemeIcon(name))
+            return name;
+    }
+    return fallback;
 }
 
-batterymonitor::batterymonitor() : panelbutton(Icon)
-{
-
+QString formatTooltipLine(const BatteryInfo &info, int index, int count) {
+    const QString status = info.statusText();
+    if (status.isEmpty())
+        return QStringLiteral("%1: %2").arg(info.displayName(index, count), info.levelText());
+    return QStringLiteral("%1: %2 (%3)").arg(info.displayName(index, count), info.levelText(), status);
 }
 
-batterymonitor::~batterymonitor()
-{
-    qDeleteAll(batterylist);
-    delete pbox;
+} // namespace
+
+batterymonitor::batterymonitor() : panelbutton(Icon) {}
+
+batterymonitor::~batterymonitor() {
+    delete m_menu;
+    delete m_popup;
 }
 
-void batterymonitor::setupPlug(QBoxLayout *layout, QList<QAction*> itemlist)
-{
+void batterymonitor::setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) {
     layout->addWidget(this);
 
-    QDir psdir(PATH_TO_PS_DIR);
-    foreach (QString sdir, psdir.entryList())
-    {
-        if (sdir.startsWith("bat", Qt::CaseInsensitive))
-        {
-            battery *bat = new battery(PATH_TO_PS_DIR + sdir);
-            bat->refresh();
-            batterylist.append(bat);
+    loadSettings();
+
+    m_menu = new QMenu;
+    m_menu->addActions(itemlist);
+
+    m_showPeripheralsAction = m_menu->addAction(tr("Show peripheral batteries"));
+    m_showPeripheralsAction->setCheckable(true);
+    m_showPeripheralsAction->setChecked(m_showPeripherals);
+    connect(m_showPeripheralsAction, &QAction::toggled, this, [this](bool checked) {
+        m_showPeripherals = checked;
+        QSettings s(QStringLiteral("Forest"), QStringLiteral("Forest"));
+        s.setValue(QLatin1String(batteryconfig::show_peripherals), m_showPeripherals);
+        if (!m_showPeripherals) {
+            for (quint32 id : std::as_const(m_peripheralNotifIds))
+                closeNotification(id);
+            m_peripheralNotifIds.clear();
         }
-    }
+        onBackendChanged();
+    });
 
-    updateicon();
-    if (batterylist.isEmpty())
-        hide();
-    else
-    {
-        connect(updatetimer, &QTimer::timeout, this, &batterymonitor::updatedata);
-        updatetimer->start(3000);
-    }
+    m_content = new BatteryPopup;
+    auto *popupLayout = new QVBoxLayout;
+    popupLayout->setContentsMargins(0, 0, 0, 0);
+    popupLayout->addWidget(m_content);
+    m_popup = new popup(popupLayout, this, CenteredOnWidget);
 
-    QVBoxLayout *vlayout = new QVBoxLayout;
-    vlayout->addWidget(popuplabel);
-    pbox = new popup(vlayout, this, CenteredOnWidget);
-    connect(this, &panelbutton::leftclicked, this, &batterymonitor::showpopup);
+    m_criticalTimer = new QTimer(this);
+    m_criticalTimer->setSingleShot(true);
+    connect(m_criticalTimer, &QTimer::timeout, this, &batterymonitor::executeCriticalAction);
+
+    connect(this, &panelbutton::leftclicked, this, &batterymonitor::togglePopup);
+    connect(this, &panelbutton::rightclicked, this, [this] {
+        popupMenuOnLauncher(m_menu, this, CenteredOnWidget);
+    });
+
+    m_backend = new UPowerBackend(this);
+    connect(m_backend, &UPowerBackend::changed, this, &batterymonitor::onBackendChanged);
+    updateUi();
+    m_backend->start();
 }
 
-void batterymonitor::changeEvent(QEvent *event)
-{
-    if (event->type() == QEvent::ThemeChange)
-    {
-        iconcandidates.clear();
-        updateicon();
+void batterymonitor::reloadSettings() {
+    loadSettings();
+    if (m_showPeripheralsAction) {
+        const QSignalBlocker blocker(m_showPeripheralsAction);
+        m_showPeripheralsAction->setChecked(m_showPeripherals);
+    }
+    if (!m_showPeripherals) {
+        for (quint32 id : std::as_const(m_peripheralNotifIds))
+            closeNotification(id);
+        m_peripheralNotifIds.clear();
+    }
+    if (m_criticalAction == QLatin1String(batteryconfig::action_notify))
+        m_criticalTimer->stop();
+    onBackendChanged();
+}
+
+void batterymonitor::loadSettings() {
+    QSettings s(QStringLiteral("Forest"), QStringLiteral("Forest"));
+    m_showPeripherals = s.value(QLatin1String(batteryconfig::show_peripherals),
+                                batteryconfig::show_peripherals_default).toBool();
+    m_lowNotifyEnabled = s.value(QLatin1String(batteryconfig::low_notify_enabled),
+                                 batteryconfig::low_notify_enabled_default).toBool();
+    m_lowThreshold = qBound(5, s.value(QLatin1String(batteryconfig::low_threshold),
+                                       batteryconfig::low_threshold_default).toInt(), 50);
+    m_criticalThreshold = qBound(2, s.value(QLatin1String(batteryconfig::critical_threshold),
+                                            batteryconfig::critical_threshold_default).toInt(), 30);
+    if (m_lowNotifyEnabled && m_criticalThreshold >= m_lowThreshold)
+        m_criticalThreshold = qMax(2, m_lowThreshold - 1);
+
+    const QString action = s.value(QLatin1String(batteryconfig::critical_action),
+                                   QLatin1String(batteryconfig::critical_action_default)).toString();
+    if (action == QLatin1String(batteryconfig::action_suspend)
+        || action == QLatin1String(batteryconfig::action_hibernate)) {
+        m_criticalAction = action;
+    } else {
+        m_criticalAction = QLatin1String(batteryconfig::action_notify);
+    }
+}
+
+void batterymonitor::changeEvent(QEvent *event) {
+    if (event->type() == QEvent::ThemeChange) {
+        m_iconCandidates.clear();
+        updateUi();
     }
     panelbutton::changeEvent(event);
 }
 
-void batterymonitor::updatedata()
-{
-    foreach (battery *bat, batterylist)
-    {
-        bat->refresh();
-    }
-    updateicon();
+void batterymonitor::onBackendChanged() {
+    updateUi();
 }
 
-void batterymonitor::updateicon()
-{
+void batterymonitor::updateUi() {
+    const bool hasSys = m_backend && m_backend->hasSystemBattery();
+    const QList<BatteryInfo> sysList = m_backend ? m_backend->systemBatteries() : QList<BatteryInfo>{};
+    const QList<BatteryInfo> periphs = (m_backend && m_showPeripherals)
+        ? m_backend->peripheralBatteries()
+        : QList<BatteryInfo>{};
+
+    const BatteryInfo primarySys = (m_backend && m_backend->displayDevice().isSystemBattery())
+        ? m_backend->displayDevice()
+        : (!sysList.isEmpty() ? sysList.first() : BatteryInfo{});
+
+    // Panel icon: system DisplayDevice when present, else lowest-charged peripheral.
     QStringList candidates;
-    if (batterylist.isEmpty())
-        candidates << "battery-missing" << "battery-missing-symbolic";
-    else
-    {
-        // Combined like UPower's display device.
-        qreal now = 0, full = 0;
-        bool charging = false, allfull = true;
-        foreach (battery *bat, batterylist)
-        {
-            now += bat->getnow();
-            full += bat->getfull();
-            charging |= bat->getstatus() == "Charging";
-            allfull &= bat->getstatus() == "Full";
+    if (hasSys) {
+        candidates = primarySys.batteryIconCandidates();
+    } else if (!periphs.isEmpty()) {
+        const BatteryInfo *lowest = &periphs.first();
+        for (const BatteryInfo &dev : periphs) {
+            if (dev.effectivePercentage() < lowest->effectivePercentage())
+                lowest = &dev;
         }
-        chargestate state = charging ? chargestate::Charging : allfull ? chargestate::Charged : chargestate::Discharging;
-        candidates = iconnames(full > 0 ? now / full : 0, state);
+        candidates = lowest->batteryIconCandidates();
+    } else {
+        candidates << QStringLiteral("battery-missing") << QStringLiteral("battery-missing-symbolic");
+    }
+    updateIcon(candidates);
+
+    QStringList tipLines;
+    if (hasSys) {
+        if (sysList.size() <= 1) {
+            tipLines << formatTooltipLine(primarySys, 0, 1);
+        } else {
+            for (int i = 0; i < sysList.size(); ++i)
+                tipLines << formatTooltipLine(sysList.at(i), i, sysList.size());
+        }
+    }
+    for (const BatteryInfo &dev : periphs)
+        tipLines << formatTooltipLine(dev, 0, 1);
+    setToolTip(tipLines.join(QLatin1Char('\n')));
+
+    setVisible(hasSys || !periphs.isEmpty());
+
+    if (m_content) {
+        m_content->setDevices(sysList, periphs, m_lowThreshold, m_criticalThreshold);
+        if (m_popup && m_popup->isVisible())
+            m_popup->adjustSize();
     }
 
-    if (candidates == iconcandidates)
-        return;
-    iconcandidates = candidates;
+    checkAlerts(hasSys, primarySys, periphs);
+}
 
-    for (const QString &name : candidates)
-    {
-        if (QIcon::hasThemeIcon(name))
-        {
+void batterymonitor::updateIcon(const QStringList &candidates) {
+    if (candidates == m_iconCandidates)
+        return;
+    m_iconCandidates = candidates;
+
+    for (const QString &name : candidates) {
+        if (QIcon::hasThemeIcon(name)) {
             setIcon(QIcon::fromTheme(name));
             return;
         }
@@ -128,16 +206,214 @@ void batterymonitor::updateicon()
     setIcon(QIcon());
 }
 
-void batterymonitor::showpopup()
-{
-    QStringList entries;
-    int c = 0;
-    foreach (battery *bat, batterylist)
-    {
-        entries << "Battery " + QString::number(c) + "\n" + bat->getstatus() + "\n"
-                   + QString::number(qRound(bat->getpercentfull()*100)) + "% full";
-        c++;
+void batterymonitor::togglePopup() {
+    if (!m_popup)
+        return;
+    if (m_popup->isVisible())
+        m_popup->closepopup();
+    else
+        m_popup->showpopup();
+}
+
+void batterymonitor::checkAlerts(bool hasSystem, const BatteryInfo &systemDev,
+                                 const QList<BatteryInfo> &peripherals) {
+    // System battery alerts (low notification + critical notification/action).
+    if (!hasSystem || !systemDev.isDischarging()) {
+        m_lowNotified = false;
+        m_criticalNotified = false;
+        if (m_criticalTimer && m_criticalTimer->isActive())
+            m_criticalTimer->stop();
+        if (m_sysNotificationId != 0) {
+            closeNotification(m_sysNotificationId);
+            m_sysNotificationId = 0;
+        }
+    } else {
+        const double pct = systemDev.effectivePercentage();
+        const bool isCritical = systemDev.isCoarse()
+            ? (systemDev.warningLevel >= BatteryInfo::WarningCritical
+               || systemDev.batteryLevel == BatteryInfo::CoarseCritical)
+            : (pct <= m_criticalThreshold);
+        const bool isLow = systemDev.isCoarse()
+            ? (systemDev.warningLevel == BatteryInfo::WarningLow
+               || systemDev.batteryLevel == BatteryInfo::CoarseLow)
+            : (pct <= m_lowThreshold);
+
+        if (isCritical) {
+            if (!m_criticalNotified) {
+                m_criticalNotified = true;
+                m_lowNotified = true;
+
+                QString body;
+                if (m_criticalAction == QLatin1String(batteryconfig::action_suspend)) {
+                    body = tr("Battery is critically low (%1). Suspending in 30 seconds — connect to power to cancel.")
+                               .arg(systemDev.levelText());
+                    m_criticalTimer->start(kCriticalGraceMs);
+                } else if (m_criticalAction == QLatin1String(batteryconfig::action_hibernate)) {
+                    body = tr("Battery is critically low (%1). Hibernating in 30 seconds — connect to power to cancel.")
+                               .arg(systemDev.levelText());
+                    m_criticalTimer->start(kCriticalGraceMs);
+                } else {
+                    body = tr("Battery is critically low (%1). Connect to power immediately.")
+                               .arg(systemDev.levelText());
+                }
+
+                sendNotification(tr("Battery Critically Low"), body, QStringLiteral("battery-caution"),
+                                 /*urgency=*/2, /*timeoutMs=*/0, m_sysNotificationId,
+                                 [this](quint32 id) { m_sysNotificationId = id; });
+            }
+        } else if (m_lowNotifyEnabled && isLow) {
+            if (!m_lowNotified) {
+                m_lowNotified = true;
+                const QString status = systemDev.statusText();
+                const QString body = status.contains(QStringLiteral("left"))
+                    ? tr("Battery is at %1 (%2). Connect to power soon.")
+                          .arg(systemDev.levelText(), status.section(QStringLiteral("· "), 1))
+                    : tr("Battery is at %1. Connect to power soon.").arg(systemDev.levelText());
+                sendNotification(tr("Battery Low"), body, QStringLiteral("battery-low"),
+                                 /*urgency=*/1, /*timeoutMs=*/-1, m_sysNotificationId,
+                                 [this](quint32 id) { m_sysNotificationId = id; });
+            }
+        }
+
+        if (!systemDev.isCoarse()) {
+            if (pct > m_criticalThreshold + kHysteresisPercent) {
+                m_criticalNotified = false;
+                if (m_criticalTimer && m_criticalTimer->isActive())
+                    m_criticalTimer->stop();
+            }
+            if (pct > m_lowThreshold + kHysteresisPercent)
+                m_lowNotified = false;
+        }
     }
-    popuplabel->setText(entries.join("\n\n"));
-    pbox->showpopup();
+
+    // Peripheral low-battery alerts (notify-only, never power actions).
+    QSet<QString> presentPaths;
+    for (const BatteryInfo &dev : peripherals) {
+        presentPaths.insert(dev.path);
+
+        const bool plugged = dev.isCharging() || dev.isFullyCharged()
+            || dev.state == BatteryInfo::StatePendingCharge;
+        const bool periphLow = !plugged && (
+            dev.warningLevel >= BatteryInfo::WarningLow
+            || (dev.isCoarse() && (dev.batteryLevel == BatteryInfo::CoarseLow
+                                   || dev.batteryLevel == BatteryInfo::CoarseCritical))
+            || (!dev.isCoarse() && dev.percentage > 0.0 && dev.percentage <= m_lowThreshold));
+        const bool periphRecovered = plugged
+            || (dev.isCoarse() && dev.batteryLevel >= BatteryInfo::CoarseNormal)
+            || (!dev.isCoarse() && dev.percentage > m_lowThreshold + kHysteresisPercent);
+
+        if (periphLow && !m_peripheralNotifIds.contains(dev.path)) {
+            // Sentinel 0 marks notified immediately before async Notify returns an ID.
+            m_peripheralNotifIds.insert(dev.path, 0);
+            const QString icon = firstThemeIconName(dev.deviceIconCandidates(), QStringLiteral("battery-low"));
+            const QString body = dev.isCoarse()
+                ? tr("Battery level is %1.").arg(dev.levelText().toLower())
+                : tr("Battery is at %1.").arg(dev.levelText());
+            const QString path = dev.path;
+            sendNotification(tr("%1 Battery Low").arg(dev.displayName()), body, icon,
+                             /*urgency=*/1, /*timeoutMs=*/-1, 0,
+                             [this, path](quint32 id) {
+                                 if (m_peripheralNotifIds.contains(path))
+                                     m_peripheralNotifIds[path] = id;
+                             });
+        } else if (periphRecovered && m_peripheralNotifIds.contains(dev.path)) {
+            closeNotification(m_peripheralNotifIds.take(dev.path));
+        }
+    }
+
+    for (auto it = m_peripheralNotifIds.begin(); it != m_peripheralNotifIds.end();) {
+        if (!presentPaths.contains(it.key())) {
+            closeNotification(it.value());
+            it = m_peripheralNotifIds.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
+void batterymonitor::executeCriticalAction() {
+    if (!m_backend || !m_backend->hasSystemBattery())
+        return;
+
+    const QList<BatteryInfo> sysList = m_backend->systemBatteries();
+    const BatteryInfo sys = m_backend->displayDevice().isSystemBattery()
+        ? m_backend->displayDevice()
+        : (!sysList.isEmpty() ? sysList.first() : BatteryInfo{});
+
+    if (!sys.isDischarging())
+        return;
+    const bool stillCritical = sys.isCoarse()
+        ? (sys.warningLevel >= BatteryInfo::WarningCritical
+           || sys.batteryLevel == BatteryInfo::CoarseCritical)
+        : (sys.effectivePercentage() <= m_criticalThreshold);
+    if (!stillCritical)
+        return;
+
+    QString method;
+    if (m_criticalAction == QLatin1String(batteryconfig::action_suspend))
+        method = QStringLiteral("Suspend");
+    else if (m_criticalAction == QLatin1String(batteryconfig::action_hibernate))
+        method = QStringLiteral("Hibernate");
+    else
+        return;
+
+    // interactive=false so unattended critical power action doesn't block on polkit.
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.freedesktop.login1"),
+        QStringLiteral("/org/freedesktop/login1"),
+        QStringLiteral("org.freedesktop.login1.Manager"),
+        method);
+    msg << false;
+
+    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(msg), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this,
+            [this, method](QDBusPendingCallWatcher *w) {
+        w->deleteLater();
+        if (w->isError()) {
+            qWarning() << "batterymonitor: login1" << method << "failed:" << w->error().message();
+            sendNotification(tr("Battery Power Action Failed"),
+                             tr("Could not %1: %2").arg(method.toLower(), w->error().message()),
+                             QStringLiteral("dialog-warning"), /*urgency=*/2, /*timeoutMs=*/0, 0);
+        }
+    });
+}
+
+void batterymonitor::sendNotification(const QString &summary, const QString &body, const QString &icon,
+                                      quint8 urgency, qint32 timeoutMs, quint32 replaceId,
+                                      std::function<void(quint32)> onId) {
+    if (!QDBusConnection::sessionBus().isConnected())
+        return;
+
+    QVariantMap hints;
+    hints.insert(QStringLiteral("urgency"), QVariant::fromValue<uchar>(urgency));
+    hints.insert(QStringLiteral("category"), QStringLiteral("device"));
+
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.freedesktop.Notifications"),
+        QStringLiteral("/org/freedesktop/Notifications"),
+        QStringLiteral("org.freedesktop.Notifications"),
+        QStringLiteral("Notify"));
+    msg << QStringLiteral("Battery Monitor") << replaceId << icon << summary << body
+        << QStringList() << hints << timeoutMs;
+
+    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this,
+            [onId = std::move(onId)](QDBusPendingCallWatcher *w) {
+        QDBusPendingReply<quint32> reply = *w;
+        w->deleteLater();
+        if (reply.isValid() && onId)
+            onId(reply.value());
+    });
+}
+
+void batterymonitor::closeNotification(quint32 id) {
+    if (id == 0 || !QDBusConnection::sessionBus().isConnected())
+        return;
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.freedesktop.Notifications"),
+        QStringLiteral("/org/freedesktop/Notifications"),
+        QStringLiteral("org.freedesktop.Notifications"),
+        QStringLiteral("CloseNotification"));
+    msg << id;
+    QDBusConnection::sessionBus().asyncCall(msg);
 }

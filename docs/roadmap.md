@@ -16,12 +16,8 @@ rather than designing it here ahead of time. Small fixes don't need a plan doc.
 
 Pairs with Biome 0.5.0 (data-control, for the clipboard manager).
 
-- **UPower battery backend** ([detail](review-2026-11.md#battery-backend)). Event-driven
-  level and warnings; settle #38's thresholds against it.
 - **libpulse volume backend** ([detail](review-2026-11.md#volume-backend)). Works through
   PipeWire, follows the default sink; volume keys move to services-app.
-- **Battery monitor: configurable low-battery notifications** (#38).
-  Thresholds and actions (warn / suspend / hibernate) in settings.
 - **Native brightness control.** The shipped brightness hotkeys shell out to
   `bash -c "brightnessctl …"`. Add a services D-Bus method (e.g. logind
   `Session.SetBrightness` on the backlight device, no setuid helper) and make
