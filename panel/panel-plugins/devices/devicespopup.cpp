@@ -67,10 +67,19 @@ public:
             const Qt::TextElideMode mode = item.isNetwork() ? Qt::ElideMiddle : Qt::ElideRight;
             const QString elidedSub = subLabel->fontMetrics().elidedText(subText, mode, 210);
             subLabel->setText(elidedSub);
-            if (item.isNetwork() && !item.mounted && !item.uri.isEmpty())
+            if (item.kind == QLatin1String("sshfs")) {
+                const QString target = !item.mountPath.isEmpty() ? item.mountPath : item.configuredMountPoint;
+                if (!item.uri.isEmpty() && !target.isEmpty())
+                    subLabel->setToolTip(QStringLiteral("%1 → %2").arg(item.uri, target));
+                else if (!item.uri.isEmpty())
+                    subLabel->setToolTip(item.uri);
+                else if (elidedSub != subText)
+                    subLabel->setToolTip(subText);
+            } else if (item.isNetwork() && !item.mounted && !item.uri.isEmpty()) {
                 subLabel->setToolTip(mounts::sanitizeUri(item.uri));
-            else if (elidedSub != subText)
+            } else if (elidedSub != subText) {
                 subLabel->setToolTip(subText);
+            }
             textCol->addWidget(subLabel);
         }
 

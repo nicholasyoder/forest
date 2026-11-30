@@ -18,6 +18,7 @@
 
 class GioMountProvider;
 class MountProvider;
+class SshfsMountProvider;
 
 class MountsService : public QObject, protected QDBusContext {
     Q_OBJECT
@@ -41,6 +42,10 @@ public slots:
     Q_SCRIPTABLE QString setDriveMountPoint(const QString &id, const QString &mountPoint);
     Q_SCRIPTABLE QString saveShare(const QString &id, const QString &name, const QString &uri, bool mountAtLogin);
     Q_SCRIPTABLE bool removeShare(const QString &id);
+    Q_SCRIPTABLE QString saveSshfsMount(const QString &id, const QString &name, const QString &host,
+                                        int port, const QString &user, const QString &remotePath,
+                                        const QString &mountPoint, bool mountAtLogin);
+    Q_SCRIPTABLE bool removeSshfsMount(const QString &id);
 
 signals:
     Q_SCRIPTABLE void itemsChanged();
@@ -64,6 +69,7 @@ private:
 
     mounts::MountsConfig m_config;
     GioMountProvider *m_gioProvider = nullptr;
+    SshfsMountProvider *m_sshfsProvider = nullptr;
     QList<MountProvider *> m_providers;
     QHash<QString, QString> m_pendingOpen; // id -> activationToken
     QHash<QString, QString> m_opNames;     // id -> display name captured before eject/unmount

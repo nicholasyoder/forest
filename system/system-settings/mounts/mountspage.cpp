@@ -12,6 +12,7 @@
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDBusServiceWatcher>
+#include <QDir>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QHash>
@@ -114,9 +115,10 @@ MountsPage::MountsPage() {
         QStringLiteral("removable"), QStringLiteral("storage"), QStringLiteral("remount"),
         QStringLiteral("login"), QStringLiteral("automount"), QStringLiteral("network"),
         QStringLiteral("shares"), QStringLiteral("smb"), QStringLiteral("samba"),
-        QStringLiteral("sftp"), QStringLiteral("ssh"), QStringLiteral("webdav"),
-        QStringLiteral("dav"), QStringLiteral("ftp"), QStringLiteral("nfs"),
-        QStringLiteral("gvfs"), QStringLiteral("devices")
+        QStringLiteral("sftp"), QStringLiteral("ssh"), QStringLiteral("sshfs"),
+        QStringLiteral("fuse"), QStringLiteral("webdav"), QStringLiteral("dav"),
+        QStringLiteral("ftp"), QStringLiteral("nfs"), QStringLiteral("gvfs"),
+        QStringLiteral("devices")
     });
 
     m_serviceBanner = new QLabel(tr("Mounts service is not running. Start the Forest shell to manage drives and network shares."));
@@ -466,22 +468,122 @@ void MountsPage::rebuildShares() {
             flashTarget = row;
     }
 
-    // Surface active unsaved GVfs network mounts so the user can save or disconnect them.
-    for (const mounts::MountItem &item : std::as_const(m_items)) {
-        if (!item.isNetwork() || item.saved)
-            continue;
+    for (const mounts::SavedSshfs &entry : std::as_const(m_config.sshfsMounts)) {
+        const QString itemId = QStringLiteral("sshfs:saved:") + entry.id;
+        const auto liveIt = liveById.constFind(itemId);
+        const bool hasLive = (liveIt != liveById.constEnd());
+        const bool mounted = hasLive && liveIt->mounted;
+        const bool busy = hasLive && liveIt->busy;
+        const bool canUnmount = hasLive && liveIt->canUnmount;
 
-        const QString displayUri = mounts::sanitizeUri(item.uri);
-        const QString desc = item.busy
-            ? tr("Working… · %1").arg(displayUri)
-            : tr("Connected (not saved) · %1").arg(displayUri);
+        QString remote = mounts::formatSshfsRemote(entry.user, entry.host, entry.remotePath);
+        if (entry.port > 0)
+            remote += tr(" (port %1)").arg(entry.port);
+        const QString shortMp = mounts::shortenHomePath(entry.mountPoint);
+
+        QStringList descParts;
+        if (busy)
+            descParts << tr("Working…");
+        else if (mounted)
+            descParts << tr("Connected");
+        else
+            descParts << tr("Not connected");
+        descParts << tr("SSHFS");
+        descParts << QStringLiteral("%1 → %2").arg(remote, shortMp);
+        if (entry.mountAtLogin)
+            descParts << tr("Mounts at login");
 
         auto *controls = new QWidget(m_sharesContainer);
         auto *ctlLayout = new QHBoxLayout(controls);
         ctlLayout->setContentsMargins(0, 0, 0, 0);
         ctlLayout->setSpacing(6);
 
-        if (mounts::isSupportedShareScheme(QUrl(item.uri).scheme())) {
+        if (mounted) {
+            auto *openBtn = makeIconButton({QStringLiteral("folder-open")},
+                                           tr("Open in file manager"), controls);
+            openBtn->setEnabled(m_serviceReachable && !busy);
+            connect(openBtn, &QPushButton::clicked, this, [this, itemId] { onOpenItem(itemId); });
+            ctlLayout->addWidget(openBtn);
+
+            auto *discBtn = makeIconButton(
+                {QStringLiteral("media-eject"), QStringLiteral("udiskie-unmount")},
+                tr("Disconnect"), controls);
+            discBtn->setEnabled(m_serviceReachable && !busy && canUnmount);
+            connect(discBtn, &QPushButton::clicked, this, [this, itemId] {
+                callMountAction(QStringLiteral("unmount"), itemId);
+            });
+            ctlLayout->addWidget(discBtn);
+        } else {
+            auto *connBtn = makeIconButton(
+                {QStringLiteral("network-connect"), QStringLiteral("media-mount"), QStringLiteral("go-up")},
+                tr("Connect"), controls);
+            connBtn->setEnabled(m_serviceReachable && !busy);
+            connect(connBtn, &QPushButton::clicked, this, [this, itemId] {
+                callMountAction(QStringLiteral("mount"), itemId);
+            });
+            ctlLayout->addWidget(connBtn);
+        }
+
+        auto *editBtn = makeIconButton(
+            {QStringLiteral("configure"), QStringLiteral("document-edit"), QStringLiteral("edit")},
+            tr("Mount settings"), controls);
+        editBtn->setEnabled(m_serviceReachable);
+        connect(editBtn, &QPushButton::clicked, this, [this, entry] { onEditSshfs(entry); });
+        ctlLayout->addWidget(editBtn);
+
+        auto *removeBtn = makeIconButton({QStringLiteral("edit-delete")}, tr("Remove"), controls);
+        removeBtn->setEnabled(m_serviceReachable);
+        connect(removeBtn, &QPushButton::clicked, this, [this, entry] { onRemoveSshfs(entry); });
+        ctlLayout->addWidget(removeBtn);
+
+        const QIcon shareIcon = firstThemeIcon({
+            hasLive ? liveIt->icon : QString(), QStringLiteral("folder-remote")
+        });
+        const QString tip = QStringLiteral("%1 → %2").arg(remote, entry.mountPoint);
+        QFrame *row = makeRowFrame(shareIcon, entry.name, descParts.join(QStringLiteral(" · ")),
+                                   tip, controls, m_sharesContainer);
+        m_sharesLayout->addWidget(row);
+        rows.append(row);
+
+        if (!m_pendingFlashKey.isEmpty() && m_pendingFlashKey == QStringLiteral("sshfs:") + entry.id)
+            flashTarget = row;
+    }
+
+    // Surface active unsaved GVfs and SSHFS network mounts so the user can save or disconnect them.
+    for (const mounts::MountItem &item : std::as_const(m_items)) {
+        if (!item.isNetwork() || item.saved)
+            continue;
+
+        const bool isSshfs = (item.kind == QLatin1String("sshfs"));
+        const QString displayTarget = isSshfs
+            ? QStringLiteral("%1 → %2").arg(item.uri, mounts::shortenHomePath(item.mountPath))
+            : mounts::sanitizeUri(item.uri);
+        const QString tooltip = isSshfs
+            ? QStringLiteral("%1 → %2").arg(item.uri, item.mountPath)
+            : displayTarget;
+        const QString desc = isSshfs
+            ? (item.busy ? tr("Working… · SSHFS · %1").arg(displayTarget)
+                         : tr("Connected (not saved) · SSHFS · %1").arg(displayTarget))
+            : (item.busy ? tr("Working… · %1").arg(displayTarget)
+                         : tr("Connected (not saved) · %1").arg(displayTarget));
+
+        auto *controls = new QWidget(m_sharesContainer);
+        auto *ctlLayout = new QHBoxLayout(controls);
+        ctlLayout->setContentsMargins(0, 0, 0, 0);
+        ctlLayout->setSpacing(6);
+
+        if (isSshfs) {
+            mounts::SavedSshfs prefill;
+            prefill.name = item.name;
+            prefill.mountPoint = item.mountPath;
+            if (mounts::parseSshfsRemote(item.uri, &prefill.user, &prefill.host, &prefill.remotePath)) {
+                auto *saveBtn = new QPushButton(tr("Save"), controls);
+                saveBtn->setToolTip(tr("Save this SSHFS mount to reconnect later"));
+                saveBtn->setEnabled(m_serviceReachable);
+                connect(saveBtn, &QPushButton::clicked, this, [this, prefill] { onAddSshfs(prefill); });
+                ctlLayout->addWidget(saveBtn);
+            }
+        } else if (mounts::isSupportedShareScheme(QUrl(item.uri).scheme())) {
             auto *saveBtn = new QPushButton(tr("Save"), controls);
             saveBtn->setToolTip(tr("Save this share to reconnect later"));
             saveBtn->setEnabled(m_serviceReachable);
@@ -509,7 +611,7 @@ void MountsPage::rebuildShares() {
         ctlLayout->addWidget(discBtn);
 
         const QIcon shareIcon = firstThemeIcon({item.icon, QStringLiteral("folder-remote")});
-        QFrame *row = makeRowFrame(shareIcon, item.name, desc, displayUri, controls, m_sharesContainer);
+        QFrame *row = makeRowFrame(shareIcon, item.name, desc, tooltip, controls, m_sharesContainer);
         m_sharesLayout->addWidget(row);
         rows.append(row);
     }
@@ -522,7 +624,7 @@ void MountsPage::rebuildShares() {
     connect(addBtn, &QPushButton::clicked, this, [this] { onAddShare(); });
 
     QFrame *addRow = makeRowFrame(
-        QIcon(), tr("Add network share"), tr("SMB, SFTP, WebDAV, FTP, or NFS"),
+        QIcon(), tr("Add network share"), tr("SMB, SFTP, SSHFS, WebDAV, FTP, or NFS"),
         QString(), addBtn, m_sharesContainer);
     m_sharesLayout->addWidget(addRow);
     rows.append(addRow);
@@ -615,24 +717,63 @@ void MountsPage::onSetDriveMountPoint(const QString &id, const QString &uuid, co
     });
 }
 
+QStringList MountsPage::usedSshfsMountPoints(const QString &excludeId) const {
+    QStringList out;
+    out.reserve(m_config.sshfsMounts.size());
+    for (const mounts::SavedSshfs &entry : std::as_const(m_config.sshfsMounts)) {
+        if (entry.id != excludeId)
+            out.append(QDir::cleanPath(entry.mountPoint));
+    }
+    return out;
+}
+
 void MountsPage::onAddShare(const mounts::SavedShare &initial) {
     QWidget *parentWin = m_sharesContainer ? m_sharesContainer->window() : nullptr;
-    ShareDialog dlg(initial, false, parentWin);
+    ShareDialog dlg(initial, false, usedSshfsMountPoints(), parentWin);
     if (dlg.exec() != QDialog::Accepted)
         return;
-    onSaveShare(QString(), dlg.shareName(), dlg.shareUri(), dlg.mountAtLogin());
+    if (dlg.isSshfs())
+        onSaveSshfs(QString(), dlg.sshfsEntry());
+    else
+        onSaveShare(QString(), dlg.shareName(), dlg.shareUri(), dlg.mountAtLogin());
+}
+
+void MountsPage::onAddSshfs(const mounts::SavedSshfs &initial) {
+    QWidget *parentWin = m_sharesContainer ? m_sharesContainer->window() : nullptr;
+    ShareDialog dlg(initial, false, usedSshfsMountPoints(), parentWin);
+    if (dlg.exec() != QDialog::Accepted)
+        return;
+    if (dlg.isSshfs())
+        onSaveSshfs(QString(), dlg.sshfsEntry());
+    else
+        onSaveShare(QString(), dlg.shareName(), dlg.shareUri(), dlg.mountAtLogin());
 }
 
 void MountsPage::onEditShare(const mounts::SavedShare &share) {
     QWidget *parentWin = m_sharesContainer ? m_sharesContainer->window() : nullptr;
-    ShareDialog dlg(share, true, parentWin);
+    ShareDialog dlg(share, true, usedSshfsMountPoints(), parentWin);
     if (dlg.exec() != QDialog::Accepted)
         return;
-    onSaveShare(share.id, dlg.shareName(), dlg.shareUri(), dlg.mountAtLogin());
+    if (dlg.isSshfs())
+        onSaveSshfs(QString(), dlg.sshfsEntry(), share.id);
+    else
+        onSaveShare(share.id, dlg.shareName(), dlg.shareUri(), dlg.mountAtLogin());
+}
+
+void MountsPage::onEditSshfs(const mounts::SavedSshfs &entry) {
+    QWidget *parentWin = m_sharesContainer ? m_sharesContainer->window() : nullptr;
+    ShareDialog dlg(entry, true, usedSshfsMountPoints(entry.id), parentWin);
+    if (dlg.exec() != QDialog::Accepted)
+        return;
+    if (dlg.isSshfs())
+        onSaveSshfs(entry.id, dlg.sshfsEntry());
+    else
+        onSaveShare(QString(), dlg.shareName(), dlg.shareUri(), dlg.mountAtLogin(), entry.id);
 }
 
 void MountsPage::onSaveShare(const QString &id, const QString &name,
-                             const QString &uri, bool mountAtLogin) {
+                             const QString &uri, bool mountAtLogin,
+                             const QString &removeSshfsId) {
     QDBusMessage msg = QDBusMessage::createMethodCall(
         QLatin1String(mounts::dbus_service),
         QLatin1String(mounts::dbus_path),
@@ -641,13 +782,42 @@ void MountsPage::onSaveShare(const QString &id, const QString &name,
     msg << id << name << uri << mountAtLogin;
 
     auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, id](QDBusPendingCallWatcher *w) {
+    connect(watcher, &QDBusPendingCallWatcher::finished, this,
+            [this, id, removeSshfsId](QDBusPendingCallWatcher *w) {
         QDBusPendingReply<QString> reply = *w;
         w->deleteLater();
         const QString savedId = reply.isValid() ? reply.value() : QString();
         m_pendingFlashKey = QStringLiteral("share:") + (savedId.isEmpty() ? id : savedId);
         m_pendingFlashError = savedId.isEmpty();
-        refreshAll();
+        if (!savedId.isEmpty() && !removeSshfsId.isEmpty())
+            removeEntrySilently(QStringLiteral("removeSshfsMount"), removeSshfsId);
+        else
+            refreshAll();
+    });
+}
+
+void MountsPage::onSaveSshfs(const QString &id, const mounts::SavedSshfs &entry,
+                             const QString &removeShareId) {
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QLatin1String(mounts::dbus_service),
+        QLatin1String(mounts::dbus_path),
+        QLatin1String(mounts::dbus_interface),
+        QStringLiteral("saveSshfsMount"));
+    msg << id << entry.name << entry.host << entry.port << entry.user
+        << entry.remotePath << entry.mountPoint << entry.mountAtLogin;
+
+    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this,
+            [this, id, removeShareId](QDBusPendingCallWatcher *w) {
+        QDBusPendingReply<QString> reply = *w;
+        w->deleteLater();
+        const QString savedId = reply.isValid() ? reply.value() : QString();
+        m_pendingFlashKey = QStringLiteral("sshfs:") + (savedId.isEmpty() ? id : savedId);
+        m_pendingFlashError = savedId.isEmpty();
+        if (!savedId.isEmpty() && !removeShareId.isEmpty())
+            removeEntrySilently(QStringLiteral("removeShare"), removeShareId);
+        else
+            refreshAll();
     });
 }
 
@@ -662,12 +832,30 @@ void MountsPage::onRemoveShare(const mounts::SavedShare &share) {
     if (choice != QMessageBox::Yes)
         return;
 
+    removeEntrySilently(QStringLiteral("removeShare"), share.id);
+}
+
+void MountsPage::onRemoveSshfs(const mounts::SavedSshfs &entry) {
+    QWidget *parentWin = m_sharesContainer ? m_sharesContainer->window() : nullptr;
+    const auto choice = QMessageBox::question(
+        parentWin,
+        tr("Remove SSHFS Mount"),
+        tr("Remove saved SSHFS mount \"%1\"?").arg(entry.name),
+        QMessageBox::Yes | QMessageBox::Cancel,
+        QMessageBox::Cancel);
+    if (choice != QMessageBox::Yes)
+        return;
+
+    removeEntrySilently(QStringLiteral("removeSshfsMount"), entry.id);
+}
+
+void MountsPage::removeEntrySilently(const QString &method, const QString &id) {
     QDBusMessage msg = QDBusMessage::createMethodCall(
         QLatin1String(mounts::dbus_service),
         QLatin1String(mounts::dbus_path),
         QLatin1String(mounts::dbus_interface),
-        QStringLiteral("removeShare"));
-    msg << share.id;
+        method);
+    msg << id;
 
     auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {

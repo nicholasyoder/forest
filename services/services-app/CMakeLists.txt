@@ -15,6 +15,7 @@ add_library(services-app MODULE
     nightlight/nightlight.cpp
     mounts/mountsservice.cpp
     mounts/giomountprovider.cpp
+    mounts/sshfsmountprovider.cpp
     mounts/mountauthdialog.cpp
     services.h
     hotkeys/foresthotkeys.h
@@ -34,6 +35,7 @@ add_library(services-app MODULE
     mounts/mountprovider.h
     mounts/mountsservice.h
     mounts/giomountprovider.h
+    mounts/sshfsmountprovider.h
     mounts/mountauthdialog.h
 )
 

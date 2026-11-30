@@ -46,6 +46,7 @@ Requires:       dejavu-sans-fonts
 Recommends:     gvfs-fuse
 Recommends:     gvfs-smb
 Recommends:     gvfs-mtp
+Recommends:     fuse-sshfs
 
 %description
 Forest is a desktop environment built using Qt, running on the Biome
