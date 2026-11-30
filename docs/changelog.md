@@ -2,6 +2,9 @@
 Changelog
 ============
 
+* Unreleased
+  - Add a Devices panel plugin and mounts service to mount, unlock, open, unmount and safely remove removable drives, encrypted volumes, MTP devices and active GVfs network mounts
+
 * Release 0.12.0 - 2026-11-29
   - Add custom accent colour selection (presets, colour picker and reset to theme default) on Appearance → Theme, syncing live across Forest, Qt 6 apps, Biome's Alt-Tab/snap highlights, and GSettings
   - Window list icon lookup now falls back to `StartupWMClass` and prefers visible desktop entries over `NoDisplay=true` ones

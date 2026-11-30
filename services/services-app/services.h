@@ -15,6 +15,7 @@
 #include "systemtray/statusnotifierwatcher.h"
 #include "displays/displays.h"
 #include "nightlight/nightlight.h"
+#include "mounts/mountsservice.h"
 
 class services : public QObject, app_plugin_interface
 {
@@ -37,6 +38,7 @@ private:
     StatusNotifierWatcher *fsystemtray;
     Displays *fdisplays;
     NightLight *fnightlight;
+    MountsService *fmounts;
 };
 
 #endif // SERVICES_H

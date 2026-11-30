@@ -245,3 +245,49 @@ QScrollArea {
     border: none;
     background: transparent;
 }
+
+#devicesSectionHeader {
+    font-size: 8.5pt;
+    font-weight: bold;
+    color: palette(placeholder-text);
+    padding: 4px 6px 2px 6px;
+}
+
+#devicesEmptyLabel {
+    color: palette(placeholder-text);
+    padding: 14px 8px;
+}
+
+#devicesList {
+    background: transparent;
+}
+
+#deviceRow {
+    border: 1px solid transparent;
+}
+
+#deviceName {
+    font-weight: bold;
+    font-size: 9.5pt;
+}
+
+#deviceSubtitle {
+    font-size: 8.5pt;
+    color: palette(placeholder-text);
+}
+
+#deviceUsageBar {
+    border: none;
+    border-radius: 2px;
+    background: palette(mid);
+}
+
+#deviceUsageBar::chunk {
+    border-radius: 2px;
+    background: palette(highlight);
+}
+
+#deviceActionButton {
+    border: 1px solid transparent;
+    padding: 4px;
+}

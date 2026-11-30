@@ -13,6 +13,9 @@ add_library(services-app MODULE
     displays/displays.cpp
     displays/confirmcards.cpp
     nightlight/nightlight.cpp
+    mounts/mountsservice.cpp
+    mounts/giomountprovider.cpp
+    mounts/mountauthdialog.cpp
     services.h
     hotkeys/foresthotkeys.h
     hotkeys/hotkey.h
@@ -28,6 +31,10 @@ add_library(services-app MODULE
     displays/displays.h
     displays/confirmcards.h
     nightlight/nightlight.h
+    mounts/mountprovider.h
+    mounts/mountsservice.h
+    mounts/giomountprovider.h
+    mounts/mountauthdialog.h
 )
 
 forest_generate_wayland_protocol_client(services-app
@@ -43,6 +50,7 @@ target_link_libraries(services-app PRIVATE
     Qt6::Widgets Qt6::DBus
     PkgConfig::POLKIT_QT6
     PkgConfig::XKBCOMMON
+    PkgConfig::GIO
     Qt6Xdg
 )
 
@@ -52,5 +60,6 @@ forest_link_toplevels(services-app)
 forest_link_outputs(services-app)
 forest_link_hotkeyconfig(services-app)
 forest_link_activation(services-app)
+forest_link_mounts(services-app)
 
 install(TARGETS services-app LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/forest)

@@ -3,9 +3,11 @@
 #include "panelsettings.h"
 
 #include <QCheckBox>
+#include <QDir>
 #include <QHBoxLayout>
 #include <QJsonObject>
 #include <QFileInfo>
+#include <QSet>
 #include <QSettings>
 #include <QPluginLoader>
 #include <QTimer>
@@ -166,9 +168,11 @@ void PanelSettings::load_applets(){
     QSettings settings("Forest", "Panel");
     settings.beginGroup("plugins");
 
+    QSet<QString> configuredPaths;
     foreach(QString key, settings.childGroups()){
         QString path = settings.value(key+"/path").toString();
         bool enabled = settings.value(key+"/enabled", false).toBool();
+        configuredPaths.insert(path);
         QString name = "Separator";
         QString settings_path;
         if (path != "separator"){
@@ -188,6 +192,22 @@ void PanelSettings::load_applets(){
         item->setData(AppletDelegate::SettingsPathRole, settings_path);
         applet_list_w->addItem(item);
         item->setData(AppletDelegate::ConfigPathRole, path);
+    }
+
+    // Surface newly installed applets that aren't in the user's Panel.conf yet.
+    QDir panelDir(QString(FOREST_LIB_DIR) + "/panel");
+    for (const QString &file : panelDir.entryList({"*.so"}, QDir::Files, QDir::Name)) {
+        const QString path = panelDir.filePath(file);
+        if (configuredPaths.contains(path)) continue;
+        const QJsonObject info = QPluginLoader(path).metaData().value("MetaData").toObject();
+        const QString name = info.value("name").toString();
+        if (name.isEmpty()) continue;
+        QListWidgetItem *item = new QListWidgetItem(name);
+        item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
+        item->setCheckState(Qt::Unchecked);
+        item->setData(AppletDelegate::SettingsPathRole, info.value("settings").toString());
+        item->setData(AppletDelegate::ConfigPathRole, path);
+        applet_list_w->addItem(item);
     }
 }
 
