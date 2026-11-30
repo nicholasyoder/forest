@@ -3,6 +3,7 @@
 #include "mountsservice.h"
 #include "giomountprovider.h"
 #include "mountprovider.h"
+#include "sshfsmountprovider.h"
 
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -83,6 +84,8 @@ void MountsService::setup() {
 
     m_gioProvider = new GioMountProvider(this);
     addProvider(m_gioProvider);
+    m_sshfsProvider = new SshfsMountProvider(this);
+    addProvider(m_sshfsProvider);
     syncConfigToProviders();
 
     QTimer::singleShot(kLoginRemountDelayMs, this, &MountsService::runLoginRemounts);
@@ -121,13 +124,15 @@ bool MountsService::findItem(const QString &id, mounts::MountItem *out) const {
 }
 
 void MountsService::syncConfigToProviders() {
-    if (!m_gioProvider)
-        return;
-    QSet<QString> uuids;
-    uuids.reserve(m_config.remountDrives.size());
-    for (const mounts::RemountDrive &drv : std::as_const(m_config.remountDrives))
-        uuids.insert(drv.uuid);
-    m_gioProvider->setConfig(uuids, m_config.shares);
+    if (m_gioProvider) {
+        QSet<QString> uuids;
+        uuids.reserve(m_config.remountDrives.size());
+        for (const mounts::RemountDrive &drv : std::as_const(m_config.remountDrives))
+            uuids.insert(drv.uuid);
+        m_gioProvider->setConfig(uuids, m_config.shares);
+    }
+    if (m_sshfsProvider)
+        m_sshfsProvider->setConfig(m_config.sshfsMounts);
 }
 
 void MountsService::refreshRememberedDriveMetadata() {
@@ -176,10 +181,13 @@ void MountsService::runLoginRemounts() {
         }
     }
 
-    // 2. Mount saved network shares marked for login once network is available.
+    // 2. Mount saved network shares and SSHFS mounts marked for login once network is available.
     const bool hasLoginShares = std::any_of(
         m_config.shares.cbegin(), m_config.shares.cend(),
-        [](const mounts::SavedShare &s) { return s.mountAtLogin; });
+        [](const mounts::SavedShare &s) { return s.mountAtLogin; })
+        || std::any_of(
+            m_config.sshfsMounts.cbegin(), m_config.sshfsMounts.cend(),
+            [](const mounts::SavedSshfs &s) { return s.mountAtLogin; });
     if (!hasLoginShares)
         return;
 
@@ -196,17 +204,31 @@ void MountsService::runLoginRemounts() {
 }
 
 void MountsService::runLoginShareMounts() {
-    if (!m_gioProvider)
-        return;
-    for (const mounts::SavedShare &share : std::as_const(m_config.shares)) {
-        if (!share.mountAtLogin)
-            continue;
-        const QString id = QStringLiteral("gio:saved:") + share.id;
-        mounts::MountItem item;
-        if (findItem(id, &item) && !item.mounted && item.canMount && !item.busy) {
-            m_silentOps.insert(id);
-            m_opNames.insert(id, item.name);
-            m_gioProvider->mount(id);
+    if (m_gioProvider) {
+        for (const mounts::SavedShare &share : std::as_const(m_config.shares)) {
+            if (!share.mountAtLogin)
+                continue;
+            const QString id = QStringLiteral("gio:saved:") + share.id;
+            mounts::MountItem item;
+            if (findItem(id, &item) && !item.mounted && item.canMount && !item.busy) {
+                m_silentOps.insert(id);
+                m_opNames.insert(id, item.name);
+                m_gioProvider->mount(id);
+            }
+        }
+    }
+
+    if (m_sshfsProvider) {
+        for (const mounts::SavedSshfs &entry : std::as_const(m_config.sshfsMounts)) {
+            if (!entry.mountAtLogin)
+                continue;
+            const QString id = QStringLiteral("sshfs:saved:") + entry.id;
+            mounts::MountItem item;
+            if (findItem(id, &item) && !item.mounted && item.canMount && !item.busy) {
+                m_silentOps.insert(id);
+                m_opNames.insert(id, item.name);
+                m_sshfsProvider->mount(id);
+            }
         }
     }
 }
@@ -358,6 +380,99 @@ bool MountsService::removeShare(const QString &id) {
     return true;
 }
 
+QString MountsService::saveSshfsMount(const QString &id, const QString &name, const QString &host,
+                                      int port, const QString &user, const QString &remotePath,
+                                      const QString &mountPoint, bool mountAtLogin) {
+    QString err;
+    const QString normHost = mounts::normalizeSshfsHost(host, &err);
+    if (normHost.isEmpty()) {
+        qWarning() << "MountsService::saveSshfsMount rejected host:" << err;
+        return QString();
+    }
+    if (port < 0 || port > 65535) {
+        qWarning() << "MountsService::saveSshfsMount rejected port:" << port;
+        return QString();
+    }
+    const QString normUser = mounts::normalizeSshfsUser(user, &err);
+    if (!err.isEmpty()) {
+        qWarning() << "MountsService::saveSshfsMount rejected user:" << err;
+        return QString();
+    }
+    const QString normRemote = mounts::normalizeSshfsRemotePath(remotePath, &err);
+    if (!err.isEmpty()) {
+        qWarning() << "MountsService::saveSshfsMount rejected remotePath:" << err;
+        return QString();
+    }
+    const QString normMountPoint = mounts::normalizeSshfsMountPoint(mountPoint, &err);
+    if (normMountPoint.isEmpty()) {
+        qWarning() << "MountsService::saveSshfsMount rejected mountPoint:" << err;
+        return QString();
+    }
+
+    QString targetId = id.trimmed();
+    for (const mounts::SavedSshfs &other : std::as_const(m_config.sshfsMounts)) {
+        if (other.id != targetId && QDir::cleanPath(other.mountPoint) == normMountPoint) {
+            qWarning() << "MountsService::saveSshfsMount rejected duplicate mountPoint:" << normMountPoint;
+            return QString();
+        }
+    }
+
+    const QString displayName = name.trimmed().isEmpty()
+        ? mounts::defaultSshfsName(normHost, normRemote, normMountPoint)
+        : name.trimmed();
+
+    if (targetId.isEmpty()) {
+        targetId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        mounts::SavedSshfs entry;
+        entry.id = targetId;
+        entry.name = displayName;
+        entry.host = normHost;
+        entry.port = port;
+        entry.user = normUser;
+        entry.remotePath = normRemote;
+        entry.mountPoint = normMountPoint;
+        entry.mountAtLogin = mountAtLogin;
+        m_config.sshfsMounts.append(std::move(entry));
+    } else {
+        mounts::SavedSshfs *existing = m_config.findSshfs(targetId);
+        if (!existing)
+            return QString();
+        existing->name = displayName;
+        existing->host = normHost;
+        existing->port = port;
+        existing->user = normUser;
+        existing->remotePath = normRemote;
+        existing->mountPoint = normMountPoint;
+        existing->mountAtLogin = mountAtLogin;
+    }
+
+    if (!m_config.save())
+        return QString();
+
+    syncConfigToProviders();
+    emit configChanged();
+    return targetId;
+}
+
+bool MountsService::removeSshfsMount(const QString &id) {
+    const QString trimmedId = id.trimmed();
+    if (trimmedId.isEmpty())
+        return false;
+
+    const qsizetype removed = m_config.sshfsMounts.removeIf([&trimmedId](const mounts::SavedSshfs &s) {
+        return s.id == trimmedId;
+    });
+    if (removed == 0)
+        return false;
+
+    if (!m_config.save())
+        return false;
+
+    syncConfigToProviders();
+    emit configChanged();
+    return true;
+}
+
 void MountsService::mount(const QString &id) {
     MountProvider *p = providerFor(id);
     if (!p)
@@ -405,8 +520,8 @@ void MountsService::open(const QString &id, const QString &activationToken) {
 }
 
 void MountsService::launchItem(const mounts::MountItem &item, const QString &activationToken) const {
-    // Pass GVfs URIs to the file manager directly so pcmanfm-qt shows native breadcrumbs/sidebar state.
-    const bool preferUri = item.isNetwork() || item.kind == QLatin1String("device");
+    // Pass GVfs URIs directly for breadcrumbs/sidebar; SSHFS is a local FUSE mount so open mountPath.
+    const bool preferUri = item.kind == QLatin1String("network") || item.kind == QLatin1String("device");
     const QString fmTarget = (preferUri && !item.uri.isEmpty())
         ? item.uri
         : (!item.mountPath.isEmpty() ? item.mountPath : item.uri);

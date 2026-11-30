@@ -38,9 +38,17 @@ private:
     void onSetDriveRemount(const QString &uuid, bool enabled, const QString &name, const QString &icon);
     void onSetDriveMountPoint(const QString &id, const QString &uuid, const QString &mountPoint);
     void onAddShare(const mounts::SavedShare &initial = {});
+    void onAddSshfs(const mounts::SavedSshfs &initial);
     void onEditShare(const mounts::SavedShare &share);
-    void onSaveShare(const QString &id, const QString &name, const QString &uri, bool mountAtLogin);
+    void onEditSshfs(const mounts::SavedSshfs &entry);
+    void onSaveShare(const QString &id, const QString &name, const QString &uri, bool mountAtLogin,
+                     const QString &removeSshfsId = {});
+    void onSaveSshfs(const QString &id, const mounts::SavedSshfs &entry,
+                     const QString &removeShareId = {});
     void onRemoveShare(const mounts::SavedShare &share);
+    void onRemoveSshfs(const mounts::SavedSshfs &entry);
+    void removeEntrySilently(const QString &method, const QString &id);
+    QStringList usedSshfsMountPoints(const QString &excludeId = {}) const;
     void onOpenItem(const QString &id);
     void callMountAction(const QString &method, const QString &id);
 

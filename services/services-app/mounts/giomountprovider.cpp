@@ -2,6 +2,7 @@
 
 #include "giomountprovider.h"
 #include "mountauthdialog.h"
+#include "sshfsmountprovider.h"
 
 #include <QDBusArgument>
 #include <QDBusConnection>
@@ -689,6 +690,7 @@ void GioMountProvider::rebuild() {
     QSet<GMount *> seenMounts;
 
     // 1. Enumerate volumes (removable drives, LUKS, optical, MTP, user-visible fstab).
+    const QSet<QString> sshfsPaths = SshfsMountProvider::readActiveSshfsMountPaths();
     GList *volumes = g_volume_monitor_get_volumes(d->monitor);
     for (GList *l = volumes; l; l = l->next) {
         GVolume *vol = G_VOLUME(l->data);
@@ -755,7 +757,10 @@ void GioMountProvider::rebuild() {
             scheme = QUrl(activationUri).scheme();
         }
 
-        if (isIgnoredVirtualScheme(scheme)) {
+        if (isIgnoredVirtualScheme(scheme)
+            || (item.mounted && uuid.isEmpty() && unixDev.isEmpty()
+                && (scheme.isEmpty() || scheme == QLatin1String("file"))
+                && !item.mountPath.isEmpty() && sshfsPaths.contains(QDir::cleanPath(item.mountPath)))) {
             if (mnt) g_object_unref(mnt);
             if (drv) g_object_unref(drv);
             continue;
@@ -858,7 +863,9 @@ void GioMountProvider::rebuild() {
         const QString uri = takeGString(g_file_get_uri(root));
         const QString path = takeGString(g_file_get_path(root));
         const QString scheme = takeGString(g_file_get_uri_scheme(root));
-        if (uri.isEmpty() || isIgnoredVirtualScheme(scheme)) {
+        if (uri.isEmpty() || isIgnoredVirtualScheme(scheme)
+            || ((scheme.isEmpty() || scheme == QLatin1String("file"))
+                && !path.isEmpty() && sshfsPaths.contains(QDir::cleanPath(path)))) {
             g_object_unref(root);
             continue;
         }

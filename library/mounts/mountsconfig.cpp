@@ -54,6 +54,7 @@ QString stripUriPassword(const QString &raw) {
 void MountsConfig::load() {
     remountDrives.clear();
     shares.clear();
+    sshfsMounts.clear();
 
     QSettings settings(QStringLiteral("Forest"), QStringLiteral("Mounts"));
 
@@ -89,6 +90,29 @@ void MountsConfig::load() {
         }
     }
     settings.endArray();
+
+    const int sshfsCount = settings.beginReadArray(QStringLiteral("sshfs_mounts"));
+    QSet<QString> seenSshfsIds;
+    for (int i = 0; i < sshfsCount; ++i) {
+        settings.setArrayIndex(i);
+        SavedSshfs entry;
+        entry.id = settings.value(QStringLiteral("id")).toString().trimmed();
+        entry.name = settings.value(QStringLiteral("name")).toString().trimmed();
+        entry.host = normalizeSshfsHost(settings.value(QStringLiteral("host")).toString());
+        entry.port = qBound(0, settings.value(QStringLiteral("port"), 0).toInt(), 65535);
+        entry.user = settings.value(QStringLiteral("user")).toString().trimmed();
+        entry.remotePath = settings.value(QStringLiteral("remote_path")).toString().trimmed();
+        entry.mountPoint = normalizeSshfsMountPoint(settings.value(QStringLiteral("mount_point")).toString());
+        entry.mountAtLogin = settings.value(QStringLiteral("mount_at_login"), false).toBool();
+        if (!entry.id.isEmpty() && !entry.host.isEmpty() && !entry.mountPoint.isEmpty()
+            && !seenSshfsIds.contains(entry.id)) {
+            if (entry.name.isEmpty())
+                entry.name = defaultSshfsName(entry.host, entry.remotePath, entry.mountPoint);
+            seenSshfsIds.insert(entry.id);
+            sshfsMounts.append(std::move(entry));
+        }
+    }
+    settings.endArray();
 }
 
 bool MountsConfig::save() const {
@@ -115,6 +139,25 @@ bool MountsConfig::save() const {
         settings.setValue(QStringLiteral("name"), share.name);
         settings.setValue(QStringLiteral("uri"), stripUriPassword(share.uri));
         settings.setValue(QStringLiteral("mount_at_login"), share.mountAtLogin);
+    }
+    settings.endArray();
+
+    settings.remove(QStringLiteral("sshfs_mounts"));
+    settings.beginWriteArray(QStringLiteral("sshfs_mounts"), sshfsMounts.size());
+    for (int i = 0; i < sshfsMounts.size(); ++i) {
+        const SavedSshfs &entry = sshfsMounts.at(i);
+        settings.setArrayIndex(i);
+        settings.setValue(QStringLiteral("id"), entry.id);
+        settings.setValue(QStringLiteral("name"), entry.name);
+        settings.setValue(QStringLiteral("host"), entry.host);
+        if (entry.port > 0)
+            settings.setValue(QStringLiteral("port"), entry.port);
+        if (!entry.user.isEmpty())
+            settings.setValue(QStringLiteral("user"), entry.user);
+        if (!entry.remotePath.isEmpty())
+            settings.setValue(QStringLiteral("remote_path"), entry.remotePath);
+        settings.setValue(QStringLiteral("mount_point"), entry.mountPoint);
+        settings.setValue(QStringLiteral("mount_at_login"), entry.mountAtLogin);
     }
     settings.endArray();
 
@@ -154,6 +197,22 @@ SavedShare *MountsConfig::findShare(const QString &id) {
     return nullptr;
 }
 
+const SavedSshfs *MountsConfig::findSshfs(const QString &id) const {
+    for (const SavedSshfs &entry : sshfsMounts) {
+        if (entry.id == id)
+            return &entry;
+    }
+    return nullptr;
+}
+
+SavedSshfs *MountsConfig::findSshfs(const QString &id) {
+    for (SavedSshfs &entry : sshfsMounts) {
+        if (entry.id == id)
+            return &entry;
+    }
+    return nullptr;
+}
+
 QString MountsConfig::toJson() const {
     QJsonArray drivesArr;
     for (const RemountDrive &drv : remountDrives) {
@@ -174,9 +233,24 @@ QString MountsConfig::toJson() const {
         sharesArr.append(obj);
     }
 
+    QJsonArray sshfsArr;
+    for (const SavedSshfs &entry : sshfsMounts) {
+        QJsonObject obj;
+        obj.insert(QStringLiteral("id"), entry.id);
+        obj.insert(QStringLiteral("name"), entry.name);
+        obj.insert(QStringLiteral("host"), entry.host);
+        obj.insert(QStringLiteral("port"), entry.port);
+        obj.insert(QStringLiteral("user"), entry.user);
+        obj.insert(QStringLiteral("remotePath"), entry.remotePath);
+        obj.insert(QStringLiteral("mountPoint"), entry.mountPoint);
+        obj.insert(QStringLiteral("mountAtLogin"), entry.mountAtLogin);
+        sshfsArr.append(obj);
+    }
+
     QJsonObject root;
     root.insert(QStringLiteral("remountDrives"), drivesArr);
     root.insert(QStringLiteral("shares"), sharesArr);
+    root.insert(QStringLiteral("sshfsMounts"), sshfsArr);
     return QString::fromUtf8(QJsonDocument(root).toJson(QJsonDocument::Compact));
 }
 
@@ -213,6 +287,24 @@ MountsConfig MountsConfig::fromJson(const QString &json) {
         share.mountAtLogin = obj.value(QStringLiteral("mountAtLogin")).toBool(false);
         if (!share.id.isEmpty() && !share.uri.isEmpty())
             cfg.shares.append(std::move(share));
+    }
+
+    const QJsonArray sshfsArr = root.value(QStringLiteral("sshfsMounts")).toArray();
+    for (const QJsonValue &val : sshfsArr) {
+        if (!val.isObject())
+            continue;
+        const QJsonObject obj = val.toObject();
+        SavedSshfs entry;
+        entry.id = obj.value(QStringLiteral("id")).toString();
+        entry.name = obj.value(QStringLiteral("name")).toString();
+        entry.host = obj.value(QStringLiteral("host")).toString();
+        entry.port = qBound(0, obj.value(QStringLiteral("port")).toInt(0), 65535);
+        entry.user = obj.value(QStringLiteral("user")).toString();
+        entry.remotePath = obj.value(QStringLiteral("remotePath")).toString();
+        entry.mountPoint = obj.value(QStringLiteral("mountPoint")).toString();
+        entry.mountAtLogin = obj.value(QStringLiteral("mountAtLogin")).toBool(false);
+        if (!entry.id.isEmpty() && !entry.host.isEmpty() && !entry.mountPoint.isEmpty())
+            cfg.sshfsMounts.append(std::move(entry));
     }
 
     return cfg;
@@ -365,6 +457,217 @@ QString normalizeMountPoint(const QString &raw, QString *errorOut) {
         return QString();
     }
     return cleaned;
+}
+
+QString normalizeSshfsHost(const QString &raw, QString *errorOut) {
+    QString host = raw.trimmed();
+    if (host.startsWith(QLatin1Char('[')) && host.endsWith(QLatin1Char(']')) && host.size() >= 2)
+        host = host.mid(1, host.size() - 2).trimmed();
+
+    if (host.isEmpty()) {
+        if (errorOut)
+            *errorOut = QObject::tr("Server address is required.");
+        return QString();
+    }
+    if (host.startsWith(QLatin1Char('-'))) {
+        if (errorOut)
+            *errorOut = QObject::tr("Server address cannot start with '-'.");
+        return QString();
+    }
+
+    const bool hasColon = host.contains(QLatin1Char(':'));
+    bool inScope = false;
+    for (const QChar c : host) {
+        if (c.isSpace() || c.unicode() < 0x20 || c.unicode() == 0x7f
+            || c == QLatin1Char('/') || c == QLatin1Char('@')
+            || c == QLatin1Char('[') || c == QLatin1Char(']')) {
+            if (errorOut)
+                *errorOut = QObject::tr("Enter a valid server address.");
+            return QString();
+        }
+        if (hasColon) {
+            if (c == QLatin1Char('%')) {
+                inScope = true;
+            } else if (!inScope) {
+                const bool ok = (c >= QLatin1Char('0') && c <= QLatin1Char('9'))
+                    || (c >= QLatin1Char('a') && c <= QLatin1Char('f'))
+                    || (c >= QLatin1Char('A') && c <= QLatin1Char('F'))
+                    || c == QLatin1Char(':') || c == QLatin1Char('.');
+                if (!ok) {
+                    if (errorOut)
+                        *errorOut = QObject::tr("Enter a valid hostname or IP address.");
+                    return QString();
+                }
+            }
+        }
+    }
+    return host;
+}
+
+QString normalizeSshfsUser(const QString &raw, QString *errorOut) {
+    const QString user = raw.trimmed();
+    if (user.isEmpty())
+        return QString();
+    if (user.startsWith(QLatin1Char('-'))) {
+        if (errorOut)
+            *errorOut = QObject::tr("Username cannot start with '-'.");
+        return QString();
+    }
+    for (const QChar c : user) {
+        if (c.isSpace() || c.unicode() < 0x20 || c.unicode() == 0x7f
+            || c == QLatin1Char(':') || c == QLatin1Char('/')) {
+            if (errorOut)
+                *errorOut = QObject::tr("Username contains invalid characters.");
+            return QString();
+        }
+    }
+    return user;
+}
+
+QString normalizeSshfsRemotePath(const QString &raw, QString *errorOut) {
+    const QString path = raw.trimmed();
+    for (const QChar c : path) {
+        if (c.unicode() < 0x20 || c.unicode() == 0x7f) {
+            if (errorOut)
+                *errorOut = QObject::tr("Remote path contains control characters.");
+            return QString();
+        }
+    }
+    return path;
+}
+
+QString normalizeSshfsMountPoint(const QString &raw, QString *errorOut) {
+    QString trimmed = raw.trimmed();
+    if (trimmed.isEmpty()) {
+        if (errorOut)
+            *errorOut = QObject::tr("Local mount point is required.");
+        return QString();
+    }
+
+    const QString home = QDir::cleanPath(QDir::homePath());
+    if (trimmed == QLatin1String("~"))
+        trimmed = home;
+    else if (trimmed.startsWith(QLatin1String("~/")))
+        trimmed = home + trimmed.mid(1);
+
+    if (!trimmed.startsWith(QLatin1Char('/'))) {
+        if (errorOut)
+            *errorOut = QObject::tr("Mount point must be an absolute path starting with '/' or '~/'.");
+        return QString();
+    }
+
+    for (const QChar c : trimmed) {
+        if (c.unicode() < 0x20 || c.unicode() == 0x7f) {
+            if (errorOut)
+                *errorOut = QObject::tr("Mount point cannot contain control characters.");
+            return QString();
+        }
+    }
+
+    const QString cleaned = QDir::cleanPath(trimmed);
+    if (isProtectedMountPoint(cleaned)) {
+        if (errorOut)
+            *errorOut = QObject::tr("\"%1\" is a protected system directory.").arg(cleaned);
+        return QString();
+    }
+    if (cleaned == home) {
+        if (errorOut)
+            *errorOut = QObject::tr("Cannot mount directly onto your home directory.");
+        return QString();
+    }
+    return cleaned;
+}
+
+QString formatSshfsRemote(const QString &user, const QString &host, const QString &remotePath) {
+    QString out;
+    if (!user.isEmpty())
+        out += user + QLatin1Char('@');
+    if (host.contains(QLatin1Char(':')) && !host.startsWith(QLatin1Char('[')))
+        out += QLatin1Char('[') + host + QLatin1Char(']');
+    else
+        out += host;
+    out += QLatin1Char(':') + remotePath;
+    return out;
+}
+
+bool parseSshfsRemote(const QString &source, QString *userOut, QString *hostOut, QString *remotePathOut) {
+    const QString s = source.trimmed();
+    if (s.isEmpty())
+        return false;
+
+    QString user;
+    QString host;
+    QString path;
+
+    // Bracketed IPv6: [user@][ipv6]:[path]
+    const qsizetype closeBracket = s.indexOf(QLatin1String("]:"));
+    const qsizetype openBracket = closeBracket > 0 ? s.lastIndexOf(QLatin1Char('['), closeBracket) : -1;
+    if (openBracket >= 0 && closeBracket > openBracket) {
+        if (openBracket > 0) {
+            if (s.at(openBracket - 1) != QLatin1Char('@'))
+                return false;
+            user = s.left(openBracket - 1);
+        }
+        host = s.mid(openBracket + 1, closeBracket - openBracket - 1);
+        path = s.mid(closeBracket + 2);
+    } else {
+        const qsizetype colon = s.indexOf(QLatin1Char(':'));
+        if (colon <= 0)
+            return false;
+        const QString userHost = s.left(colon);
+        path = s.mid(colon + 1);
+        const qsizetype at = userHost.lastIndexOf(QLatin1Char('@'));
+        if (at >= 0) {
+            user = userHost.left(at);
+            host = userHost.mid(at + 1);
+        } else {
+            host = userHost;
+        }
+    }
+
+    if (host.isEmpty())
+        return false;
+    if (userOut)
+        *userOut = user;
+    if (hostOut)
+        *hostOut = host;
+    if (remotePathOut)
+        *remotePathOut = path;
+    return true;
+}
+
+QString defaultSshfsName(const QString &host, const QString &remotePath, const QString &mountPoint) {
+    QString path = remotePath.trimmed();
+    while (path.endsWith(QLatin1Char('/')))
+        path.chop(1);
+    while (path.startsWith(QLatin1Char('/')))
+        path.remove(0, 1);
+
+    if (!path.isEmpty() && !host.isEmpty()) {
+        const QString leaf = path.section(QLatin1Char('/'), -1);
+        if (!leaf.isEmpty())
+            return QObject::tr("%1 on %2").arg(leaf, host);
+    }
+    if (!host.isEmpty())
+        return host;
+    if (!mountPoint.isEmpty()) {
+        const QString cleaned = QDir::cleanPath(mountPoint);
+        const QString leaf = cleaned.section(QLatin1Char('/'), -1);
+        if (!leaf.isEmpty())
+            return leaf;
+    }
+    return QObject::tr("SSHFS Mount");
+}
+
+QString shortenHomePath(const QString &path) {
+    const QString home = QDir::cleanPath(QDir::homePath());
+    if (home.isEmpty() || home == QLatin1String("/"))
+        return path;
+    if (path == home)
+        return QStringLiteral("~");
+    if (path.startsWith(home + QLatin1Char('/')))
+        return QLatin1Char('~') + path.mid(home.size());
+    return path;
 }
 
 } // namespace mounts

@@ -16,11 +16,6 @@ rather than designing it here ahead of time. Small fixes don't need a plan doc.
 
 Pairs with Biome 0.5.0 (data-control, for the clipboard manager).
 
-- **Native SSHFS mount provider** (#37, part 3). Add an `sshfs` provider to the
-  `mounts` service: event-driven `/proc/self/mountinfo` watching (`POLLPRI`) for
-  active `fuse.sshfs` mounts (including terminal-mounted ones), saved `sshfs`
-  entries with custom local mountpoints and mount-at-login in `system/mounts`,
-  and unprivileged mount/unmount via `sshfs` / `fusermount3 -u`.
 - **UPower battery backend** ([detail](review-2026-11.md#battery-backend)). Event-driven
   level and warnings; settle #38's thresholds against it.
 - **libpulse volume backend** ([detail](review-2026-11.md#volume-backend)). Works through

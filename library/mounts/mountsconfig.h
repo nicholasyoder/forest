@@ -21,10 +21,22 @@ struct SavedShare {
     bool mountAtLogin = false;
 };
 
+struct SavedSshfs {
+    QString id;
+    QString name;
+    QString host;
+    int port = 0; // 0 = default / ~/.ssh/config
+    QString user;
+    QString remotePath;
+    QString mountPoint;
+    bool mountAtLogin = false;
+};
+
 class MountsConfig {
 public:
     QList<RemountDrive> remountDrives;
     QList<SavedShare> shares;
+    QList<SavedSshfs> sshfsMounts;
 
     void load();
     bool save() const;
@@ -35,6 +47,9 @@ public:
 
     const SavedShare *findShare(const QString &id) const;
     SavedShare *findShare(const QString &id);
+
+    const SavedSshfs *findSshfs(const QString &id) const;
+    SavedSshfs *findSshfs(const QString &id);
 
     QString toJson() const;
     static MountsConfig fromJson(const QString &json);
@@ -47,6 +62,15 @@ QString defaultShareName(const QString &uri);
 bool urisMatchOrEnclose(const QString &savedUri, const QString &mountRootUri);
 bool isProtectedMountPoint(const QString &path);
 QString normalizeMountPoint(const QString &raw, QString *errorOut = nullptr);
+
+QString normalizeSshfsHost(const QString &raw, QString *errorOut = nullptr);
+QString normalizeSshfsUser(const QString &raw, QString *errorOut = nullptr);
+QString normalizeSshfsRemotePath(const QString &raw, QString *errorOut = nullptr);
+QString normalizeSshfsMountPoint(const QString &raw, QString *errorOut = nullptr);
+QString formatSshfsRemote(const QString &user, const QString &host, const QString &remotePath);
+bool parseSshfsRemote(const QString &source, QString *userOut, QString *hostOut, QString *remotePathOut);
+QString defaultSshfsName(const QString &host, const QString &remotePath, const QString &mountPoint = {});
+QString shortenHomePath(const QString &path);
 
 } // namespace mounts
 
