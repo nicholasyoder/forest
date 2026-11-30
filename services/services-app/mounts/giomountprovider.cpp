@@ -3,14 +3,22 @@
 #include "giomountprovider.h"
 #include "mountauthdialog.h"
 
+#include <QDBusArgument>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusMetaType>
+#include <QDBusPendingCallWatcher>
+#include <QDBusVariant>
 #include <QDebug>
 #include <QDir>
+#include <QFileInfo>
 #include <QHash>
 #include <QIcon>
 #include <QLocale>
 #include <QPointer>
 #include <QSet>
 #include <QStorageInfo>
+#include <QTimer>
 #include <QUrl>
 
 // GLib's gdbusintrospection.h names a struct member `signals`.
@@ -19,7 +27,102 @@
 #endif
 #include <gio/gio.h>
 
+struct UDisksConfigItem {
+    QString type;
+    QVariantMap details;
+};
+Q_DECLARE_METATYPE(UDisksConfigItem)
+Q_DECLARE_METATYPE(QList<UDisksConfigItem>)
+
+static QDBusArgument &operator<<(QDBusArgument &arg, const UDisksConfigItem &item) {
+    arg.beginStructure();
+    arg << item.type << item.details;
+    arg.endStructure();
+    return arg;
+}
+
+static const QDBusArgument &operator>>(const QDBusArgument &arg, UDisksConfigItem &item) {
+    arg.beginStructure();
+    arg >> item.type >> item.details;
+    arg.endStructure();
+    return arg;
+}
+
 namespace {
+
+constexpr const char *kUdisksService = "org.freedesktop.UDisks2";
+constexpr const char *kUdisksBlockIface = "org.freedesktop.UDisks2.Block";
+constexpr int kUdisksConfigureTimeoutMs = 120000;
+
+void registerUdisksMetaTypes() {
+    static const bool registered = [] {
+        qDBusRegisterMetaType<UDisksConfigItem>();
+        qDBusRegisterMetaType<QList<UDisksConfigItem>>();
+        return true;
+    }();
+    Q_UNUSED(registered);
+}
+
+QByteArray toCstrBytes(const QString &str) {
+    QByteArray ba = str.toUtf8();
+    ba.append('\0');
+    return ba;
+}
+
+QString cstrToQString(const QByteArray &ba) {
+    qsizetype len = ba.size();
+    while (len > 0 && ba.at(len - 1) == '\0')
+        --len;
+    return QString::fromUtf8(ba.constData(), len);
+}
+
+QString udisksBlockPathForDevice(const QString &unixDev) {
+    if (unixDev.isEmpty())
+        return QString();
+    const QString canonical = QFileInfo(unixDev).canonicalFilePath();
+    const QString path = canonical.isEmpty() ? unixDev : canonical;
+    if (!path.startsWith(QLatin1String("/dev/")))
+        return QString();
+    const QString leaf = path.mid(5);
+    if (leaf.isEmpty() || leaf.contains(QLatin1Char('/')))
+        return QString();
+    return QStringLiteral("/org/freedesktop/UDisks2/block_devices/") + leaf;
+}
+
+bool readUdisksFstab(const QString &blockPath, UDisksConfigItem *outItem, int *outCount) {
+    if (outCount)
+        *outCount = 0;
+    if (blockPath.isEmpty())
+        return false;
+
+    QDBusMessage call = QDBusMessage::createMethodCall(
+        QLatin1String(kUdisksService),
+        blockPath,
+        QStringLiteral("org.freedesktop.DBus.Properties"),
+        QStringLiteral("Get"));
+    call << QLatin1String(kUdisksBlockIface) << QStringLiteral("Configuration");
+
+    const QDBusMessage reply = QDBusConnection::systemBus().call(call, QDBus::Block, 500);
+    if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty())
+        return false;
+
+    const QDBusVariant dbusVar = reply.arguments().first().value<QDBusVariant>();
+    const QDBusArgument arg = dbusVar.variant().value<QDBusArgument>();
+    QList<UDisksConfigItem> items;
+    arg >> items;
+
+    int count = 0;
+    for (const UDisksConfigItem &it : std::as_const(items)) {
+        if (it.type == QLatin1String("fstab")) {
+            if (count == 0 && outItem)
+                *outItem = it;
+            ++count;
+        }
+    }
+    if (outCount)
+        *outCount = count;
+    return true;
+}
 
 struct AuthOpState {
     QPointer<MountAuthDialog> dialog;
@@ -198,14 +301,6 @@ bool isDeviceScheme(const QString &scheme) {
     return dev.contains(scheme);
 }
 
-QString sanitizeUri(const QString &raw) {
-    QUrl url(raw);
-    if (!url.isValid())
-        return raw;
-    url.setPassword(QString());
-    return url.toDisplayString();
-}
-
 QString fallbackIconForKind(const QString &kind) {
     if (kind == QLatin1String("optical"))
         return QStringLiteral("media-optical");
@@ -236,6 +331,8 @@ struct GioMountProvider::Impl {
         GVolume *vol = nullptr;
         GMount *mnt = nullptr;
         GDrive *drv = nullptr;
+        QString savedUri;
+        QString blockObjectPath;
         mounts::MountItem item;
 
         Entry() = default;
@@ -244,6 +341,8 @@ struct GioMountProvider::Impl {
             : vol(o.vol ? G_VOLUME(g_object_ref(o.vol)) : nullptr),
               mnt(o.mnt ? G_MOUNT(g_object_ref(o.mnt)) : nullptr),
               drv(o.drv ? G_DRIVE(g_object_ref(o.drv)) : nullptr),
+              savedUri(o.savedUri),
+              blockObjectPath(o.blockObjectPath),
               item(o.item) {}
         Entry &operator=(const Entry &o) {
             if (this != &o) {
@@ -253,7 +352,8 @@ struct GioMountProvider::Impl {
             return *this;
         }
         Entry(Entry &&o) noexcept
-            : vol(o.vol), mnt(o.mnt), drv(o.drv), item(std::move(o.item)) {
+            : vol(o.vol), mnt(o.mnt), drv(o.drv), savedUri(std::move(o.savedUri)),
+              blockObjectPath(std::move(o.blockObjectPath)), item(std::move(o.item)) {
             o.vol = nullptr;
             o.mnt = nullptr;
             o.drv = nullptr;
@@ -262,6 +362,8 @@ struct GioMountProvider::Impl {
             if (this != &o) {
                 clear();
                 vol = o.vol; mnt = o.mnt; drv = o.drv;
+                savedUri = std::move(o.savedUri);
+                blockObjectPath = std::move(o.blockObjectPath);
                 item = std::move(o.item);
                 o.vol = nullptr; o.mnt = nullptr; o.drv = nullptr;
             }
@@ -295,6 +397,31 @@ struct GioMountProvider::Impl {
     QHash<QString, Entry> entries;
     QStringList order;
     QSet<GCancellable *> activeCancellables;
+    // Bridges the brief gap between g_file_mount_enclosing_volume_finish and GVolumeMonitor's mount-added.
+    QHash<QString, GMount *> justMounted;
+
+    void clearJustMounted() {
+        for (GMount *m : std::as_const(justMounted))
+            g_object_unref(m);
+        justMounted.clear();
+    }
+
+    void dropJustMounted(const QString &id) {
+        if (GMount *m = justMounted.take(id))
+            g_object_unref(m);
+    }
+
+    void setJustMounted(GioMountProvider *provider, const QString &id, GMount *mnt) {
+        dropJustMounted(id);
+        if (!mnt)
+            return;
+        justMounted.insert(id, mnt);
+        QPointer<GioMountProvider> guard(provider);
+        QTimer::singleShot(1500, provider, [guard, id] {
+            if (guard)
+                guard->d->dropJustMounted(id);
+        });
+    }
 
     static void onMonitorEvent(GVolumeMonitor *, gpointer, gpointer userData) {
         static_cast<GioMountProvider *>(userData)->scheduleRefresh();
@@ -333,6 +460,22 @@ struct GioMountProvider::Impl {
         completeOp(static_cast<OpContext *>(userData), ok, err);
     }
 
+    static void onFileMountDone(GObject *src, GAsyncResult *res, gpointer userData) {
+        auto *ctx = static_cast<OpContext *>(userData);
+        GError *err = nullptr;
+        gboolean ok = g_file_mount_enclosing_volume_finish(G_FILE(src), res, &err);
+        if (!ok && err && g_error_matches(err, G_IO_ERROR, G_IO_ERROR_ALREADY_MOUNTED)) {
+            g_error_free(err);
+            err = nullptr;
+            ok = TRUE;
+        }
+        if (ok && ctx->provider) {
+            if (GMount *mnt = g_file_find_enclosing_mount(G_FILE(src), nullptr, nullptr))
+                ctx->provider->d->setJustMounted(ctx->provider, ctx->id, mnt);
+        }
+        completeOp(ctx, ok, err);
+    }
+
     static void onMountUnmountDone(GObject *src, GAsyncResult *res, gpointer userData) {
         GError *err = nullptr;
         const gboolean ok = g_mount_unmount_with_operation_finish(G_MOUNT(src), res, &err);
@@ -366,6 +509,7 @@ struct GioMountProvider::Impl {
 
 GioMountProvider::GioMountProvider(QObject *parent)
     : MountProvider(parent), d(std::make_unique<Impl>()) {
+    registerUdisksMetaTypes();
     m_refreshTimer.setSingleShot(true);
     m_refreshTimer.setInterval(50);
     connect(&m_refreshTimer, &QTimer::timeout, this, &GioMountProvider::rebuild);
@@ -389,6 +533,7 @@ GioMountProvider::~GioMountProvider() {
     for (GCancellable *c : std::as_const(d->activeCancellables))
         g_cancellable_cancel(c);
     d->activeCancellables.clear();
+    d->clearJustMounted();
 
     if (d->monitor) {
         for (gulong id : std::as_const(d->signalIds))
@@ -398,6 +543,98 @@ GioMountProvider::~GioMountProvider() {
         d->monitor = nullptr;
     }
     d->entries.clear();
+}
+
+void GioMountProvider::setConfig(const QSet<QString> &remountUuids,
+                                 const QList<mounts::SavedShare> &savedShares) {
+    m_remountUuids = remountUuids;
+    m_savedShares = savedShares;
+    rebuild();
+}
+
+void GioMountProvider::setMountPoint(const QString &id, const QString &mountPoint,
+                                     std::function<void(bool ok, const QString &error, bool cancelled)> callback) {
+    auto it = d->entries.constFind(id);
+    if (it == d->entries.constEnd() || it->blockObjectPath.isEmpty() || !it->item.canEditMountPoint
+        || it->item.uuid.isEmpty()) {
+        callback(false, tr("Custom mount points are not supported for this device."), false);
+        return;
+    }
+
+    QString err;
+    const QString normalized = mountPoint.trimmed().isEmpty()
+        ? QString()
+        : mounts::normalizeMountPoint(mountPoint, &err);
+    if (!mountPoint.trimmed().isEmpty() && normalized.isEmpty()) {
+        callback(false, err, false);
+        return;
+    }
+
+    UDisksConfigItem oldFstab;
+    int fstabCount = 0;
+    if (!readUdisksFstab(it->blockObjectPath, &oldFstab, &fstabCount)) {
+        callback(false, tr("Could not query UDisks2 configuration for this drive."), false);
+        return;
+    }
+    if (fstabCount > 1) {
+        callback(false, tr("This drive has multiple /etc/fstab entries and cannot be edited here."), false);
+        return;
+    }
+
+    QDBusMessage msg;
+    if (normalized.isEmpty()) {
+        if (fstabCount == 0) {
+            callback(true, QString(), false);
+            return;
+        }
+        msg = QDBusMessage::createMethodCall(
+            QLatin1String(kUdisksService), it->blockObjectPath,
+            QLatin1String(kUdisksBlockIface), QStringLiteral("RemoveConfigurationItem"));
+        msg << QVariant::fromValue(oldFstab) << QVariantMap();
+    } else if (fstabCount == 0) {
+        UDisksConfigItem newFstab;
+        newFstab.type = QStringLiteral("fstab");
+        newFstab.details.insert(QStringLiteral("fsname"), toCstrBytes(QStringLiteral("UUID=") + it->item.uuid));
+        newFstab.details.insert(QStringLiteral("dir"), toCstrBytes(normalized));
+        newFstab.details.insert(QStringLiteral("type"), toCstrBytes(QStringLiteral("auto")));
+        newFstab.details.insert(QStringLiteral("opts"),
+                                toCstrBytes(QStringLiteral("nosuid,nodev,nofail,noauto,x-gvfs-show")));
+        newFstab.details.insert(QStringLiteral("freq"), qint32(0));
+        newFstab.details.insert(QStringLiteral("passno"), qint32(0));
+
+        msg = QDBusMessage::createMethodCall(
+            QLatin1String(kUdisksService), it->blockObjectPath,
+            QLatin1String(kUdisksBlockIface), QStringLiteral("AddConfigurationItem"));
+        msg << QVariant::fromValue(newFstab) << QVariantMap();
+    } else {
+        const QString existingDir = cstrToQString(oldFstab.details.value(QStringLiteral("dir")).toByteArray());
+        if (existingDir == normalized) {
+            callback(true, QString(), false);
+            return;
+        }
+        UDisksConfigItem newFstab = oldFstab;
+        newFstab.details.insert(QStringLiteral("dir"), toCstrBytes(normalized));
+
+        msg = QDBusMessage::createMethodCall(
+            QLatin1String(kUdisksService), it->blockObjectPath,
+            QLatin1String(kUdisksBlockIface), QStringLiteral("UpdateConfigurationItem"));
+        msg << QVariant::fromValue(oldFstab) << QVariant::fromValue(newFstab) << QVariantMap();
+    }
+
+    auto *watcher = new QDBusPendingCallWatcher(
+        QDBusConnection::systemBus().asyncCall(msg, kUdisksConfigureTimeoutMs), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this,
+            [this, cb = std::move(callback)](QDBusPendingCallWatcher *w) {
+        const QDBusMessage reply = w->reply();
+        w->deleteLater();
+        if (reply.type() == QDBusMessage::ErrorMessage) {
+            const bool cancelled = reply.errorName().contains(QLatin1String("NotAuthorizedDismissed"));
+            cb(false, cancelled ? QString() : reply.errorMessage(), cancelled);
+            return;
+        }
+        rebuild();
+        cb(true, QString(), false);
+    });
 }
 
 QList<mounts::MountItem> GioMountProvider::items() const {
@@ -497,6 +734,7 @@ void GioMountProvider::rebuild() {
         item.busy = m_busyIds.contains(id);
         item.canMount = !item.mounted && (g_volume_can_mount(vol) != FALSE);
         item.canUnmount = mnt && (g_mount_can_unmount(mnt) != FALSE);
+        item.mountAtLogin = !uuid.isEmpty() && m_remountUuids.contains(uuid);
 
         const bool driveRemovable = drv && (g_drive_is_removable(drv) || g_drive_is_media_removable(drv)
                                             || g_drive_can_stop(drv) || g_drive_can_eject(drv));
@@ -559,7 +797,7 @@ void GioMountProvider::rebuild() {
                     item.subtitle = item.mountPath;
                 }
             } else if (!item.uri.isEmpty()) {
-                item.subtitle = sanitizeUri(item.uri);
+                item.subtitle = mounts::sanitizeUri(item.uri);
             }
         } else if (item.kind == QLatin1String("encrypted")) {
             item.subtitle = tr("Locked");
@@ -567,10 +805,26 @@ void GioMountProvider::rebuild() {
             item.subtitle = tr("Not mounted");
         }
 
+        const QString blockPath = udisksBlockPathForDevice(unixDev);
+        if (item.kind == QLatin1String("drive") && !uuid.isEmpty() && !blockPath.isEmpty()) {
+            UDisksConfigItem fstabItem;
+            int fstabCount = 0;
+            if (readUdisksFstab(blockPath, &fstabItem, &fstabCount)) {
+                if (fstabCount == 0) {
+                    item.canEditMountPoint = true;
+                } else if (fstabCount == 1) {
+                    const QString dir = cstrToQString(fstabItem.details.value(QStringLiteral("dir")).toByteArray());
+                    item.configuredMountPoint = dir;
+                    item.canEditMountPoint = !mounts::isProtectedMountPoint(dir);
+                }
+            }
+        }
+
         Impl::Entry entry;
         entry.vol = G_VOLUME(g_object_ref(vol));
         entry.mnt = mnt; // already owned from g_volume_get_mount
         entry.drv = drv; // already owned from g_volume_get_drive
+        entry.blockObjectPath = blockPath;
         entry.item = std::move(item);
 
         nextOrder.append(id);
@@ -578,9 +832,18 @@ void GioMountProvider::rebuild() {
     }
     g_list_free_full(volumes, g_object_unref);
 
-    // 2. Standalone mounts with no backing GVolume (GVfs smb://, sftp://, dav://, ftp://, etc.).
-    GList *mounts = g_volume_monitor_get_mounts(d->monitor);
-    for (GList *l = mounts; l; l = l->next) {
+    // 2. Collect standalone mounts with no backing GVolume (GVfs smb://, sftp://, dav://, ftp://, etc.).
+    struct StandaloneMount {
+        GMount *mnt = nullptr;
+        GFile *root = nullptr;
+        QString uri;
+        QString path;
+        QString scheme;
+    };
+    QList<StandaloneMount> standaloneMounts;
+
+    GList *mountsList = g_volume_monitor_get_mounts(d->monitor);
+    for (GList *l = mountsList; l; l = l->next) {
         GMount *mnt = G_MOUNT(l->data);
         if (g_mount_is_shadowed(mnt) || seenMounts.contains(mnt))
             continue;
@@ -595,64 +858,154 @@ void GioMountProvider::rebuild() {
         const QString uri = takeGString(g_file_get_uri(root));
         const QString path = takeGString(g_file_get_path(root));
         const QString scheme = takeGString(g_file_get_uri_scheme(root));
-        g_object_unref(root);
+        if (uri.isEmpty() || isIgnoredVirtualScheme(scheme)) {
+            g_object_unref(root);
+            continue;
+        }
 
-        if (uri.isEmpty() || isIgnoredVirtualScheme(scheme))
+        standaloneMounts.append({mnt, root, uri, path, scheme});
+    }
+
+    // 3. Emit saved GVfs shares, merging with any matching active standalone mount.
+    QSet<GMount *> claimedBySaved;
+    for (const mounts::SavedShare &share : std::as_const(m_savedShares)) {
+        const QString id = QStringLiteral("gio:saved:") + share.id;
+        if (nextEntries.contains(id))
             continue;
 
-        const QString id = QStringLiteral("gio:mnt:") + uri;
+        GFile *savedFile = g_file_new_for_uri(share.uri.toUtf8().constData());
+        GMount *matchedMnt = nullptr;
+        QString fallbackRootPath;
+
+        for (const StandaloneMount &sm : std::as_const(standaloneMounts)) {
+            if ((savedFile && (g_file_equal(savedFile, sm.root) || g_file_has_prefix(savedFile, sm.root)))
+                || mounts::urisMatchOrEnclose(share.uri, sm.uri)) {
+                matchedMnt = sm.mnt;
+                fallbackRootPath = sm.path;
+                claimedBySaved.insert(sm.mnt);
+                d->dropJustMounted(id);
+                break;
+            }
+        }
+
+        if (!matchedMnt) {
+            if (GMount *recent = d->justMounted.value(id, nullptr)) {
+                if (!g_mount_is_shadowed(recent)) {
+                    matchedMnt = recent;
+                    if (GFile *r = g_mount_get_root(recent)) {
+                        fallbackRootPath = takeGString(g_file_get_path(r));
+                        g_object_unref(r);
+                    }
+                } else {
+                    d->dropJustMounted(id);
+                }
+            }
+        }
+
+        mounts::MountItem item;
+        item.id = id;
+        item.kind = QStringLiteral("network");
+        item.name = share.name.isEmpty() ? mounts::defaultShareName(share.uri) : share.name;
+        item.uri = share.uri;
+        item.saved = true;
+        item.removable = true;
+        item.mountAtLogin = share.mountAtLogin;
+        item.busy = m_busyIds.contains(id);
+
+        Impl::Entry entry;
+        entry.savedUri = share.uri;
+
+        if (matchedMnt) {
+            item.mounted = true;
+            item.canMount = false;
+            item.canUnmount = (g_mount_can_unmount(matchedMnt) != FALSE);
+            item.canEject = false;
+            QString localPath = savedFile ? takeGString(g_file_get_path(savedFile)) : QString();
+            item.mountPath = localPath.isEmpty() ? fallbackRootPath : localPath;
+            GIcon *gicon = g_mount_get_icon(matchedMnt);
+            item.icon = iconNameFromGIcon(gicon, QStringLiteral("folder-remote"));
+            if (gicon)
+                g_object_unref(gicon);
+            item.subtitle = mounts::sanitizeUri(share.uri);
+            entry.mnt = G_MOUNT(g_object_ref(matchedMnt));
+        } else {
+            item.mounted = false;
+            item.canMount = true;
+            item.canUnmount = false;
+            item.canEject = false;
+            item.icon = QStringLiteral("folder-remote");
+            item.subtitle = tr("Not connected");
+        }
+
+        if (savedFile)
+            g_object_unref(savedFile);
+
+        entry.item = std::move(item);
+        nextOrder.append(id);
+        nextEntries.insert(id, std::move(entry));
+    }
+
+    // 4. Emit remaining unclaimed standalone mounts.
+    for (const StandaloneMount &sm : std::as_const(standaloneMounts)) {
+        if (claimedBySaved.contains(sm.mnt))
+            continue;
+
+        const QString id = QStringLiteral("gio:mnt:") + sm.uri;
         if (nextEntries.contains(id))
             continue;
 
         mounts::MountItem item;
         item.id = id;
-        item.name = takeGString(g_mount_get_name(mnt));
-        item.uri = uri;
-        item.mountPath = path;
+        item.name = takeGString(g_mount_get_name(sm.mnt));
+        item.uri = sm.uri;
+        item.mountPath = sm.path;
         item.mounted = true;
         item.busy = m_busyIds.contains(id);
-        item.canUnmount = (g_mount_can_unmount(mnt) != FALSE);
-        item.canEject = (g_mount_can_eject(mnt) != FALSE);
+        item.canUnmount = (g_mount_can_unmount(sm.mnt) != FALSE);
+        item.canEject = (g_mount_can_eject(sm.mnt) != FALSE);
         item.removable = true;
 
-        if (isNetworkScheme(scheme))
+        if (isNetworkScheme(sm.scheme))
             item.kind = QStringLiteral("network");
-        else if (isDeviceScheme(scheme))
+        else if (isDeviceScheme(sm.scheme))
             item.kind = QStringLiteral("device");
         else
             item.kind = QStringLiteral("drive");
 
-        GIcon *gicon = g_mount_get_icon(mnt);
+        GIcon *gicon = g_mount_get_icon(sm.mnt);
         item.icon = iconNameFromGIcon(gicon, fallbackIconForKind(item.kind));
         if (gicon)
             g_object_unref(gicon);
 
         if (item.kind == QLatin1String("network")) {
-            item.subtitle = sanitizeUri(uri);
-        } else if (!path.isEmpty() && scheme == QLatin1String("file")) {
-            QStorageInfo info(path);
+            item.subtitle = mounts::sanitizeUri(sm.uri);
+        } else if (!sm.path.isEmpty() && sm.scheme == QLatin1String("file")) {
+            QStorageInfo info(sm.path);
             if (info.isValid() && info.bytesTotal() > 0) {
                 item.totalBytes = info.bytesTotal();
                 item.freeBytes = info.bytesAvailable();
                 item.subtitle = formatCapacitySubtitle(item.freeBytes, item.totalBytes);
             } else {
-                item.subtitle = path;
+                item.subtitle = sm.path;
             }
         } else {
-            item.subtitle = sanitizeUri(uri);
+            item.subtitle = mounts::sanitizeUri(sm.uri);
         }
 
         Impl::Entry entry;
-        entry.mnt = G_MOUNT(g_object_ref(mnt));
-        entry.drv = g_mount_get_drive(mnt);
+        entry.mnt = G_MOUNT(g_object_ref(sm.mnt));
+        entry.drv = g_mount_get_drive(sm.mnt);
         entry.item = std::move(item);
 
         nextOrder.append(id);
         nextEntries.insert(id, std::move(entry));
     }
-    g_list_free_full(mounts, g_object_unref);
 
-    // 3. OS root volume (and separate /home partition if on a different device), omitted by GVfs.
+    for (const StandaloneMount &sm : std::as_const(standaloneMounts))
+        g_object_unref(sm.root);
+    g_list_free_full(mountsList, g_object_unref);
+
+    // 5. OS root volume (and separate /home partition if on a different device), omitted by GVfs.
     auto addSystemStorage = [&](const QString &id, const QStorageInfo &info, const QString &fallbackName) {
         if (!info.isValid() || !info.isReady() || info.bytesTotal() <= 0 || nextEntries.contains(id))
             return;
@@ -698,12 +1051,25 @@ void GioMountProvider::rebuild() {
 
 void GioMountProvider::mount(const QString &id) {
     auto it = d->entries.find(id);
-    if (it == d->entries.end() || !it->vol || it->item.mounted || m_busyIds.contains(id))
+    if (it == d->entries.end() || it->item.mounted || m_busyIds.contains(id))
         return;
 
-    auto *ctx = d->startOp(this, id, QStringLiteral("mount"), true);
-    g_volume_mount(it->vol, G_MOUNT_MOUNT_NONE, ctx->mountOp, ctx->cancellable,
-                   Impl::onVolumeMountDone, ctx);
+    if (it->vol) {
+        auto *ctx = d->startOp(this, id, QStringLiteral("mount"), true);
+        g_volume_mount(it->vol, G_MOUNT_MOUNT_NONE, ctx->mountOp, ctx->cancellable,
+                       Impl::onVolumeMountDone, ctx);
+        return;
+    }
+
+    if (!it->savedUri.isEmpty()) {
+        GFile *file = g_file_new_for_uri(it->savedUri.toUtf8().constData());
+        if (!file)
+            return;
+        auto *ctx = d->startOp(this, id, QStringLiteral("mount"), true);
+        g_file_mount_enclosing_volume(file, G_MOUNT_MOUNT_NONE, ctx->mountOp, ctx->cancellable,
+                                      Impl::onFileMountDone, ctx);
+        g_object_unref(file);
+    }
 }
 
 void GioMountProvider::unmount(const QString &id) {
@@ -711,6 +1077,7 @@ void GioMountProvider::unmount(const QString &id) {
     if (it == d->entries.end() || !it->mnt || m_busyIds.contains(id))
         return;
 
+    d->dropJustMounted(id);
     auto *ctx = d->startOp(this, id, QStringLiteral("unmount"), true);
     g_mount_unmount_with_operation(it->mnt, G_MOUNT_UNMOUNT_NONE, ctx->mountOp, ctx->cancellable,
                                    Impl::onMountUnmountDone, ctx);

@@ -26,6 +26,7 @@ public:
 
     void setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) override;
     void closePlug() override { close(); deleteLater(); }
+    void reloadSettings() override;
 
 protected:
     void changeEvent(QEvent *event) override;

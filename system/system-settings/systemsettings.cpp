@@ -8,6 +8,7 @@ SystemSettings::SystemSettings(){
 QList<settings_page*> SystemSettings::pages(){
     about_page = new AboutPage;
     hardware_page = new HardwarePage;
+    mounts_page = new MountsPage;
     displays_page = new DisplaysPage;
     night_light_page = new NightLightPage;
     forest_theme_settings = new ForestThemeSettings;
@@ -16,6 +17,7 @@ QList<settings_page*> SystemSettings::pages(){
     login_settings = new LoginSettings;
 
     return {about_page->get_settings_item(), hardware_page->get_settings_item(),
+            mounts_page->get_settings_item(),
             displays_page->get_settings_item(), night_light_page->get_settings_item(),
             forest_theme_settings->get_settings_item(), icon_theme_settings->get_settings_item(),
             cursor_theme_settings->get_settings_item(), login_settings->get_settings_item()};
@@ -24,6 +26,7 @@ QList<settings_page*> SystemSettings::pages(){
 SystemSettings::~SystemSettings(){
     delete about_page;
     delete hardware_page;
+    delete mounts_page;
     delete forest_theme_settings;
     delete icon_theme_settings;
     delete cursor_theme_settings;

@@ -10,6 +10,9 @@ add_library(system-settings MODULE
     displays/arrangementcanvas.cpp
     displays/displayspage.cpp
     displays/nightlightpage.cpp
+    mounts/drivedialog.cpp
+    mounts/mountspage.cpp
+    mounts/sharedialog.cpp
     aboutpage.h
     cursorthemesettings.h
     forestthemesettings.h
@@ -22,6 +25,9 @@ add_library(system-settings MODULE
     displays/arrangementcanvas.h
     displays/displayspage.h
     displays/nightlightpage.h
+    mounts/drivedialog.h
+    mounts/mountspage.h
+    mounts/sharedialog.h
 )
 
 target_compile_definitions(system-settings PRIVATE PLUG_LIBRARY QT_DEPRECATED_WARNINGS FOREST_VERSION="${PROJECT_VERSION}")
@@ -36,5 +42,7 @@ forest_link_settings_widgets(system-settings)
 forest_link_miscutills(system-settings)
 forest_link_outputs(system-settings)
 forest_link_fstyleloader(system-settings)
+forest_link_mounts(system-settings)
+forest_link_activation(system-settings)
 
 install(TARGETS system-settings LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/forest/settings)

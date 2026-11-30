@@ -11,6 +11,7 @@ namespace mounts {
 inline constexpr const char *dbus_service = "org.forest";
 inline constexpr const char *dbus_path = "/org/forest/mounts";
 inline constexpr const char *dbus_interface = "org.forest.mounts";
+inline constexpr const char *settings_path = "system/mounts";
 
 struct MountItem {
     QString id;
@@ -21,6 +22,7 @@ struct MountItem {
     QString uuid;
     QString uri;
     QString mountPath;
+    QString configuredMountPoint;
     qint64 totalBytes = -1;
     qint64 freeBytes = -1;
     bool mounted = false;
@@ -28,8 +30,10 @@ struct MountItem {
     bool canMount = false;
     bool canUnmount = false;
     bool canEject = false;
+    bool canEditMountPoint = false;
     bool removable = false;
     bool saved = false;
+    bool mountAtLogin = false;
 
     bool isNetwork() const {
         return kind == QLatin1String("network") || kind == QLatin1String("sshfs");

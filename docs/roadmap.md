@@ -16,11 +16,6 @@ rather than designing it here ahead of time. Small fixes don't need a plan doc.
 
 Pairs with Biome 0.5.0 (data-control, for the clipboard manager).
 
-- **System → Mounts settings, remount at login & saved network shares** (#37, part 2).
-  Persist drive remount-at-login choices and saved GVfs shares (`smb://`, `sftp://`,
-  `dav://`, `ftp://`) in `Mounts.conf` owned by the `mounts` service; add a
-  `system/mounts` settings page to manage them and show saved shares in the panel
-  popup for one-click connect/disconnect.
 - **Native SSHFS mount provider** (#37, part 3). Add an `sshfs` provider to the
   `mounts` service: event-driven `/proc/self/mountinfo` watching (`POLLPRI`) for
   active `fuse.sshfs` mounts (including terminal-mounted ones), saved `sshfs`

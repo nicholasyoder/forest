@@ -20,6 +20,7 @@ QString toJson(const QList<MountItem> &items) {
         obj.insert(QStringLiteral("uuid"), it.uuid);
         obj.insert(QStringLiteral("uri"), it.uri);
         obj.insert(QStringLiteral("mountPath"), it.mountPath);
+        obj.insert(QStringLiteral("configuredMountPoint"), it.configuredMountPoint);
         obj.insert(QStringLiteral("totalBytes"), it.totalBytes);
         obj.insert(QStringLiteral("freeBytes"), it.freeBytes);
         obj.insert(QStringLiteral("mounted"), it.mounted);
@@ -27,8 +28,10 @@ QString toJson(const QList<MountItem> &items) {
         obj.insert(QStringLiteral("canMount"), it.canMount);
         obj.insert(QStringLiteral("canUnmount"), it.canUnmount);
         obj.insert(QStringLiteral("canEject"), it.canEject);
+        obj.insert(QStringLiteral("canEditMountPoint"), it.canEditMountPoint);
         obj.insert(QStringLiteral("removable"), it.removable);
         obj.insert(QStringLiteral("saved"), it.saved);
+        obj.insert(QStringLiteral("mountAtLogin"), it.mountAtLogin);
         arr.append(obj);
     }
     return QString::fromUtf8(QJsonDocument(arr).toJson(QJsonDocument::Compact));
@@ -55,6 +58,7 @@ QList<MountItem> fromJson(const QString &json) {
         it.uuid = obj.value(QStringLiteral("uuid")).toString();
         it.uri = obj.value(QStringLiteral("uri")).toString();
         it.mountPath = obj.value(QStringLiteral("mountPath")).toString();
+        it.configuredMountPoint = obj.value(QStringLiteral("configuredMountPoint")).toString();
         it.totalBytes = obj.value(QStringLiteral("totalBytes")).toInteger(-1);
         it.freeBytes = obj.value(QStringLiteral("freeBytes")).toInteger(-1);
         it.mounted = obj.value(QStringLiteral("mounted")).toBool(false);
@@ -62,8 +66,10 @@ QList<MountItem> fromJson(const QString &json) {
         it.canMount = obj.value(QStringLiteral("canMount")).toBool(false);
         it.canUnmount = obj.value(QStringLiteral("canUnmount")).toBool(false);
         it.canEject = obj.value(QStringLiteral("canEject")).toBool(false);
+        it.canEditMountPoint = obj.value(QStringLiteral("canEditMountPoint")).toBool(false);
         it.removable = obj.value(QStringLiteral("removable")).toBool(false);
         it.saved = obj.value(QStringLiteral("saved")).toBool(false);
+        it.mountAtLogin = obj.value(QStringLiteral("mountAtLogin")).toBool(false);
         if (!it.id.isEmpty())
             items.append(std::move(it));
     }
