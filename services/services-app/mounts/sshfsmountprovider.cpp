@@ -159,8 +159,13 @@ SshfsMountProvider::SshfsMountProvider(QObject *parent) : MountProvider(parent) 
 
 SshfsMountProvider::~SshfsMountProvider() {
     for (QProcess *proc : std::as_const(m_runningProcs)) {
-        if (proc)
-            proc->disconnect(this);
+        if (!proc)
+            continue;
+        proc->disconnect(this);
+        if (proc->state() != QProcess::NotRunning) {
+            proc->kill();
+            proc->waitForFinished(1000);
+        }
     }
     m_runningProcs.clear();
 
@@ -425,6 +430,12 @@ void SshfsMountProvider::mount(const QString &id) {
 
     const QFileInfo mpInfo(cleanTarget);
     if (!mpInfo.exists()) {
+        if (mpInfo.isSymLink()) {
+            emit operationFinished(
+                id, QStringLiteral("mount"), false,
+                tr("Mount point %1 is a broken symbolic link.").arg(cleanTarget));
+            return;
+        }
         if (!QDir().mkpath(cleanTarget)) {
             emit operationFinished(
                 id, QStringLiteral("mount"), false,
@@ -436,11 +447,21 @@ void SshfsMountProvider::mount(const QString &id) {
             id, QStringLiteral("mount"), false,
             tr("Mount point %1 is not a directory.").arg(cleanTarget));
         return;
-    } else if (!QDir(cleanTarget).isEmpty(QDir::AllEntries | QDir::NoDotAndDotDot)) {
-        emit operationFinished(
-            id, QStringLiteral("mount"), false,
-            tr("Mount point %1 is not empty.").arg(cleanTarget));
-        return;
+    } else {
+        const QString resolved = mpInfo.canonicalFilePath();
+        const QString home = QDir::cleanPath(QDir::homePath());
+        if (!resolved.isEmpty() && (mounts::isProtectedMountPoint(resolved) || resolved == home)) {
+            emit operationFinished(
+                id, QStringLiteral("mount"), false,
+                tr("Mount point %1 resolves to a protected directory.").arg(cleanTarget));
+            return;
+        }
+        if (!QDir(cleanTarget).isEmpty(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot)) {
+            emit operationFinished(
+                id, QStringLiteral("mount"), false,
+                tr("Mount point %1 is not empty.").arg(cleanTarget));
+            return;
+        }
     }
 
     QStringList args;

@@ -3,6 +3,7 @@
 #include "devicespopup.h"
 #include "mountsconfig.h"
 
+#include <QEvent>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QIcon>
@@ -23,15 +24,53 @@ QIcon firstThemeIcon(const QStringList &names) {
     return QIcon();
 }
 
+// Re-elides on QSS font/style changes so bold/resized labels measure with their final font.
+class ElidedLabel : public QLabel {
+public:
+    ElidedLabel(const QString &fullText, Qt::TextElideMode mode, int maxWidth, QWidget *parent = nullptr)
+        : QLabel(parent), m_fullText(fullText), m_mode(mode), m_maxWidth(maxWidth) {
+        updateElision();
+    }
+
+    void setAutoToolTip(bool enable) {
+        m_autoToolTip = enable;
+        if (m_autoToolTip)
+            setToolTip(m_elided ? m_fullText : QString());
+    }
+
+protected:
+    void changeEvent(QEvent *event) override {
+        QLabel::changeEvent(event);
+        if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)
+            updateElision();
+    }
+
+private:
+    void updateElision() {
+        const QString elided = fontMetrics().elidedText(m_fullText, m_mode, m_maxWidth);
+        m_elided = (elided != m_fullText);
+        if (text() != elided)
+            setText(elided);
+        if (m_autoToolTip)
+            setToolTip(m_elided ? m_fullText : QString());
+    }
+
+    QString m_fullText;
+    Qt::TextElideMode m_mode;
+    int m_maxWidth;
+    bool m_elided = false;
+    bool m_autoToolTip = false;
+};
+
 class DeviceRow : public QFrame {
     Q_OBJECT
 
 public:
     explicit DeviceRow(const mounts::MountItem &item, QWidget *parent = nullptr)
-        : QFrame(parent), m_id(item.id), m_clickable(item.mounted || item.canMount) {
+        : QFrame(parent), m_id(item.id), m_clickable((item.mounted || item.canMount) && !item.busy) {
         setObjectName(QStringLiteral("deviceRow"));
         setAttribute(Qt::WA_Hover);
-        if (m_clickable && !item.busy)
+        if (m_clickable)
             setCursor(Qt::PointingHandCursor);
 
         auto *row = new QHBoxLayout(this);
@@ -52,33 +91,28 @@ public:
         textCol->setContentsMargins(0, 0, 0, 0);
         textCol->setSpacing(2);
 
-        auto *nameLabel = new QLabel(this);
+        auto *nameLabel = new ElidedLabel(item.name, Qt::ElideRight, 210, this);
         nameLabel->setObjectName(QStringLiteral("deviceName"));
-        const QString elidedName = nameLabel->fontMetrics().elidedText(item.name, Qt::ElideRight, 210);
-        nameLabel->setText(elidedName);
-        if (elidedName != item.name)
-            nameLabel->setToolTip(item.name);
+        nameLabel->setAutoToolTip(true);
         textCol->addWidget(nameLabel);
 
         const QString subText = item.busy ? tr("Working...") : item.subtitle;
         if (!subText.isEmpty()) {
-            auto *subLabel = new QLabel(this);
-            subLabel->setObjectName(QStringLiteral("deviceSubtitle"));
             const Qt::TextElideMode mode = item.isNetwork() ? Qt::ElideMiddle : Qt::ElideRight;
-            const QString elidedSub = subLabel->fontMetrics().elidedText(subText, mode, 210);
-            subLabel->setText(elidedSub);
+            auto *subLabel = new ElidedLabel(subText, mode, 210, this);
+            subLabel->setObjectName(QStringLiteral("deviceSubtitle"));
             if (item.kind == QLatin1String("sshfs")) {
                 const QString target = !item.mountPath.isEmpty() ? item.mountPath : item.configuredMountPoint;
                 if (!item.uri.isEmpty() && !target.isEmpty())
                     subLabel->setToolTip(QStringLiteral("%1 → %2").arg(item.uri, target));
                 else if (!item.uri.isEmpty())
                     subLabel->setToolTip(item.uri);
-                else if (elidedSub != subText)
-                    subLabel->setToolTip(subText);
+                else
+                    subLabel->setAutoToolTip(true);
             } else if (item.isNetwork() && !item.mounted && !item.uri.isEmpty()) {
                 subLabel->setToolTip(mounts::sanitizeUri(item.uri));
-            } else if (elidedSub != subText) {
-                subLabel->setToolTip(subText);
+            } else {
+                subLabel->setAutoToolTip(true);
             }
             textCol->addWidget(subLabel);
         }

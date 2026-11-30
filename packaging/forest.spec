@@ -47,6 +47,7 @@ Recommends:     gvfs-fuse
 Recommends:     gvfs-smb
 Recommends:     gvfs-mtp
 Recommends:     fuse-sshfs
+Recommends:     lxqt-openssh-askpass
 
 %description
 Forest is a desktop environment built using Qt, running on the Biome

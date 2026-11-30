@@ -163,22 +163,31 @@ void DevicesPlugin::refresh() {
 
 void DevicesPlugin::applyItems() {
     QList<mounts::MountItem> visible;
+    int connectedCount = 0;
     for (const mounts::MountItem &it : std::as_const(m_allItems)) {
         if (it.kind == QLatin1String("system")) {
-            if (m_showInternal)
+            if (m_showInternal) {
                 visible.append(it);
+                if (it.mounted)
+                    ++connectedCount;
+            }
             continue;
         }
-        if (m_showInternal || it.removable || it.mounted || it.isNetwork() || it.saved)
+        if (m_showInternal || it.removable || it.isNetwork() || it.saved) {
             visible.append(it);
+            if (it.mounted || !it.saved)
+                ++connectedCount;
+        }
     }
 
     if (visible.isEmpty())
         setToolTip(tr("No devices connected"));
-    else if (visible.size() == 1)
-        setToolTip(tr("1 device connected"));
+    else if (connectedCount > 0)
+        setToolTip(connectedCount == 1 ? tr("1 device connected")
+                                       : tr("%1 devices connected").arg(connectedCount));
     else
-        setToolTip(tr("%1 devices connected").arg(visible.size()));
+        setToolTip(visible.size() == 1 ? tr("1 saved share")
+                                       : tr("%1 saved shares").arg(visible.size()));
 
     setVisible(!m_hideWhenEmpty || !visible.isEmpty());
 
@@ -203,7 +212,7 @@ void DevicesPlugin::togglePopup() {
 void DevicesPlugin::onOpenRequested(const QString &id) {
     QWidget *source = (m_popup && m_popup->isVisible()) ? static_cast<QWidget *>(m_popup)
                                                         : static_cast<QWidget *>(this);
-    XdgActivation::instance()->requestToken(source, [this, id](const QString &token) {
+    XdgActivation::instance()->requestToken(source, [id](const QString &token) {
         callOpen(id, token);
     });
     if (m_popup)

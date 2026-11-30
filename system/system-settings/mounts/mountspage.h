@@ -30,6 +30,7 @@ private slots:
     void refreshConfig();
 
 private:
+    void finishRefresh();
     void rebuildDrives();
     void rebuildShares();
     void updateServiceBanner();
@@ -63,6 +64,9 @@ private:
     QList<mounts::MountItem> m_items;
     mounts::MountsConfig m_config;
     bool m_serviceReachable = true;
+    int m_inFlightRefreshes = 0;
+    quint64 m_itemsSeq = 0;
+    quint64 m_configSeq = 0;
     QString m_pendingFlashKey;
     bool m_pendingFlashError = false;
 };

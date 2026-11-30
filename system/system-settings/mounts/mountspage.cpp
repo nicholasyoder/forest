@@ -182,20 +182,23 @@ void MountsPage::refreshItems() {
         QLatin1String(mounts::dbus_interface),
         QStringLiteral("listItems"));
 
+    ++m_inFlightRefreshes;
+    const quint64 seq = ++m_itemsSeq;
     auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, seq](QDBusPendingCallWatcher *w) {
         QDBusPendingReply<QString> reply = *w;
         w->deleteLater();
-        if (reply.isValid()) {
-            m_serviceReachable = true;
-            m_items = mounts::fromJson(reply.value());
-        } else {
-            m_serviceReachable = false;
-            m_items.clear();
+        --m_inFlightRefreshes;
+        if (seq == m_itemsSeq) {
+            if (reply.isValid()) {
+                m_serviceReachable = true;
+                m_items = mounts::fromJson(reply.value());
+            } else {
+                m_serviceReachable = false;
+                m_items.clear();
+            }
         }
-        updateServiceBanner();
-        rebuildDrives();
-        rebuildShares();
+        finishRefresh();
     });
 }
 
@@ -206,21 +209,32 @@ void MountsPage::refreshConfig() {
         QLatin1String(mounts::dbus_interface),
         QStringLiteral("getConfig"));
 
+    ++m_inFlightRefreshes;
+    const quint64 seq = ++m_configSeq;
     auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, seq](QDBusPendingCallWatcher *w) {
         QDBusPendingReply<QString> reply = *w;
         w->deleteLater();
-        if (reply.isValid()) {
-            m_serviceReachable = true;
-            m_config = mounts::MountsConfig::fromJson(reply.value());
-        } else {
-            m_serviceReachable = false;
-            m_config = {};
+        --m_inFlightRefreshes;
+        if (seq == m_configSeq) {
+            if (reply.isValid()) {
+                m_serviceReachable = true;
+                m_config = mounts::MountsConfig::fromJson(reply.value());
+            } else {
+                m_serviceReachable = false;
+                m_config = {};
+            }
         }
-        updateServiceBanner();
-        rebuildDrives();
-        rebuildShares();
+        finishRefresh();
     });
+}
+
+void MountsPage::finishRefresh() {
+    if (m_inFlightRefreshes > 0)
+        return;
+    updateServiceBanner();
+    rebuildDrives();
+    rebuildShares();
 }
 
 void MountsPage::updateServiceBanner() {
@@ -276,27 +290,6 @@ void MountsPage::rebuildDrives() {
             openBtn->setEnabled(m_serviceReachable && !item.busy);
             connect(openBtn, &QPushButton::clicked, this, [this, id] { onOpenItem(id); });
             ctlLayout->addWidget(openBtn);
-
-            if (item.canEject) {
-                auto *ejectBtn = makeIconButton(
-                    {QStringLiteral("media-eject"), QStringLiteral("udiskie-eject")},
-                    item.kind == QLatin1String("optical") ? tr("Eject") : tr("Safely remove"),
-                    controls);
-                ejectBtn->setEnabled(m_serviceReachable && !item.busy);
-                connect(ejectBtn, &QPushButton::clicked, this, [this, id] {
-                    callMountAction(QStringLiteral("eject"), id);
-                });
-                ctlLayout->addWidget(ejectBtn);
-            } else if (item.canUnmount) {
-                auto *unmountBtn = makeIconButton(
-                    {QStringLiteral("media-eject"), QStringLiteral("udiskie-unmount")},
-                    tr("Unmount"), controls);
-                unmountBtn->setEnabled(m_serviceReachable && !item.busy);
-                connect(unmountBtn, &QPushButton::clicked, this, [this, id] {
-                    callMountAction(QStringLiteral("unmount"), id);
-                });
-                ctlLayout->addWidget(unmountBtn);
-            }
         } else if (item.canMount) {
             const bool locked = item.kind == QLatin1String("encrypted");
             const QStringList icons = locked
@@ -310,6 +303,27 @@ void MountsPage::rebuildDrives() {
                 callMountAction(QStringLiteral("mount"), id);
             });
             ctlLayout->addWidget(mountBtn);
+        }
+
+        if (item.canEject) {
+            auto *ejectBtn = makeIconButton(
+                {QStringLiteral("media-eject"), QStringLiteral("udiskie-eject")},
+                item.kind == QLatin1String("optical") ? tr("Eject") : tr("Safely remove"),
+                controls);
+            ejectBtn->setEnabled(m_serviceReachable && !item.busy);
+            connect(ejectBtn, &QPushButton::clicked, this, [this, id] {
+                callMountAction(QStringLiteral("eject"), id);
+            });
+            ctlLayout->addWidget(ejectBtn);
+        } else if (item.mounted && item.canUnmount) {
+            auto *unmountBtn = makeIconButton(
+                {QStringLiteral("media-eject"), QStringLiteral("udiskie-unmount")},
+                tr("Unmount"), controls);
+            unmountBtn->setEnabled(m_serviceReachable && !item.busy);
+            connect(unmountBtn, &QPushButton::clicked, this, [this, id] {
+                callMountAction(QStringLiteral("unmount"), id);
+            });
+            ctlLayout->addWidget(unmountBtn);
         }
 
         if (supportsRemount || item.canEditMountPoint) {
@@ -787,6 +801,14 @@ void MountsPage::onSaveShare(const QString &id, const QString &name,
         QDBusPendingReply<QString> reply = *w;
         w->deleteLater();
         const QString savedId = reply.isValid() ? reply.value() : QString();
+        if (savedId.isEmpty() && id.isEmpty()) {
+            QMessageBox::warning(
+                m_sharesContainer ? m_sharesContainer->window() : nullptr,
+                tr("Could Not Save Network Share"),
+                reply.isValid() ? tr("The share could not be saved.") : reply.error().message());
+            refreshAll();
+            return;
+        }
         m_pendingFlashKey = QStringLiteral("share:") + (savedId.isEmpty() ? id : savedId);
         m_pendingFlashError = savedId.isEmpty();
         if (!savedId.isEmpty() && !removeSshfsId.isEmpty())
@@ -812,6 +834,14 @@ void MountsPage::onSaveSshfs(const QString &id, const mounts::SavedSshfs &entry,
         QDBusPendingReply<QString> reply = *w;
         w->deleteLater();
         const QString savedId = reply.isValid() ? reply.value() : QString();
+        if (savedId.isEmpty() && id.isEmpty()) {
+            QMessageBox::warning(
+                m_sharesContainer ? m_sharesContainer->window() : nullptr,
+                tr("Could Not Save SSHFS Mount"),
+                reply.isValid() ? tr("The SSHFS mount could not be saved.") : reply.error().message());
+            refreshAll();
+            return;
+        }
         m_pendingFlashKey = QStringLiteral("sshfs:") + (savedId.isEmpty() ? id : savedId);
         m_pendingFlashError = savedId.isEmpty();
         if (!savedId.isEmpty() && !removeShareId.isEmpty())

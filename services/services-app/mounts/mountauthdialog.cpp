@@ -106,17 +106,25 @@ MountAuthDialog *MountAuthDialog::forQuestion(const QString &title, const QStrin
 
     auto *btnRow = new QHBoxLayout;
     btnRow->addStretch();
+    bool hasCancelChoice = false;
     for (int i = 0; i < choices.size(); ++i) {
-        auto *btn = new QPushButton(choices.at(i));
+        const QString &label = choices.at(i);
+        if (label.compare(QLatin1String("Cancel"), Qt::CaseInsensitive) == 0
+            || label.compare(tr("Cancel"), Qt::CaseInsensitive) == 0) {
+            hasCancelChoice = true;
+        }
+        auto *btn = new QPushButton(label);
         connect(btn, &QPushButton::clicked, dlg, [dlg, i] {
             dlg->m_choice = i;
             dlg->accept();
         });
         btnRow->addWidget(btn);
     }
-    auto *cancelBtn = new QPushButton(tr("Cancel"));
-    connect(cancelBtn, &QPushButton::clicked, dlg, &QDialog::reject);
-    btnRow->addWidget(cancelBtn);
+    if (!hasCancelChoice) {
+        auto *cancelBtn = new QPushButton(tr("Cancel"));
+        connect(cancelBtn, &QPushButton::clicked, dlg, &QDialog::reject);
+        btnRow->addWidget(cancelBtn);
+    }
     root->addLayout(btnRow);
 
     return dlg;

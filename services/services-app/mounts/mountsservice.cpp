@@ -273,8 +273,9 @@ bool MountsService::setDriveRemount(const QString &uuid, bool enabled,
     if (trimmedUuid.isEmpty())
         return false;
 
+    mounts::MountsConfig next = m_config;
     if (enabled) {
-        if (mounts::RemountDrive *existing = m_config.findRemountDrive(trimmedUuid)) {
+        if (mounts::RemountDrive *existing = next.findRemountDrive(trimmedUuid)) {
             if (!name.isEmpty())
                 existing->name = name;
             if (!icon.isEmpty())
@@ -284,17 +285,18 @@ bool MountsService::setDriveRemount(const QString &uuid, bool enabled,
             drv.uuid = trimmedUuid;
             drv.name = name;
             drv.icon = icon;
-            m_config.remountDrives.append(std::move(drv));
+            next.remountDrives.append(std::move(drv));
         }
     } else {
-        m_config.remountDrives.removeIf([&trimmedUuid](const mounts::RemountDrive &d) {
+        next.remountDrives.removeIf([&trimmedUuid](const mounts::RemountDrive &d) {
             return d.uuid == trimmedUuid;
         });
     }
 
-    if (!m_config.save())
+    if (!next.save())
         return false;
 
+    m_config = std::move(next);
     syncConfigToProviders();
     emit configChanged();
     return true;
@@ -335,6 +337,7 @@ QString MountsService::saveShare(const QString &id, const QString &name,
         ? mounts::defaultShareName(normalizedUri)
         : name.trimmed();
 
+    mounts::MountsConfig next = m_config;
     QString targetId = id.trimmed();
     if (targetId.isEmpty()) {
         targetId = QUuid::createUuid().toString(QUuid::WithoutBraces);
@@ -343,9 +346,9 @@ QString MountsService::saveShare(const QString &id, const QString &name,
         share.name = displayName;
         share.uri = normalizedUri;
         share.mountAtLogin = mountAtLogin;
-        m_config.shares.append(std::move(share));
+        next.shares.append(std::move(share));
     } else {
-        mounts::SavedShare *existing = m_config.findShare(targetId);
+        mounts::SavedShare *existing = next.findShare(targetId);
         if (!existing)
             return QString();
         existing->name = displayName;
@@ -353,9 +356,10 @@ QString MountsService::saveShare(const QString &id, const QString &name,
         existing->mountAtLogin = mountAtLogin;
     }
 
-    if (!m_config.save())
+    if (!next.save())
         return QString();
 
+    m_config = std::move(next);
     syncConfigToProviders();
     emit configChanged();
     return targetId;
@@ -366,15 +370,17 @@ bool MountsService::removeShare(const QString &id) {
     if (trimmedId.isEmpty())
         return false;
 
-    const qsizetype removed = m_config.shares.removeIf([&trimmedId](const mounts::SavedShare &s) {
+    mounts::MountsConfig next = m_config;
+    const qsizetype removed = next.shares.removeIf([&trimmedId](const mounts::SavedShare &s) {
         return s.id == trimmedId;
     });
     if (removed == 0)
         return false;
 
-    if (!m_config.save())
+    if (!next.save())
         return false;
 
+    m_config = std::move(next);
     syncConfigToProviders();
     emit configChanged();
     return true;
@@ -421,6 +427,7 @@ QString MountsService::saveSshfsMount(const QString &id, const QString &name, co
         ? mounts::defaultSshfsName(normHost, normRemote, normMountPoint)
         : name.trimmed();
 
+    mounts::MountsConfig next = m_config;
     if (targetId.isEmpty()) {
         targetId = QUuid::createUuid().toString(QUuid::WithoutBraces);
         mounts::SavedSshfs entry;
@@ -432,9 +439,9 @@ QString MountsService::saveSshfsMount(const QString &id, const QString &name, co
         entry.remotePath = normRemote;
         entry.mountPoint = normMountPoint;
         entry.mountAtLogin = mountAtLogin;
-        m_config.sshfsMounts.append(std::move(entry));
+        next.sshfsMounts.append(std::move(entry));
     } else {
-        mounts::SavedSshfs *existing = m_config.findSshfs(targetId);
+        mounts::SavedSshfs *existing = next.findSshfs(targetId);
         if (!existing)
             return QString();
         existing->name = displayName;
@@ -446,9 +453,10 @@ QString MountsService::saveSshfsMount(const QString &id, const QString &name, co
         existing->mountAtLogin = mountAtLogin;
     }
 
-    if (!m_config.save())
+    if (!next.save())
         return QString();
 
+    m_config = std::move(next);
     syncConfigToProviders();
     emit configChanged();
     return targetId;
@@ -459,15 +467,17 @@ bool MountsService::removeSshfsMount(const QString &id) {
     if (trimmedId.isEmpty())
         return false;
 
-    const qsizetype removed = m_config.sshfsMounts.removeIf([&trimmedId](const mounts::SavedSshfs &s) {
+    mounts::MountsConfig next = m_config;
+    const qsizetype removed = next.sshfsMounts.removeIf([&trimmedId](const mounts::SavedSshfs &s) {
         return s.id == trimmedId;
     });
     if (removed == 0)
         return false;
 
-    if (!m_config.save())
+    if (!next.save())
         return false;
 
+    m_config = std::move(next);
     syncConfigToProviders();
     emit configChanged();
     return true;

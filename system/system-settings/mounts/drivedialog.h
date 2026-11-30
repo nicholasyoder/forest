@@ -38,6 +38,7 @@ private:
     QLineEdit *m_pathEdit = nullptr;
     QPushButton *m_browseBtn = nullptr;
     QLabel *m_pathErrorLabel = nullptr;
+    QLabel *m_pathWarningLabel = nullptr;
     QCheckBox *m_loginCheck = nullptr;
     QDialogButtonBox *m_buttons = nullptr;
     QString m_normalizedPath;

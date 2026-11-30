@@ -5,7 +5,9 @@
 
 #include <QCheckBox>
 #include <QDialogButtonBox>
+#include <QDir>
 #include <QFileDialog>
+#include <QFileInfo>
 #include <QFormLayout>
 #include <QHBoxLayout>
 #include <QIcon>
@@ -78,6 +80,12 @@ DriveDialog::DriveDialog(const mounts::MountItem &item, bool remountAtLogin,
     m_pathErrorLabel->hide();
     root->addWidget(m_pathErrorLabel);
 
+    m_pathWarningLabel = new QLabel(this);
+    m_pathWarningLabel->setObjectName(QStringLiteral("settingsNoteLabel"));
+    m_pathWarningLabel->setWordWrap(true);
+    m_pathWarningLabel->hide();
+    root->addWidget(m_pathWarningLabel);
+
     QString mountNote;
     if (!m_canEditMountPoint) {
         mountNote = item.kind == QLatin1String("encrypted")
@@ -97,6 +105,17 @@ DriveDialog::DriveDialog(const mounts::MountItem &item, bool remountAtLogin,
     m_loginCheck->setChecked(remountAtLogin);
     m_loginCheck->setEnabled(supportsRemount);
     root->addWidget(m_loginCheck);
+
+    if (!item.removable && supportsRemount) {
+        auto *loginNoteLabel = new QLabel(
+            m_canEditMountPoint
+                ? tr("Internal drives require an administrator password to mount at login unless a custom mount point is configured.")
+                : tr("Internal drives require an administrator password to mount at login."),
+            this);
+        loginNoteLabel->setObjectName(QStringLiteral("settingsNoteLabel"));
+        loginNoteLabel->setWordWrap(true);
+        root->addWidget(loginNoteLabel);
+    }
 
     m_buttons = new QDialogButtonBox(QDialogButtonBox::Save | QDialogButtonBox::Cancel, this);
     connect(m_buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
@@ -128,9 +147,9 @@ bool DriveDialog::remountChanged() const {
 }
 
 void DriveDialog::onBrowse() {
-    const QString startDir = m_pathEdit->text().trimmed().isEmpty()
-        ? QStringLiteral("/mnt")
-        : m_pathEdit->text().trimmed();
+    QString startDir = m_pathEdit->text().trimmed();
+    if (startDir.isEmpty() || !QDir(startDir).exists())
+        startDir = QDir(QStringLiteral("/mnt")).exists() ? QStringLiteral("/mnt") : QStringLiteral("/");
     const QString chosen = QFileDialog::getExistingDirectory(
         this, tr("Select Mount Point"), startDir, QFileDialog::ShowDirsOnly);
     if (!chosen.isEmpty())
@@ -145,6 +164,7 @@ void DriveDialog::updateState() {
     bool valid = true;
     m_normalizedPath.clear();
     m_pathErrorLabel->hide();
+    m_pathWarningLabel->hide();
 
     if (useCustom) {
         const QString raw = m_pathEdit->text().trimmed();
@@ -157,6 +177,26 @@ void DriveDialog::updateState() {
                 valid = false;
                 m_pathErrorLabel->setText(err);
                 m_pathErrorLabel->show();
+            } else {
+                const QFileInfo info(m_normalizedPath);
+                if (!info.exists()) {
+                    if (info.isSymLink()) {
+                        valid = false;
+                        m_pathErrorLabel->setText(
+                            tr("\"%1\" is a broken symbolic link.").arg(m_normalizedPath));
+                        m_pathErrorLabel->show();
+                    } else {
+                        m_pathWarningLabel->setText(
+                            tr("\"%1\" does not exist yet. Create this directory before mounting.")
+                                .arg(m_normalizedPath));
+                        m_pathWarningLabel->show();
+                    }
+                } else if (!info.isDir()) {
+                    valid = false;
+                    m_pathErrorLabel->setText(
+                        tr("\"%1\" exists and is not a directory.").arg(m_normalizedPath));
+                    m_pathErrorLabel->show();
+                }
             }
         }
     }

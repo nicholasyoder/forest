@@ -8,7 +8,9 @@
 #include <QDBusConnection>
 #include <QDBusMessage>
 #include <QDBusMetaType>
+#include <QDBusObjectPath>
 #include <QDBusPendingCallWatcher>
+#include <QDBusServiceWatcher>
 #include <QDBusVariant>
 #include <QDebug>
 #include <QDir>
@@ -21,6 +23,8 @@
 #include <QStorageInfo>
 #include <QTimer>
 #include <QUrl>
+
+#include <unistd.h>
 
 // GLib's gdbusintrospection.h names a struct member `signals`.
 #ifdef signals
@@ -52,6 +56,7 @@ static const QDBusArgument &operator>>(const QDBusArgument &arg, UDisksConfigIte
 namespace {
 
 constexpr const char *kUdisksService = "org.freedesktop.UDisks2";
+constexpr const char *kUdisksRootPath = "/org/freedesktop/UDisks2";
 constexpr const char *kUdisksBlockIface = "org.freedesktop.UDisks2.Block";
 constexpr int kUdisksConfigureTimeoutMs = 120000;
 
@@ -77,52 +82,46 @@ QString cstrToQString(const QByteArray &ba) {
     return QString::fromUtf8(ba.constData(), len);
 }
 
-QString udisksBlockPathForDevice(const QString &unixDev) {
-    if (unixDev.isEmpty())
+QString canonicalDevicePath(const QString &dev) {
+    if (dev.isEmpty())
         return QString();
-    const QString canonical = QFileInfo(unixDev).canonicalFilePath();
-    const QString path = canonical.isEmpty() ? unixDev : canonical;
-    if (!path.startsWith(QLatin1String("/dev/")))
-        return QString();
-    const QString leaf = path.mid(5);
-    if (leaf.isEmpty() || leaf.contains(QLatin1Char('/')))
-        return QString();
-    return QStringLiteral("/org/freedesktop/UDisks2/block_devices/") + leaf;
+    const QString canonical = QFileInfo(dev).canonicalFilePath();
+    return canonical.isEmpty() ? dev : canonical;
 }
 
-bool readUdisksFstab(const QString &blockPath, UDisksConfigItem *outItem, int *outCount) {
-    if (outCount)
-        *outCount = 0;
-    if (blockPath.isEmpty())
-        return false;
-
-    QDBusMessage call = QDBusMessage::createMethodCall(
-        QLatin1String(kUdisksService),
-        blockPath,
-        QStringLiteral("org.freedesktop.DBus.Properties"),
-        QStringLiteral("Get"));
-    call << QLatin1String(kUdisksBlockIface) << QStringLiteral("Configuration");
-
-    const QDBusMessage reply = QDBusConnection::systemBus().call(call, QDBus::Block, 500);
-    if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty())
-        return false;
-
-    const QDBusVariant dbusVar = reply.arguments().first().value<QDBusVariant>();
-    const QDBusArgument arg = dbusVar.variant().value<QDBusArgument>();
-    QList<UDisksConfigItem> items;
-    arg >> items;
-
-    int count = 0;
-    for (const UDisksConfigItem &it : std::as_const(items)) {
-        if (it.type == QLatin1String("fstab")) {
-            if (count == 0 && outItem)
-                *outItem = it;
-            ++count;
-        }
+QList<UDisksConfigItem> extractFstabItems(const QVariant &configVar) {
+    QList<UDisksConfigItem> all;
+    if (configVar.canConvert<QDBusArgument>()) {
+        const QDBusArgument arg = configVar.value<QDBusArgument>();
+        arg >> all;
+    } else if (configVar.canConvert<QList<UDisksConfigItem>>()) {
+        all = configVar.value<QList<UDisksConfigItem>>();
     }
-    if (outCount)
-        *outCount = count;
-    return true;
+    QList<UDisksConfigItem> fstab;
+    for (const UDisksConfigItem &it : std::as_const(all)) {
+        if (it.type == QLatin1String("fstab"))
+            fstab.append(it);
+    }
+    return fstab;
+}
+
+bool isNonPosixFsType(const QString &fsType) {
+    const QString lower = fsType.toLower();
+    return lower == QLatin1String("exfat") || lower == QLatin1String("vfat")
+        || lower == QLatin1String("ntfs") || lower == QLatin1String("ntfs3");
+}
+
+void parseInterfaceMap(const QDBusArgument &arg, QHash<QString, QVariantMap> *out) {
+    arg.beginMap();
+    while (!arg.atEnd()) {
+        arg.beginMapEntry();
+        QString iface;
+        QVariantMap props;
+        arg >> iface >> props;
+        arg.endMapEntry();
+        out->insert(iface, std::move(props));
+    }
+    arg.endMap();
 }
 
 struct AuthOpState {
@@ -393,13 +392,82 @@ struct GioMountProvider::Impl {
         }
     };
 
+    struct UDisksBlockInfo {
+        QString devicePath;
+        QString uuid;
+        QString fsType;
+        QList<UDisksConfigItem> fstabItems;
+    };
+
     GVolumeMonitor *monitor = nullptr;
     QList<gulong> signalIds;
     QHash<QString, Entry> entries;
     QStringList order;
+    QHash<QString, UDisksBlockInfo> udisksBlocks; // UDisks2 object path -> block info
+    QDBusServiceWatcher *udisksWatcher = nullptr;
     QSet<GCancellable *> activeCancellables;
     // Bridges the brief gap between g_file_mount_enclosing_volume_finish and GVolumeMonitor's mount-added.
     QHash<QString, GMount *> justMounted;
+
+    bool applyBlockProps(const QString &objPath, const QVariantMap &props, bool isFull) {
+        auto it = udisksBlocks.find(objPath);
+        if (it == udisksBlocks.end()) {
+            if (!isFull)
+                return false;
+            it = udisksBlocks.insert(objPath, UDisksBlockInfo{});
+        }
+        bool changed = isFull;
+        if (props.contains(QStringLiteral("Device"))) {
+            const QString dev = canonicalDevicePath(
+                cstrToQString(props.value(QStringLiteral("Device")).toByteArray()));
+            if (it->devicePath != dev) {
+                it->devicePath = dev;
+                changed = true;
+            }
+        }
+        if (props.contains(QStringLiteral("IdUUID"))) {
+            const QString uuid = props.value(QStringLiteral("IdUUID")).toString();
+            if (it->uuid != uuid) {
+                it->uuid = uuid;
+                changed = true;
+            }
+        }
+        if (props.contains(QStringLiteral("IdType"))) {
+            const QString fsType = props.value(QStringLiteral("IdType")).toString();
+            if (it->fsType != fsType) {
+                it->fsType = fsType;
+                changed = true;
+            }
+        }
+        if (props.contains(QStringLiteral("Configuration"))) {
+            it->fstabItems = extractFstabItems(props.value(QStringLiteral("Configuration")));
+            changed = true;
+        }
+        return changed;
+    }
+
+    QString findUdisksBlock(const QString &unixDev, const QString &uuid, const UDisksBlockInfo **outInfo) const {
+        const QString canonDev = canonicalDevicePath(unixDev);
+        if (!canonDev.isEmpty()) {
+            for (auto it = udisksBlocks.cbegin(); it != udisksBlocks.cend(); ++it) {
+                if (it->devicePath == canonDev) {
+                    if (outInfo)
+                        *outInfo = &it.value();
+                    return it.key();
+                }
+            }
+        }
+        if (!uuid.isEmpty()) {
+            for (auto it = udisksBlocks.cbegin(); it != udisksBlocks.cend(); ++it) {
+                if (it->uuid == uuid) {
+                    if (outInfo)
+                        *outInfo = &it.value();
+                    return it.key();
+                }
+            }
+        }
+        return QString();
+    }
 
     void clearJustMounted() {
         for (GMount *m : std::as_const(justMounted))
@@ -526,7 +594,37 @@ GioMountProvider::GioMountProvider(QObject *parent)
             g_signal_connect(d->monitor, sig, G_CALLBACK(Impl::onMonitorEvent), this));
     }
 
+    QDBusConnection sysBus = QDBusConnection::systemBus();
+    sysBus.connect(QLatin1String(kUdisksService),
+                   QLatin1String(kUdisksRootPath),
+                   QStringLiteral("org.freedesktop.DBus.ObjectManager"),
+                   QStringLiteral("InterfacesAdded"),
+                   this, SLOT(onUdisksInterfacesAdded(QDBusMessage)));
+    sysBus.connect(QLatin1String(kUdisksService),
+                   QLatin1String(kUdisksRootPath),
+                   QStringLiteral("org.freedesktop.DBus.ObjectManager"),
+                   QStringLiteral("InterfacesRemoved"),
+                   this, SLOT(onUdisksInterfacesRemoved(QDBusMessage)));
+    sysBus.connect(QLatin1String(kUdisksService),
+                   QString(),
+                   QStringLiteral("org.freedesktop.DBus.Properties"),
+                   QStringLiteral("PropertiesChanged"),
+                   this, SLOT(onUdisksPropertiesChanged(QDBusMessage)));
+
+    d->udisksWatcher = new QDBusServiceWatcher(
+        QLatin1String(kUdisksService), sysBus, QDBusServiceWatcher::WatchForOwnerChange, this);
+    connect(d->udisksWatcher, &QDBusServiceWatcher::serviceOwnerChanged,
+            this, [this](const QString &, const QString &, const QString &newOwner) {
+        if (newOwner.isEmpty()) {
+            d->udisksBlocks.clear();
+            scheduleRefresh();
+        } else {
+            refreshUdisksBlocks();
+        }
+    });
+
     rebuild();
+    refreshUdisksBlocks();
 }
 
 GioMountProvider::~GioMountProvider() {
@@ -544,6 +642,71 @@ GioMountProvider::~GioMountProvider() {
         d->monitor = nullptr;
     }
     d->entries.clear();
+}
+
+void GioMountProvider::refreshUdisksBlocks() {
+    QDBusMessage call = QDBusMessage::createMethodCall(
+        QLatin1String(kUdisksService),
+        QLatin1String(kUdisksRootPath),
+        QStringLiteral("org.freedesktop.DBus.ObjectManager"),
+        QStringLiteral("GetManagedObjects"));
+
+    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(call), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
+        const QDBusMessage reply = w->reply();
+        w->deleteLater();
+        if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty())
+            return;
+
+        d->udisksBlocks.clear();
+        const QDBusArgument arg = reply.arguments().first().value<QDBusArgument>();
+        arg.beginMap();
+        while (!arg.atEnd()) {
+            arg.beginMapEntry();
+            QDBusObjectPath objPath;
+            QHash<QString, QVariantMap> ifaces;
+            arg >> objPath;
+            parseInterfaceMap(arg, &ifaces);
+            arg.endMapEntry();
+
+            const auto blk = ifaces.constFind(QLatin1String(kUdisksBlockIface));
+            if (blk != ifaces.constEnd())
+                d->applyBlockProps(objPath.path(), blk.value(), true);
+        }
+        arg.endMap();
+        scheduleRefresh();
+    });
+}
+
+void GioMountProvider::onUdisksInterfacesAdded(const QDBusMessage &msg) {
+    if (msg.arguments().size() < 2)
+        return;
+    const QDBusObjectPath objPath = msg.arguments().at(0).value<QDBusObjectPath>();
+    QHash<QString, QVariantMap> ifaces;
+    parseInterfaceMap(msg.arguments().at(1).value<QDBusArgument>(), &ifaces);
+    const auto blk = ifaces.constFind(QLatin1String(kUdisksBlockIface));
+    if (blk != ifaces.constEnd() && d->applyBlockProps(objPath.path(), blk.value(), true))
+        scheduleRefresh();
+}
+
+void GioMountProvider::onUdisksInterfacesRemoved(const QDBusMessage &msg) {
+    if (msg.arguments().size() < 2)
+        return;
+    const QDBusObjectPath objPath = msg.arguments().at(0).value<QDBusObjectPath>();
+    const QStringList removed = msg.arguments().at(1).toStringList();
+    if (removed.contains(QLatin1String(kUdisksBlockIface)) && d->udisksBlocks.remove(objPath.path()) > 0)
+        scheduleRefresh();
+}
+
+void GioMountProvider::onUdisksPropertiesChanged(const QDBusMessage &msg) {
+    if (msg.arguments().size() < 2)
+        return;
+    if (msg.arguments().at(0).toString() != QLatin1String(kUdisksBlockIface))
+        return;
+    QVariantMap changed;
+    msg.arguments().at(1).value<QDBusArgument>() >> changed;
+    if (d->applyBlockProps(msg.path(), changed, false))
+        scheduleRefresh();
 }
 
 void GioMountProvider::setConfig(const QSet<QString> &remountUuids,
@@ -571,70 +734,97 @@ void GioMountProvider::setMountPoint(const QString &id, const QString &mountPoin
         return;
     }
 
-    UDisksConfigItem oldFstab;
-    int fstabCount = 0;
-    if (!readUdisksFstab(it->blockObjectPath, &oldFstab, &fstabCount)) {
-        callback(false, tr("Could not query UDisks2 configuration for this drive."), false);
-        return;
-    }
-    if (fstabCount > 1) {
-        callback(false, tr("This drive has multiple /etc/fstab entries and cannot be edited here."), false);
-        return;
-    }
+    const QString blockPath = it->blockObjectPath;
+    const QString uuid = it->item.uuid;
 
-    QDBusMessage msg;
-    if (normalized.isEmpty()) {
-        if (fstabCount == 0) {
-            callback(true, QString(), false);
-            return;
-        }
-        msg = QDBusMessage::createMethodCall(
-            QLatin1String(kUdisksService), it->blockObjectPath,
-            QLatin1String(kUdisksBlockIface), QStringLiteral("RemoveConfigurationItem"));
-        msg << QVariant::fromValue(oldFstab) << QVariantMap();
-    } else if (fstabCount == 0) {
-        UDisksConfigItem newFstab;
-        newFstab.type = QStringLiteral("fstab");
-        newFstab.details.insert(QStringLiteral("fsname"), toCstrBytes(QStringLiteral("UUID=") + it->item.uuid));
-        newFstab.details.insert(QStringLiteral("dir"), toCstrBytes(normalized));
-        newFstab.details.insert(QStringLiteral("type"), toCstrBytes(QStringLiteral("auto")));
-        newFstab.details.insert(QStringLiteral("opts"),
-                                toCstrBytes(QStringLiteral("nosuid,nodev,nofail,noauto,x-gvfs-show")));
-        newFstab.details.insert(QStringLiteral("freq"), qint32(0));
-        newFstab.details.insert(QStringLiteral("passno"), qint32(0));
+    QDBusMessage getCall = QDBusMessage::createMethodCall(
+        QLatin1String(kUdisksService),
+        blockPath,
+        QStringLiteral("org.freedesktop.DBus.Properties"),
+        QStringLiteral("Get"));
+    getCall << QLatin1String(kUdisksBlockIface) << QStringLiteral("Configuration");
 
-        msg = QDBusMessage::createMethodCall(
-            QLatin1String(kUdisksService), it->blockObjectPath,
-            QLatin1String(kUdisksBlockIface), QStringLiteral("AddConfigurationItem"));
-        msg << QVariant::fromValue(newFstab) << QVariantMap();
-    } else {
-        const QString existingDir = cstrToQString(oldFstab.details.value(QStringLiteral("dir")).toByteArray());
-        if (existingDir == normalized) {
-            callback(true, QString(), false);
-            return;
-        }
-        UDisksConfigItem newFstab = oldFstab;
-        newFstab.details.insert(QStringLiteral("dir"), toCstrBytes(normalized));
-
-        msg = QDBusMessage::createMethodCall(
-            QLatin1String(kUdisksService), it->blockObjectPath,
-            QLatin1String(kUdisksBlockIface), QStringLiteral("UpdateConfigurationItem"));
-        msg << QVariant::fromValue(oldFstab) << QVariant::fromValue(newFstab) << QVariantMap();
-    }
-
-    auto *watcher = new QDBusPendingCallWatcher(
-        QDBusConnection::systemBus().asyncCall(msg, kUdisksConfigureTimeoutMs), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this,
-            [this, cb = std::move(callback)](QDBusPendingCallWatcher *w) {
+    auto *getWatcher = new QDBusPendingCallWatcher(QDBusConnection::systemBus().asyncCall(getCall), this);
+    connect(getWatcher, &QDBusPendingCallWatcher::finished, this,
+            [this, blockPath, uuid, normalized, cb = std::move(callback)](QDBusPendingCallWatcher *w) mutable {
         const QDBusMessage reply = w->reply();
         w->deleteLater();
-        if (reply.type() == QDBusMessage::ErrorMessage) {
-            const bool cancelled = reply.errorName().contains(QLatin1String("NotAuthorizedDismissed"));
-            cb(false, cancelled ? QString() : reply.errorMessage(), cancelled);
+        if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty()) {
+            cb(false, tr("Could not query UDisks2 configuration for this drive."), false);
             return;
         }
-        rebuild();
-        cb(true, QString(), false);
+
+        const QDBusVariant dbusVar = reply.arguments().first().value<QDBusVariant>();
+        const QList<UDisksConfigItem> fstabItems = extractFstabItems(dbusVar.variant());
+        if (fstabItems.size() > 1) {
+            cb(false, tr("This drive has multiple /etc/fstab entries and cannot be edited here."), false);
+            return;
+        }
+
+        QDBusMessage msg;
+        QList<UDisksConfigItem> nextFstabItems;
+        if (normalized.isEmpty()) {
+            if (fstabItems.isEmpty()) {
+                cb(true, QString(), false);
+                return;
+            }
+            msg = QDBusMessage::createMethodCall(
+                QLatin1String(kUdisksService), blockPath,
+                QLatin1String(kUdisksBlockIface), QStringLiteral("RemoveConfigurationItem"));
+            msg << QVariant::fromValue(fstabItems.first()) << QVariantMap();
+        } else if (fstabItems.isEmpty()) {
+            QString opts = QStringLiteral("nosuid,nodev,nofail,noauto,users,x-gvfs-show");
+            const QString fsType = d->udisksBlocks.value(blockPath).fsType;
+            if (isNonPosixFsType(fsType))
+                opts += QStringLiteral(",uid=%1,gid=%2").arg(::getuid()).arg(::getgid());
+
+            UDisksConfigItem newFstab;
+            newFstab.type = QStringLiteral("fstab");
+            newFstab.details.insert(QStringLiteral("fsname"), toCstrBytes(QStringLiteral("UUID=") + uuid));
+            newFstab.details.insert(QStringLiteral("dir"), toCstrBytes(normalized));
+            newFstab.details.insert(QStringLiteral("type"), toCstrBytes(QStringLiteral("auto")));
+            newFstab.details.insert(QStringLiteral("opts"), toCstrBytes(opts));
+            newFstab.details.insert(QStringLiteral("freq"), qint32(0));
+            newFstab.details.insert(QStringLiteral("passno"), qint32(0));
+            nextFstabItems.append(newFstab);
+
+            msg = QDBusMessage::createMethodCall(
+                QLatin1String(kUdisksService), blockPath,
+                QLatin1String(kUdisksBlockIface), QStringLiteral("AddConfigurationItem"));
+            msg << QVariant::fromValue(newFstab) << QVariantMap();
+        } else {
+            const UDisksConfigItem &oldFstab = fstabItems.first();
+            const QString existingDir = cstrToQString(oldFstab.details.value(QStringLiteral("dir")).toByteArray());
+            if (existingDir == normalized) {
+                cb(true, QString(), false);
+                return;
+            }
+            UDisksConfigItem newFstab = oldFstab;
+            newFstab.details.insert(QStringLiteral("dir"), toCstrBytes(normalized));
+            nextFstabItems.append(newFstab);
+
+            msg = QDBusMessage::createMethodCall(
+                QLatin1String(kUdisksService), blockPath,
+                QLatin1String(kUdisksBlockIface), QStringLiteral("UpdateConfigurationItem"));
+            msg << QVariant::fromValue(oldFstab) << QVariant::fromValue(newFstab) << QVariantMap();
+        }
+
+        auto *watcher = new QDBusPendingCallWatcher(
+            QDBusConnection::systemBus().asyncCall(msg, kUdisksConfigureTimeoutMs), this);
+        connect(watcher, &QDBusPendingCallWatcher::finished, this,
+                [this, blockPath, nextFstabItems, cb = std::move(cb)](QDBusPendingCallWatcher *cw) {
+            const QDBusMessage cfgReply = cw->reply();
+            cw->deleteLater();
+            if (cfgReply.type() == QDBusMessage::ErrorMessage) {
+                const bool cancelled = cfgReply.errorName().contains(QLatin1String("NotAuthorizedDismissed"));
+                cb(false, cancelled ? QString() : cfgReply.errorMessage(), cancelled);
+                return;
+            }
+            if (auto blkIt = d->udisksBlocks.find(blockPath); blkIt != d->udisksBlocks.end())
+                blkIt->fstabItems = nextFstabItems;
+            rebuild();
+            cb(true, QString(), false);
+        });
     });
 }
 
@@ -810,18 +1000,16 @@ void GioMountProvider::rebuild() {
             item.subtitle = tr("Not mounted");
         }
 
-        const QString blockPath = udisksBlockPathForDevice(unixDev);
-        if (item.kind == QLatin1String("drive") && !uuid.isEmpty() && !blockPath.isEmpty()) {
-            UDisksConfigItem fstabItem;
-            int fstabCount = 0;
-            if (readUdisksFstab(blockPath, &fstabItem, &fstabCount)) {
-                if (fstabCount == 0) {
-                    item.canEditMountPoint = true;
-                } else if (fstabCount == 1) {
-                    const QString dir = cstrToQString(fstabItem.details.value(QStringLiteral("dir")).toByteArray());
-                    item.configuredMountPoint = dir;
-                    item.canEditMountPoint = !mounts::isProtectedMountPoint(dir);
-                }
+        const Impl::UDisksBlockInfo *blockInfo = nullptr;
+        const QString blockPath = d->findUdisksBlock(unixDev, uuid, &blockInfo);
+        if (item.kind == QLatin1String("drive") && !uuid.isEmpty() && blockInfo) {
+            if (blockInfo->fstabItems.isEmpty()) {
+                item.canEditMountPoint = true;
+            } else if (blockInfo->fstabItems.size() == 1) {
+                const QString dir = cstrToQString(
+                    blockInfo->fstabItems.first().details.value(QStringLiteral("dir")).toByteArray());
+                item.configuredMountPoint = dir;
+                item.canEditMountPoint = !mounts::isProtectedMountPoint(dir);
             }
         }
 

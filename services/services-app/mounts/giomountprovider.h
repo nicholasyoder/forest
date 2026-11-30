@@ -13,6 +13,8 @@
 #include <functional>
 #include <memory>
 
+class QDBusMessage;
+
 class GioMountProvider : public MountProvider {
     Q_OBJECT
 
@@ -30,10 +32,16 @@ public:
     void setMountPoint(const QString &id, const QString &mountPoint,
                        std::function<void(bool ok, const QString &error, bool cancelled)> callback);
 
+private slots:
+    void onUdisksInterfacesAdded(const QDBusMessage &msg);
+    void onUdisksInterfacesRemoved(const QDBusMessage &msg);
+    void onUdisksPropertiesChanged(const QDBusMessage &msg);
+
 private:
     struct Impl;
     std::unique_ptr<Impl> d;
 
+    void refreshUdisksBlocks();
     void scheduleRefresh();
     void rebuild();
     void setBusy(const QString &id, bool busy);

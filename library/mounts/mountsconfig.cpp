@@ -79,8 +79,8 @@ void MountsConfig::load() {
         settings.setArrayIndex(i);
         SavedShare share;
         share.id = settings.value(QStringLiteral("id")).toString().trimmed();
-        share.name = settings.value(QStringLiteral("name")).toString();
-        share.uri = stripUriPassword(settings.value(QStringLiteral("uri")).toString().trimmed());
+        share.name = settings.value(QStringLiteral("name")).toString().trimmed();
+        share.uri = normalizeShareUri(settings.value(QStringLiteral("uri")).toString());
         share.mountAtLogin = settings.value(QStringLiteral("mount_at_login"), false).toBool();
         if (!share.id.isEmpty() && !share.uri.isEmpty() && !seenShareIds.contains(share.id)) {
             if (share.name.isEmpty())
@@ -100,12 +100,15 @@ void MountsConfig::load() {
         entry.name = settings.value(QStringLiteral("name")).toString().trimmed();
         entry.host = normalizeSshfsHost(settings.value(QStringLiteral("host")).toString());
         entry.port = qBound(0, settings.value(QStringLiteral("port"), 0).toInt(), 65535);
-        entry.user = settings.value(QStringLiteral("user")).toString().trimmed();
-        entry.remotePath = settings.value(QStringLiteral("remote_path")).toString().trimmed();
+        QString userErr;
+        entry.user = normalizeSshfsUser(settings.value(QStringLiteral("user")).toString(), &userErr);
+        QString pathErr;
+        entry.remotePath = normalizeSshfsRemotePath(
+            settings.value(QStringLiteral("remote_path")).toString(), &pathErr);
         entry.mountPoint = normalizeSshfsMountPoint(settings.value(QStringLiteral("mount_point")).toString());
         entry.mountAtLogin = settings.value(QStringLiteral("mount_at_login"), false).toBool();
         if (!entry.id.isEmpty() && !entry.host.isEmpty() && !entry.mountPoint.isEmpty()
-            && !seenSshfsIds.contains(entry.id)) {
+            && userErr.isEmpty() && pathErr.isEmpty() && !seenSshfsIds.contains(entry.id)) {
             if (entry.name.isEmpty())
                 entry.name = defaultSshfsName(entry.host, entry.remotePath, entry.mountPoint);
             seenSshfsIds.insert(entry.id);

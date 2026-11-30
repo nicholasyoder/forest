@@ -245,6 +245,8 @@ void ShareDialog::onServerTextEdited(const QString &text) {
                 m_userEdit->setText(user);
             if (!remotePath.isEmpty())
                 m_pathEdit->setText(remotePath);
+            m_pathEdit->setFocus();
+            m_pathEdit->setCursorPosition(m_pathEdit->text().size());
             updatePreview();
         }
     }
@@ -298,7 +300,9 @@ void ShareDialog::updateProtocolUi() {
 }
 
 QString ShareDialog::buildRawUri() const {
-    const QString host = m_serverEdit->text().trimmed();
+    QString host = m_serverEdit->text().trimmed();
+    if (host.startsWith(QLatin1Char('[')) && host.endsWith(QLatin1Char(']')) && host.size() >= 2)
+        host = host.mid(1, host.size() - 2).trimmed();
     if (host.isEmpty())
         return QString();
 

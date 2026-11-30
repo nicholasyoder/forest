@@ -42,8 +42,8 @@ private slots:
 private:
     void updateIcon();
     void applyItems();
-    void callAction(const QString &method, const QString &id);
-    void callOpen(const QString &id, const QString &token);
+    static void callAction(const QString &method, const QString &id);
+    static void callOpen(const QString &id, const QString &token);
 
     QList<mounts::MountItem> m_allItems;
     bool m_hideWhenEmpty = false;
