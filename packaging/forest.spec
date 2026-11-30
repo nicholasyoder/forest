@@ -26,6 +26,7 @@ BuildRequires:  wayland-devel
 BuildRequires:  wayland-protocols-devel >= 1.40
 BuildRequires:  systemd-devel
 BuildRequires:  systemd-rpm-macros
+BuildRequires:  pkgconfig(gio-2.0)
 
 Requires:       biome >= 0.4.0
 Requires:       xdg-desktop-portal
@@ -38,9 +39,13 @@ Requires:       xdg-user-dirs
 Requires:       /usr/bin/gsettings
 Requires:       qterminal
 Requires:       pcmanfm-qt
+Requires:       gvfs
 Requires:       polkit
 Requires:       jetbrains-mono-fonts
 Requires:       dejavu-sans-fonts
+Recommends:     gvfs-fuse
+Recommends:     gvfs-smb
+Recommends:     gvfs-mtp
 
 %description
 Forest is a desktop environment built using Qt, running on the Biome

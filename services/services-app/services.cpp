@@ -27,4 +27,7 @@ void services::setupPlug(){
 
     fnightlight = new NightLight;
     fnightlight->setup();
+
+    fmounts = new MountsService;
+    fmounts->setup();
 }

@@ -16,10 +16,16 @@ rather than designing it here ahead of time. Small fixes don't need a plan doc.
 
 Pairs with Biome 0.5.0 (data-control, for the clipboard manager).
 
-- **Devices / mount manager panel plugin** (#37). Panel icon to
-  mount/unmount/eject removable drives, plus remounting chosen drives at
-  login. UDisks2 directly or via Solid; decide together with the battery
-  monitor's backend (#38) so both use the same one.
+- **System → Mounts settings, remount at login & saved network shares** (#37, part 2).
+  Persist drive remount-at-login choices and saved GVfs shares (`smb://`, `sftp://`,
+  `dav://`, `ftp://`) in `Mounts.conf` owned by the `mounts` service; add a
+  `system/mounts` settings page to manage them and show saved shares in the panel
+  popup for one-click connect/disconnect.
+- **Native SSHFS mount provider** (#37, part 3). Add an `sshfs` provider to the
+  `mounts` service: event-driven `/proc/self/mountinfo` watching (`POLLPRI`) for
+  active `fuse.sshfs` mounts (including terminal-mounted ones), saved `sshfs`
+  entries with custom local mountpoints and mount-at-login in `system/mounts`,
+  and unprivileged mount/unmount via `sshfs` / `fusermount3 -u`.
 - **UPower battery backend** ([detail](review-2026-11.md#battery-backend)). Event-driven
   level and warnings; settle #38's thresholds against it.
 - **libpulse volume backend** ([detail](review-2026-11.md#volume-backend)). Works through

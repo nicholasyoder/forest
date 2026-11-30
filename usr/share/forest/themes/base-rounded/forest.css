@@ -35,6 +35,14 @@
     border-radius: 3px;
 }
 
+#deviceRow {
+    border-radius: 4px;
+}
+
+#deviceActionButton {
+    border-radius: 3px;
+}
+
 #notifyProgressBar {
     border-bottom-left-radius: 5px;
     border-bottom-right-radius: 5px;

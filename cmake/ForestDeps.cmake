@@ -118,6 +118,12 @@ function(forest_link_wallpaper target)
     target_link_libraries(${target} PRIVATE wallpaper)
 endfunction()
 
+# forest_link_mounts(target)
+# Links the mounts static library (MountItem JSON codec and D-Bus constants)
+function(forest_link_mounts target)
+    target_link_libraries(${target} PRIVATE mounts)
+endfunction()
+
 # forest_add_applet_settings(applet SOURCES...)
 # Adds the <applet>-settings module: the applet's settings page, installed
 # beside the other settings plugins

@@ -86,3 +86,11 @@
 #notifyCloseButton {
     border-radius: 15px;
 }
+
+#deviceRow {
+    border-radius: 12px;
+}
+
+#deviceActionButton {
+    border-radius: 12px;
+}

@@ -14,3 +14,11 @@
 #notifyProgressIndicator {
     background: rgba(75,75,75, 70%);
 }
+
+#deviceRow:hover {
+    border-color: palette(light);
+}
+
+#deviceUsageBar {
+    background: palette(light);
+}
