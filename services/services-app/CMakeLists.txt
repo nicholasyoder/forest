@@ -17,6 +17,10 @@ add_library(services-app MODULE
     mounts/giomountprovider.cpp
     mounts/sshfsmountprovider.cpp
     mounts/mountauthdialog.cpp
+    volume/audiodevice.cpp
+    volume/audioengine.cpp
+    volume/pulseaudioengine.cpp
+    volume/volumeservice.cpp
     services.h
     hotkeys/foresthotkeys.h
     hotkeys/hotkey.h
@@ -37,6 +41,10 @@ add_library(services-app MODULE
     mounts/giomountprovider.h
     mounts/sshfsmountprovider.h
     mounts/mountauthdialog.h
+    volume/audiodevice.h
+    volume/audioengine.h
+    volume/pulseaudioengine.h
+    volume/volumeservice.h
 )
 
 forest_generate_wayland_protocol_client(services-app
@@ -53,6 +61,7 @@ target_link_libraries(services-app PRIVATE
     PkgConfig::POLKIT_QT6
     PkgConfig::XKBCOMMON
     PkgConfig::GIO
+    PkgConfig::PULSEAUDIO
     Qt6Xdg
 )
 
@@ -63,5 +72,6 @@ forest_link_outputs(services-app)
 forest_link_hotkeyconfig(services-app)
 forest_link_activation(services-app)
 forest_link_mounts(services-app)
+forest_link_volume(services-app)
 
 install(TARGETS services-app LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/forest)

@@ -50,6 +50,7 @@ void SettingsUpgradeManager::perform_upgrades(){
         {{0,10,1}, [this](){ this->upgrade_0_10_1(); }},
         {{0,11,1}, [this](){ this->upgrade_0_11_1(); }},
         {{0,12,0}, [this](){ this->upgrade_0_12_0(); }},
+        {{0,13,0}, [this](){ this->upgrade_0_13_0(); }},
     };
 
     // Get version of existing settings
@@ -169,6 +170,40 @@ void SettingsUpgradeManager::upgrade_0_12_0(){
     settings->remove("desktop/margins");
     if (settings->value("desktop/iconsize").toInt() == 32)
         settings->remove("desktop/iconsize");
+}
+
+void SettingsUpgradeManager::upgrade_0_13_0(){
+    // Volume hotkeys moved from the volume panel applet to services-app (/org/forest/volume).
+    static const QHash<QString, QString> methodMap = {
+        {QStringLiteral("volumeup"), QStringLiteral("volumeUp")},
+        {QStringLiteral("volumedown"), QStringLiteral("volumeDown")},
+        {QStringLiteral("togglemuted"), QStringLiteral("toggleMute")},
+    };
+    settings->beginGroup("hotkeys");
+    foreach (QString child, settings->childGroups()){
+        const auto parsed = hotkeyconfig::parseDBusAction(settings->value(child + "/action").toString());
+        if (!parsed || parsed->systemBus || parsed->service != QLatin1String("org.forest")
+            || parsed->path != QLatin1String("/org/forest/panel/volume"))
+            continue;
+        const QString newMethod = methodMap.value(parsed->method);
+        if (newMethod.isEmpty())
+            continue;
+        DBusHotkeyAction updated = *parsed;
+        updated.path = QStringLiteral("/org/forest/volume");
+        updated.interface = QStringLiteral("org.forest.volume");
+        updated.method = newMethod;
+        settings->setValue(child + "/action", hotkeyconfig::formatDBusAction(updated));
+    }
+    settings->endGroup();
+
+    // Drop legacy ALSA volume keys (WirePlumber persists levels and default sink).
+    QSettings volumeSettings("Forest", "Volume Manager");
+    volumeSettings.remove("autosave");
+    volumeSettings.remove("master");
+    foreach (QString group, volumeSettings.childGroups()) {
+        if (volumeSettings.contains(group + "/volume") || volumeSettings.contains(group + "/show"))
+            volumeSettings.remove(group);
+    }
 }
 
 void SettingsUpgradeManager::upgrade_0_10_1(){

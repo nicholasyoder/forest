@@ -16,6 +16,7 @@
 #include "displays/displays.h"
 #include "nightlight/nightlight.h"
 #include "mounts/mountsservice.h"
+#include "volume/volumeservice.h"
 
 class services : public QObject, app_plugin_interface
 {
@@ -39,6 +40,7 @@ private:
     Displays *fdisplays;
     NightLight *fnightlight;
     MountsService *fmounts;
+    VolumeService *fvolume;
 };
 
 #endif // SERVICES_H

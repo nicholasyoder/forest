@@ -2,7 +2,7 @@
 needDefaults=false
 theme=@FOREST_DEFAULT_THEME@
 icon_theme=@FOREST_DEFAULT_ICON_THEME@
-version=0.12.0
+version=0.13.0
 
 [desktop]
 iconsize=48
@@ -26,14 +26,14 @@ item-0004\trigger=LOGO+e
 item-0005\action=qterminal
 item-0005\description=Terminal
 item-0005\trigger=LOGO+q
-item-0006\action="DBUS:bus=Session,service=org.forest,path=/org/forest/panel/volume,method=togglemuted"
+item-0006\action="DBUS:bus=Session,service=org.forest,path=/org/forest/volume,interface=org.forest.volume,method=toggleMute"
 item-0006\description=Toggle Muted
 item-0006\trigger=xf86audiomute
-item-0007\action="DBUS:bus=Session,service=org.forest,path=/org/forest/panel/volume,method=volumeup"
+item-0007\action="DBUS:bus=Session,service=org.forest,path=/org/forest/volume,interface=org.forest.volume,method=volumeUp"
 item-0007\description=Volume Up
 item-0007\trigger=xf86audioraisevolume
 item-0007\repeat=true
-item-0008\action="DBUS:bus=Session,service=org.forest,path=/org/forest/panel/volume,method=volumedown"
+item-0008\action="DBUS:bus=Session,service=org.forest,path=/org/forest/volume,interface=org.forest.volume,method=volumeDown"
 item-0008\description=Volume Down
 item-0008\trigger=xf86audiolowervolume
 item-0008\repeat=true

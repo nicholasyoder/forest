@@ -30,4 +30,7 @@ void services::setupPlug(){
 
     fmounts = new MountsService;
     fmounts->setup();
+
+    fvolume = new VolumeService;
+    fvolume->setup();
 }

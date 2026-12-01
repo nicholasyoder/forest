@@ -3,39 +3,36 @@
 #ifndef AUDIODEVICE_H
 #define AUDIODEVICE_H
 
-#include <QtCore/QObject>
+#include <QObject>
+#include <QString>
 
 class AudioEngine;
 
-
-
-typedef enum AudioDeviceType {
+enum AudioDeviceType {
     Sink = 0,
     Source = 1,
-    PulseAudioDeviceTypeLength
-} AudioDeviceType;
-/**
- * @brief The AudioDevice class
- */
-class AudioDevice : public QObject
-{
+};
+
+class AudioDevice : public QObject {
     Q_OBJECT
-    Q_PROPERTY( int volumeMax READ volume READ volume WRITE setVolume NOTIFY volumeChanged)
-    Q_PROPERTY(AudioDeviceType type READ type CONSTANT)
 
 public:
-    AudioDevice(AudioDeviceType t, AudioEngine *engine, QObject *parent = 0);
-    ~AudioDevice();
+    AudioDevice(AudioDeviceType type, AudioEngine *engine, QObject *parent = nullptr);
+    ~AudioDevice() override = default;
 
     int volume() const { return m_volume; }
     bool mute() const { return m_mute; }
     AudioDeviceType type() const { return m_type; }
     const QString &name() const { return m_name; }
     const QString &description() const { return m_description; }
+    const QString &portDescription() const { return m_portDescription; }
+    const QString &iconName() const { return m_iconName; }
     uint index() const { return m_index; }
 
     void setName(const QString &name);
     void setDescription(const QString &description);
+    void setPortDescription(const QString &portDescription);
+    void setIconName(const QString &iconName);
     void setIndex(uint index);
 
 public slots:
@@ -50,17 +47,20 @@ signals:
     void muteChanged(bool state);
     void nameChanged(const QString &name);
     void descriptionChanged(const QString &description);
+    void portDescriptionChanged(const QString &portDescription);
+    void iconNameChanged(const QString &iconName);
     void indexChanged(uint index);
 
 private:
-    AudioEngine *m_engine;
-    int m_volume;
-    int m_volumeBack = 0;
-    bool m_mute;
-    AudioDeviceType m_type;
+    AudioEngine *m_engine = nullptr;
+    int m_volume = 0;
+    bool m_mute = false;
+    AudioDeviceType m_type = Sink;
+    uint m_index = 0;
     QString m_name;
-    uint m_index;
     QString m_description;
+    QString m_portDescription;
+    QString m_iconName;
 };
 
 #endif // AUDIODEVICE_H

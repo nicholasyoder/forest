@@ -57,7 +57,7 @@ greetd is started by `graphical.target`, so on a system that boots to
 
 ## Building from Source
 
-**Dependencies Include:** CMake, Qt6, LayerShellQt, Qt6Xdg, libXcursor, xkbcommon, ALSA, libsensors, PAM
+**Dependencies Include:** CMake, Qt6, LayerShellQt, Qt6Xdg, libXcursor, xkbcommon, libpulse, libsensors, PAM
 
 On Fedora 45:
 
@@ -70,7 +70,7 @@ or, without the spec:
 ```sh
 sudo dnf install gcc-c++ cmake pkgconf-pkg-config qt6-qtbase-devel qt6-qtbase-private-devel \
   qt6-qtsvg-devel layer-shell-qt-devel libdbusmenu-lxqt-devel polkit-qt6-1-devel \
-  libqtxdg-devel libXcursor-devel alsa-lib-devel lm_sensors-devel pam-devel \
+  libqtxdg-devel libXcursor-devel pulseaudio-libs-devel lm_sensors-devel pam-devel \
   libxkbcommon-devel wayland-devel wayland-protocols-devel systemd-devel
 ```
 

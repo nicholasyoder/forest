@@ -18,7 +18,7 @@ BuildRequires:  libdbusmenu-lxqt-devel
 BuildRequires:  polkit-qt6-1-devel
 BuildRequires:  libqtxdg-devel
 BuildRequires:  libXcursor-devel
-BuildRequires:  alsa-lib-devel
+BuildRequires:  pulseaudio-libs-devel
 BuildRequires:  lm_sensors-devel
 BuildRequires:  pam-devel
 BuildRequires:  libxkbcommon-devel

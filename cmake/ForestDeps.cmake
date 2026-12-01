@@ -124,6 +124,12 @@ function(forest_link_mounts target)
     target_link_libraries(${target} PRIVATE mounts)
 endfunction()
 
+# forest_link_volume(target)
+# Links the volume_shared static library (VolumeState JSON codec and D-Bus constants)
+function(forest_link_volume target)
+    target_link_libraries(${target} PRIVATE volume_shared)
+endfunction()
+
 # forest_add_applet_settings(applet SOURCES...)
 # Adds the <applet>-settings module: the applet's settings page, installed
 # beside the other settings plugins
