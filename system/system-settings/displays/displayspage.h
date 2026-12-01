@@ -13,6 +13,7 @@
 #include <QObject>
 #include <QPushButton>
 #include <QSet>
+#include <QSlider>
 #include <QStackedWidget>
 #include <QTimer>
 
@@ -80,6 +81,7 @@ private slots:
     void onApplyFailed();
     void onProfilesChanged();
     void onActiveProfileChanged();
+    void onBrightnessChanged(int percent, bool available);
 
 private:
     // Re-reads the profiles and reloads the selection, or the active profile
@@ -125,6 +127,8 @@ private:
     void setTransform(int index);
     void setEnabled(bool enabled);
     void setPrimary(int index);
+    void refreshBrightness();
+    void sendBrightness(int percent);
 
     settings_page *settings_item = nullptr;
     bool ready() const;
@@ -171,6 +175,13 @@ private:
     QPushButton *revertButton = nullptr;
     QPushButton *saveButton = nullptr;
     QPushButton *applyButton = nullptr;
+
+    QWidget *brightnessControl = nullptr;
+    QSlider *brightnessSlider = nullptr;
+    QLabel *brightnessLabel = nullptr;
+    QTimer brightnessThrottle;
+    bool brightnessDragging = false;
+    int pendingBrightness = -1;
 };
 
 #endif // DISPLAYSPAGE_H

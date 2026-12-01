@@ -16,10 +16,6 @@ rather than designing it here ahead of time. Small fixes don't need a plan doc.
 
 Pairs with Biome 0.5.0 (data-control, for the clipboard manager).
 
-- **Native brightness control.** The shipped brightness hotkeys shell out to
-  `bash -c "brightnessctl …"`. Add a services D-Bus method (e.g. logind
-  `Session.SetBrightness` on the backlight device, no setuid helper) and make
-  it a built-in hotkey action; the lock-screen hotkeys item wants it too.
 - **Hotkeys on the lock screen.** Biome hotkeys are off while locked, so
   volume/brightness keys do nothing there. Add a per-hotkey
   `allow_on_lockscreen` flag (visible in hotkey settings, default on for the

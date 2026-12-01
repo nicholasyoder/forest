@@ -9,7 +9,7 @@ Rules-Requires-Root: no
 
 Package: forest
 Architecture: amd64
-Depends: ${shlibs:Depends}, ${misc:Depends}, biome (>= 0.4.0), xdg-desktop-portal, xdg-desktop-portal-gtk, gtk2-engines-murrine, papirus-icon-theme, brightnessctl, xdg-user-dirs, libglib2.0-bin, qterminal, pcmanfm-qt, polkitd, pkexec, upower
+Depends: ${shlibs:Depends}, ${misc:Depends}, biome (>= 0.4.0), xdg-desktop-portal, xdg-desktop-portal-gtk, gtk2-engines-murrine, papirus-icon-theme, xdg-user-dirs, libglib2.0-bin, qterminal, pcmanfm-qt, polkitd, pkexec, upower
 Recommends: gvfs, gvfs-backends, gvfs-fuse, sshfs, lxqt-openssh-askpass
 Replaces: forest-greeter (<< 0.9.0)
 Breaks: forest-greeter (<< 0.9.0)

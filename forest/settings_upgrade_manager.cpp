@@ -173,15 +173,31 @@ void SettingsUpgradeManager::upgrade_0_12_0(){
 }
 
 void SettingsUpgradeManager::upgrade_0_13_0(){
-    // Volume hotkeys moved from the volume panel applet to services-app (/org/forest/volume).
+    // Volume hotkeys moved from the volume panel applet to services-app (/org/forest/volume);
+    // shipped brightnessctl shell commands moved to /org/forest/brightness.
     static const QHash<QString, QString> methodMap = {
         {QStringLiteral("volumeup"), QStringLiteral("volumeUp")},
         {QStringLiteral("volumedown"), QStringLiteral("volumeDown")},
         {QStringLiteral("togglemuted"), QStringLiteral("toggleMute")},
     };
+    static const QHash<QString, QString> brightnessShellMap = {
+        {QStringLiteral("bash -c \"brightnessctl set $((`brightnessctl get`-100))\""), QStringLiteral("brightnessDown")},
+        {QStringLiteral("bash -c \"brightnessctl set $((`brightnessctl get`+100))\""), QStringLiteral("brightnessUp")},
+    };
     settings->beginGroup("hotkeys");
     foreach (QString child, settings->childGroups()){
-        const auto parsed = hotkeyconfig::parseDBusAction(settings->value(child + "/action").toString());
+        const QString action = settings->value(child + "/action").toString();
+        const QString brightnessMethod = brightnessShellMap.value(action);
+        if (!brightnessMethod.isEmpty()) {
+            DBusHotkeyAction updated;
+            updated.service = QStringLiteral("org.forest");
+            updated.path = QStringLiteral("/org/forest/brightness");
+            updated.interface = QStringLiteral("org.forest.brightness");
+            updated.method = brightnessMethod;
+            settings->setValue(child + "/action", hotkeyconfig::formatDBusAction(updated));
+            continue;
+        }
+        const auto parsed = hotkeyconfig::parseDBusAction(action);
         if (!parsed || parsed->systemBus || parsed->service != QLatin1String("org.forest")
             || parsed->path != QLatin1String("/org/forest/panel/volume"))
             continue;

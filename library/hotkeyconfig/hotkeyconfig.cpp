@@ -69,6 +69,14 @@ QList<BuiltinHotkeyAction> builtinActions(){
         a.method = method;
         return a;
     };
+    auto brightnessAction = [](const QString &method){
+        DBusHotkeyAction a;
+        a.service = "org.forest";
+        a.path = "/org/forest/brightness";
+        a.interface = "org.forest.brightness";
+        a.method = method;
+        return a;
+    };
     DBusHotkeyAction toggleNightLight;
     toggleNightLight.service = "org.forest";
     toggleNightLight.path = "/org/forest/nightlight";
@@ -84,6 +92,8 @@ QList<BuiltinHotkeyAction> builtinActions(){
         {"Volume down", volumeAction("volumeDown"), {}},
         {"Toggle mute", volumeAction("toggleMute"), {}},
         {"Toggle microphone mute", volumeAction("toggleMicMute"), {}},
+        {"Brightness up", brightnessAction("brightnessUp"), {}},
+        {"Brightness down", brightnessAction("brightnessDown"), {}},
     };
 }
 

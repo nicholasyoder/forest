@@ -34,7 +34,6 @@ Requires:       xdg-desktop-portal-gtk
 Requires:       dbus-tools
 Requires:       gtk-murrine-engine
 Requires:       papirus-icon-theme
-Requires:       brightnessctl
 Requires:       xdg-user-dirs
 Requires:       /usr/bin/gsettings
 Requires:       qterminal
