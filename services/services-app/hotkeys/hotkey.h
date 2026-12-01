@@ -8,9 +8,6 @@
 
 #include "hotkeyconfig.h"
 
-// Longest a held key repeats its action.
-inline constexpr int kMaxRepeatMs = 5000;
-
 enum HK_Type
 {
     Type_Exec,

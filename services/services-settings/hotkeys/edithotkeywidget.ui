@@ -81,6 +81,16 @@
       </layout>
      </item>
      <item row="5" column="0" colspan="5">
+      <widget class="QCheckBox" name="allowOnLockscreenCbox">
+       <property name="text">
+        <string>Allow on lock screen</string>
+       </property>
+       <property name="toolTip">
+        <string>Run this hotkey while the screen is locked. Only enable for actions safe without authentication.</string>
+       </property>
+      </widget>
+     </item>
+     <item row="6" column="0" colspan="5">
       <layout class="QHBoxLayout" name="horizontalLayout">
        <item>
         <spacer name="horizontalSpacer_2">
@@ -327,6 +337,7 @@
   <tabstop>commandTbox</tabstop>
   <tabstop>repeatCbox</tabstop>
   <tabstop>repeatIntervalSbox</tabstop>
+  <tabstop>allowOnLockscreenCbox</tabstop>
   <tabstop>okbt</tabstop>
   <tabstop>cancelbt</tabstop>
   <tabstop>serviceTbox</tabstop>

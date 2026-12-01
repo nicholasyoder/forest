@@ -2,7 +2,12 @@
 
 #include "hotkeyconfig.h"
 
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
+#include <QDebug>
 #include <QHash>
+#include <QProcess>
 #include <QRegularExpression>
 #include <QStringList>
 
@@ -250,6 +255,75 @@ QString readTrigger(const QSettings &settings){
     const QString trigger = settings.value(kTriggerKey).toString();
     if (!trigger.isEmpty()) return trigger;
     return triggerFromLegacy(settings.value(kLegacyKeysequenceKey).toString());
+}
+
+std::optional<ParsedTrigger> parseTrigger(const QString &trigger){
+    const QStringList parts = trigger.split('+');
+    for (const QString &part : parts)
+        if (part.isEmpty()) return std::nullopt;
+
+    auto modBit = [](const QString &name) -> Qt::KeyboardModifiers {
+        const QString upper = name.toUpper();
+        if (upper == "CTRL") return Qt::ControlModifier;
+        if (upper == "ALT") return Qt::AltModifier;
+        if (upper == "SHIFT") return Qt::ShiftModifier;
+        if (upper == "LOGO") return Qt::MetaModifier;
+        return Qt::NoModifier;
+    };
+
+    if (parts.size() == 1) {
+        if (const Qt::KeyboardModifiers mod = modBit(parts.first()); mod != Qt::NoModifier)
+            return ParsedTrigger{mod, 0};
+    }
+
+    Qt::KeyboardModifiers mods = Qt::NoModifier;
+    for (qsizetype i = 0; i < parts.size() - 1; ++i) {
+        const Qt::KeyboardModifiers mod = modBit(parts.at(i));
+        if (mod == Qt::NoModifier) return std::nullopt;
+        mods |= mod;
+    }
+
+    xkb_keysym_t keysym = xkb_keysym_from_name(parts.last().toUtf8().constData(), XKB_KEYSYM_CASE_INSENSITIVE);
+    if (keysym == XKB_KEY_NoSymbol) return std::nullopt;
+    if (keysym == XKB_KEY_ISO_Left_Tab) keysym = XKB_KEY_Tab;
+    return ParsedTrigger{mods, xkb_keysym_to_lower(keysym)};
+}
+
+bool triggerMatches(const ParsedTrigger &trigger, Qt::KeyboardModifiers mods, quint32 keysym){
+    constexpr Qt::KeyboardModifiers matchable =
+        Qt::ControlModifier | Qt::AltModifier | Qt::ShiftModifier | Qt::MetaModifier;
+    if (trigger.keysym == 0 || keysym == 0) return false;
+    if (trigger.modifiers != (mods & matchable)) return false;
+    if (keysym == XKB_KEY_ISO_Left_Tab) keysym = XKB_KEY_Tab;
+    return trigger.keysym == xkb_keysym_to_lower(keysym);
+}
+
+void executeCommand(const QString &command, const QString &activationToken){
+    QStringList args = QProcess::splitCommand(command);
+    if (args.isEmpty()) return;
+    QProcess process;
+    process.setProgram(args.takeFirst());
+    process.setArguments(args);
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.remove("XDG_ACTIVATION_TOKEN");
+    if (!activationToken.isEmpty())
+        env.insert("XDG_ACTIVATION_TOKEN", activationToken);
+    process.setProcessEnvironment(env);
+    process.startDetached();
+}
+
+void executeDBusAction(const DBusHotkeyAction &action, const QString &id,
+                       const QString &activationToken, QObject *context){
+    QDBusConnection bus = action.systemBus ? QDBusConnection::systemBus() : QDBusConnection::sessionBus();
+    QDBusMessage call = QDBusMessage::createMethodCall(action.service, action.path,
+                                                       action.interface, action.method);
+    if (!action.arg.isEmpty()) call << action.arg;
+    if (!activationToken.isEmpty() && takesActivationToken(action)) call << activationToken;
+    auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(call), context);
+    QObject::connect(watcher, &QDBusPendingCallWatcher::finished, watcher, [id](QDBusPendingCallWatcher *w) {
+        if (w->isError()) qWarning() << "hotkey:" << id << "D-Bus call failed:" << w->error().message();
+        w->deleteLater();
+    });
 }
 
 }

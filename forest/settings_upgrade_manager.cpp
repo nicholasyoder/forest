@@ -184,6 +184,11 @@ void SettingsUpgradeManager::upgrade_0_13_0(){
         {QStringLiteral("bash -c \"brightnessctl set $((`brightnessctl get`-100))\""), QStringLiteral("brightnessDown")},
         {QStringLiteral("bash -c \"brightnessctl set $((`brightnessctl get`+100))\""), QStringLiteral("brightnessUp")},
     };
+    auto enableOnLockscreen = [&](const QString &child) {
+        const QString key = child + "/" + hotkeyconfig::kAllowOnLockscreenKey;
+        if (!settings->contains(key))
+            settings->setValue(key, true);
+    };
     settings->beginGroup("hotkeys");
     foreach (QString child, settings->childGroups()){
         const QString action = settings->value(child + "/action").toString();
@@ -195,11 +200,18 @@ void SettingsUpgradeManager::upgrade_0_13_0(){
             updated.interface = QStringLiteral("org.forest.brightness");
             updated.method = brightnessMethod;
             settings->setValue(child + "/action", hotkeyconfig::formatDBusAction(updated));
+            enableOnLockscreen(child);
             continue;
         }
         const auto parsed = hotkeyconfig::parseDBusAction(action);
-        if (!parsed || parsed->systemBus || parsed->service != QLatin1String("org.forest")
-            || parsed->path != QLatin1String("/org/forest/panel/volume"))
+        if (!parsed || parsed->systemBus || parsed->service != QLatin1String("org.forest"))
+            continue;
+        if (parsed->path == QLatin1String("/org/forest/volume")
+            || parsed->path == QLatin1String("/org/forest/brightness")) {
+            enableOnLockscreen(child);
+            continue;
+        }
+        if (parsed->path != QLatin1String("/org/forest/panel/volume"))
             continue;
         const QString newMethod = methodMap.value(parsed->method);
         if (newMethod.isEmpty())
@@ -209,6 +221,7 @@ void SettingsUpgradeManager::upgrade_0_13_0(){
         updated.interface = QStringLiteral("org.forest.volume");
         updated.method = newMethod;
         settings->setValue(child + "/action", hotkeyconfig::formatDBusAction(updated));
+        enableOnLockscreen(child);
     }
     settings->endGroup();
 

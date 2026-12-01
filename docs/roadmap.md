@@ -16,12 +16,6 @@ rather than designing it here ahead of time. Small fixes don't need a plan doc.
 
 Pairs with Biome 0.5.0 (data-control, for the clipboard manager).
 
-- **Hotkeys on the lock screen.** Biome hotkeys are off while locked, so
-  volume/brightness keys do nothing there. Add a per-hotkey
-  `allow_on_lockscreen` flag (visible in hotkey settings, default on for the
-  shipped volume/brightness entries) and have `forest-lockscreen` run only
-  flagged hotkeys. Opt-in, since a remapped key could otherwise run arbitrary
-  commands unauthenticated. Parse actions with `library/hotkeyconfig`.
 - **Shared monitor base** ([detail](review-2026-11.md#graph-monitor)). One `GraphMonitor`
   for cpu/memory, one colour format. Before #28.
 - **System monitor popups** (#28). Popups for CPU/memory monitors with
