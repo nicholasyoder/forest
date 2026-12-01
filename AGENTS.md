@@ -125,7 +125,7 @@ Themes are selected from user-visible themes (those without `hidden=True`): `Cir
 
 ### DBus
 
-`forest` owns `org.forest` on the session bus. `forest` and its plugins register objects under it: `/org/forest` (`loadstylesheet`), `/org/forest/panel` (+ `/mainmenu`, `/quicklaunch` from applets), `/org/forest/desktop`, `/org/forest/hotkeys`, `/org/forest/showdesktop`, `/org/forest/displays` (interface `org.forest.displays`), `/org/forest/nightlight` (interface `org.forest.nightlight`), `/org/forest/mounts` (interface `org.forest.mounts`), `/org/forest/volume` (interface `org.forest.volume`). Most use `ExportAllSlots`, so inherited `QWidget` slots are exported too; treat only the slots callers use as API. Settings pages call them via `miscutills::call_dbus("forest/panel/reloadplugins")` (object `/org/forest/panel`, slot `reloadplugins`; blocking).
+`forest` owns `org.forest` on the session bus. `forest` and its plugins register objects under it: `/org/forest` (`loadstylesheet`), `/org/forest/panel` (+ `/mainmenu`, `/quicklaunch` from applets), `/org/forest/desktop`, `/org/forest/hotkeys`, `/org/forest/showdesktop`, `/org/forest/displays` (interface `org.forest.displays`), `/org/forest/brightness` (interface `org.forest.brightness`), `/org/forest/nightlight` (interface `org.forest.nightlight`), `/org/forest/mounts` (interface `org.forest.mounts`), `/org/forest/volume` (interface `org.forest.volume`). Most use `ExportAllSlots`, so inherited `QWidget` slots are exported too; treat only the slots callers use as API. Settings pages call them via `miscutills::call_dbus("forest/panel/reloadplugins")` (object `/org/forest/panel`, slot `reloadplugins`; blocking).
 
 ### Shared Libraries (static, built first)
 

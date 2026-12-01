@@ -8,6 +8,7 @@ add_library(outputs STATIC
     outputmanager.h
     displayprofiles.h
     layoutedit.h
+    brightnessconfig.h
     nightlightconfig.h
     nightlightmath.h
 )

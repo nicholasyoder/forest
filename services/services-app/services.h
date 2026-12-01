@@ -14,6 +14,7 @@
 #include "showdesktop/showdesktop.h"
 #include "systemtray/statusnotifierwatcher.h"
 #include "displays/displays.h"
+#include "brightness/brightnessservice.h"
 #include "nightlight/nightlight.h"
 #include "mounts/mountsservice.h"
 #include "volume/volumeservice.h"
@@ -38,6 +39,7 @@ private:
     ShowDesktop *fshowdesktop;
     StatusNotifierWatcher *fsystemtray;
     Displays *fdisplays;
+    BrightnessService *fbrightness;
     NightLight *fnightlight;
     MountsService *fmounts;
     VolumeService *fvolume;

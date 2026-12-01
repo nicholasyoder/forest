@@ -3,6 +3,7 @@ Changelog
 ============
 
 * Unreleased
+  - Add native backlight brightness control via logind with built-in brightness hotkeys and a brightness slider on Displays → Display Configuration (replacing `brightnessctl`)
   - Replace the volume control's ALSA backend with libpulse (working through PipeWire), adding HDMI/Bluetooth output and microphone input controls, default device switching, percentage steps, and a services-app volume backend so volume keys work without the panel applet
   - Replace the battery monitor's sysfs poller with an event-driven UPower backend, add a redesigned popup with optional peripheral battery display (mice, keyboards, headsets, etc.), and add Battery Monitor settings for low/critical thresholds and suspend/hibernate actions (#38)
   - Add a Devices panel plugin and mounts service to mount, unlock, open, unmount and safely remove removable drives, encrypted volumes, MTP devices and active GVfs network mounts

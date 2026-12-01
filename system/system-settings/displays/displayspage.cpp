@@ -4,6 +4,7 @@
 
 #include <QDBusConnection>
 #include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
 #include <QDBusServiceWatcher>
 #include <QDialog>
 #include <QDialogButtonBox>
@@ -19,6 +20,7 @@
 #include <cmath>
 
 #include "arrangementcanvas.h"
+#include "brightnessconfig.h"
 #include "layoutedit.h"
 
 namespace {
@@ -35,7 +37,7 @@ const QString kEdited = "#edited";
 
 DisplaysPage::DisplaysPage(){
     settings_item = new settings_page("displays/displays", "Display Configuration", "preferences-desktop-display", 0);
-    settings_item->set_keywords({"display", "configuration", "layout", "arrangement", "monitor", "screen", "resolution", "refresh", "scale", "rotation", "orientation", "profile", "primary", "identify"});
+    settings_item->set_keywords({"display", "configuration", "layout", "arrangement", "monitor", "screen", "resolution", "refresh", "scale", "rotation", "orientation", "profile", "primary", "identify", "brightness", "backlight"});
 
     profileCombo = new QComboBox;
     profileCombo->setSizeAdjustPolicy(QComboBox::AdjustToContents);
@@ -161,6 +163,57 @@ DisplaysPage::DisplaysPage(){
     output_group->add_child(new settings_widget("Scale", "", scaleCombo));
     output_group->add_child(new settings_widget("Orientation", "", transformCombo));
 
+    brightnessControl = new QWidget;
+    QHBoxLayout *brightnessLayout = new QHBoxLayout(brightnessControl);
+    brightnessLayout->setContentsMargins(0, 0, 0, 0);
+    brightnessLayout->setSpacing(10);
+    brightnessSlider = new QSlider(Qt::Horizontal);
+    brightnessSlider->setRange(brightnessconfig::min_percent, brightnessconfig::max_percent);
+    brightnessSlider->setSingleStep(1);
+    brightnessSlider->setPageStep(brightnessconfig::step_percent);
+    brightnessSlider->setMinimumWidth(220);
+    brightnessLabel = new QLabel;
+    brightnessLabel->setObjectName("brightnessValue");
+    brightnessLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    brightnessLabel->setMinimumWidth(40);
+    brightnessLayout->addWidget(brightnessSlider, 1);
+    brightnessLayout->addWidget(brightnessLabel);
+    brightnessControl->hide();
+
+    brightnessThrottle.setSingleShot(true);
+    brightnessThrottle.setInterval(35);
+    connect(&brightnessThrottle, &QTimer::timeout, this, [this] {
+        if (pendingBrightness >= 0) {
+            const int val = pendingBrightness;
+            pendingBrightness = -1;
+            sendBrightness(val);
+        }
+    });
+    connect(brightnessSlider, &QSlider::sliderPressed, this, [this] {
+        brightnessDragging = true;
+    });
+    connect(brightnessSlider, &QSlider::sliderMoved, this, [this](int val) {
+        brightnessLabel->setText(QStringLiteral("%1%").arg(val));
+        pendingBrightness = val;
+        if (!brightnessThrottle.isActive())
+            brightnessThrottle.start();
+    });
+    connect(brightnessSlider, &QSlider::sliderReleased, this, [this] {
+        brightnessDragging = false;
+        brightnessThrottle.stop();
+        pendingBrightness = -1;
+        sendBrightness(brightnessSlider->value());
+    });
+    connect(brightnessSlider, &QSlider::valueChanged, this, [this](int val) {
+        brightnessLabel->setText(QStringLiteral("%1%").arg(val));
+        if (!brightnessDragging)
+            sendBrightness(val);
+    });
+
+    settings_widget_group *brightness_group = new settings_widget_group;
+    settings_item->add_child(brightness_group);
+    brightness_group->add_child(new settings_widget(tr("Brightness"), "", brightnessControl));
+
     QLabel *hotkeyNote = new QLabel(tr("Saved profiles can be given keyboard shortcuts under Input & Hotkeys → Hotkeys."));
     hotkeyNote->setObjectName("settingsNoteLabel");
     hotkeyNote->setWordWrap(true);
@@ -177,22 +230,28 @@ DisplaysPage::DisplaysPage(){
     bus.connect(kService, kPath, kInterface, "applyFailed", this, SLOT(onApplyFailed()));
     bus.connect(kService, kPath, kInterface, "profilesChanged", this, SLOT(onProfilesChanged()));
     bus.connect(kService, kPath, kInterface, "activeProfileChanged", this, SLOT(onActiveProfileChanged()));
+    bus.connect(QLatin1String(brightnessconfig::dbus_service), QLatin1String(brightnessconfig::dbus_path),
+                QLatin1String(brightnessconfig::dbus_interface), QStringLiteral("brightnessChanged"),
+                this, SLOT(onBrightnessChanged(int,bool)));
 
     // A restarted daemon forgets an unconfirmed apply (it reverts with the old process).
     auto *serviceWatcher = new QDBusServiceWatcher(kService, bus, QDBusServiceWatcher::WatchForRegistration, this);
     connect(serviceWatcher, &QDBusServiceWatcher::serviceRegistered, this, [this]{
         pending = false;
         reload(true);
+        refreshBrightness();
     });
 
     // The Wayland manager binds on first open, not at settings startup.
     connect(settings_item, &settings_category::opened, this, [this]{
+        refreshBrightness();
         if (manager) return;
         manager = new OutputManager(this);
         connect(manager, &OutputManager::stateChanged, this, &DisplaysPage::onStateChanged);
         reload(true);
     });
     reload(true);
+    refreshBrightness();
 }
 
 bool DisplaysPage::ready() const{
@@ -804,4 +863,47 @@ void DisplaysPage::setTransform(int index){
     const QRect before = outputs::layoutRect(*config);
     config->transform = index;
     edit(layoutedit::resized(working, selected, before));
+}
+
+void DisplaysPage::refreshBrightness(){
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QLatin1String(brightnessconfig::dbus_service), QLatin1String(brightnessconfig::dbus_path),
+        QLatin1String(brightnessconfig::dbus_interface), QStringLiteral("available"));
+    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
+        w->deleteLater();
+        QDBusPendingReply<bool> reply = *w;
+        if (!reply.isValid() || !reply.value()) {
+            onBrightnessChanged(0, false);
+            return;
+        }
+        QDBusMessage bmsg = QDBusMessage::createMethodCall(
+            QLatin1String(brightnessconfig::dbus_service), QLatin1String(brightnessconfig::dbus_path),
+            QLatin1String(brightnessconfig::dbus_interface), QStringLiteral("brightness"));
+        auto *bw = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(bmsg), this);
+        connect(bw, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w2) {
+            w2->deleteLater();
+            QDBusPendingReply<int> breply = *w2;
+            if (breply.isValid())
+                onBrightnessChanged(breply.value(), true);
+        });
+    });
+}
+
+void DisplaysPage::sendBrightness(int percent){
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QLatin1String(brightnessconfig::dbus_service), QLatin1String(brightnessconfig::dbus_path),
+        QLatin1String(brightnessconfig::dbus_interface), QStringLiteral("setBrightness"));
+    msg << percent;
+    QDBusConnection::sessionBus().asyncCall(msg);
+}
+
+void DisplaysPage::onBrightnessChanged(int percent, bool available){
+    brightnessControl->setVisible(available);
+    if (!available || brightnessDragging || brightnessThrottle.isActive())
+        return;
+    const int clamped = std::clamp(percent, brightnessconfig::min_percent, brightnessconfig::max_percent);
+    const QSignalBlocker blocker(brightnessSlider);
+    brightnessSlider->setValue(clamped);
+    brightnessLabel->setText(QStringLiteral("%1%").arg(std::clamp(percent, 0, brightnessconfig::max_percent)));
 }

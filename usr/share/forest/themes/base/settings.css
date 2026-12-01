@@ -351,6 +351,7 @@
     background: transparent;
 }
 
-#nightLightTempValue {
+#nightLightTempValue,
+#brightnessValue {
     color: palette(placeholder-text);
 }

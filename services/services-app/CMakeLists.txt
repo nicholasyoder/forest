@@ -12,6 +12,7 @@ add_library(services-app MODULE
     systemtray/statusnotifierwatcher.cpp
     displays/displays.cpp
     displays/confirmcards.cpp
+    brightness/brightnessservice.cpp
     nightlight/nightlight.cpp
     mounts/mountsservice.cpp
     mounts/giomountprovider.cpp
@@ -35,6 +36,7 @@ add_library(services-app MODULE
     systemtray/statusnotifierwatcher.h
     displays/displays.h
     displays/confirmcards.h
+    brightness/brightnessservice.h
     nightlight/nightlight.h
     mounts/mountprovider.h
     mounts/mountsservice.h
@@ -62,6 +64,7 @@ target_link_libraries(services-app PRIVATE
     PkgConfig::XKBCOMMON
     PkgConfig::GIO
     PkgConfig::PULSEAUDIO
+    PkgConfig::UDEV
     Qt6Xdg
 )
 
