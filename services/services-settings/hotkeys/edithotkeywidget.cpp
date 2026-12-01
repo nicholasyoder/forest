@@ -46,6 +46,7 @@ void edithotkeywidget::set_data(const HotkeyData& data){
     ui->repeatCbox->setChecked(data.repeat);
     ui->repeatIntervalSbox->setEnabled(data.repeat);
     ui->repeatIntervalSbox->setValue(data.repeatInterval);
+    ui->allowOnLockscreenCbox->setChecked(data.allowOnLockscreen);
     load_builtins();
 
     const auto dbusAction = hotkeyconfig::parseDBusAction(data.action);
@@ -212,6 +213,7 @@ void edithotkeywidget::accept_data(){
     data.description = ui->descriptionTbox->text();
     data.repeat = ui->repeatCbox->isChecked();
     data.repeatInterval = ui->repeatIntervalSbox->value();
+    data.allowOnLockscreen = ui->allowOnLockscreenCbox->isChecked();
 
     if (ui->commandRbt->isChecked()){
         data.action = ui->commandTbox->text();

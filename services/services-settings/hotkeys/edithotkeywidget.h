@@ -16,6 +16,7 @@ public:
     QString action; // Forest.conf form: a command or a DBUS: action
     bool repeat = false;
     int repeatInterval = 0; // ms
+    bool allowOnLockscreen = false;
 };
 
 namespace Ui { class edithotkeywidget; }

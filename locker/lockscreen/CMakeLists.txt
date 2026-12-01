@@ -1,8 +1,10 @@
 add_executable(forest-lockscreen
     main.cpp
     lockscreen.cpp
+    lockscreenhotkeys.cpp
     pamauth.cpp
     lockscreen.h
+    lockscreenhotkeys.h
     pamauth.h
 )
 
@@ -12,5 +14,6 @@ forest_link_flogger(forest-lockscreen)
 forest_link_fstyleloader(forest-lockscreen)
 forest_link_miscutills(forest-lockscreen)
 forest_link_loginui(forest-lockscreen)
+forest_link_hotkeyconfig(forest-lockscreen)
 
 install(TARGETS forest-lockscreen RUNTIME DESTINATION bin)

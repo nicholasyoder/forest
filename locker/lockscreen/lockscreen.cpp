@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "lockscreen.h"
+#include "lockscreenhotkeys.h"
 
 #include <QCoreApplication>
 #include <QDebug>
@@ -69,6 +70,8 @@ LockScreen::LockScreen(QObject *parent)
             QTimer::singleShot(NoPromptRetryMs, &m_pam, &PamAuth::start);
     });
     connect(m_form, &loginui::PasswordForm::submitted, &m_pam, &PamAuth::respond);
+
+    new LockScreenHotkeys(this);
 }
 
 bool LockScreen::start()

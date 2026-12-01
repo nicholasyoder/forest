@@ -27,21 +27,26 @@ item-0005\action=qterminal
 item-0005\description=Terminal
 item-0005\trigger=LOGO+q
 item-0006\action="DBUS:bus=Session,service=org.forest,path=/org/forest/volume,interface=org.forest.volume,method=toggleMute"
+item-0006\allow_on_lockscreen=true
 item-0006\description=Toggle Muted
 item-0006\trigger=xf86audiomute
 item-0007\action="DBUS:bus=Session,service=org.forest,path=/org/forest/volume,interface=org.forest.volume,method=volumeUp"
+item-0007\allow_on_lockscreen=true
 item-0007\description=Volume Up
 item-0007\trigger=xf86audioraisevolume
 item-0007\repeat=true
 item-0008\action="DBUS:bus=Session,service=org.forest,path=/org/forest/volume,interface=org.forest.volume,method=volumeDown"
+item-0008\allow_on_lockscreen=true
 item-0008\description=Volume Down
 item-0008\trigger=xf86audiolowervolume
 item-0008\repeat=true
 item-0009\action="DBUS:bus=Session,service=org.forest,path=/org/forest/brightness,interface=org.forest.brightness,method=brightnessDown"
+item-0009\allow_on_lockscreen=true
 item-0009\description=Brightness Down
 item-0009\trigger=xf86monbrightnessdown
 item-0009\repeat=true
 item-0010\action="DBUS:bus=Session,service=org.forest,path=/org/forest/brightness,interface=org.forest.brightness,method=brightnessUp"
+item-0010\allow_on_lockscreen=true
 item-0010\description=Brightness Up
 item-0010\trigger=xf86monbrightnessup
 item-0010\repeat=true

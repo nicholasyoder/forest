@@ -116,6 +116,7 @@ void HotkeySettingItem::edit(){
     data.repeat = settings.value(hotkeyconfig::kRepeatKey, false).toBool();
     data.repeatInterval = settings.value(hotkeyconfig::kRepeatIntervalKey,
                                          hotkeyconfig::kDefaultRepeatIntervalMs).toInt();
+    data.allowOnLockscreen = settings.value(hotkeyconfig::kAllowOnLockscreenKey, false).toBool();
 
     edit_widget->set_data(data);
     edit_widget->show();
@@ -169,6 +170,7 @@ void HotkeySettingItem::save(const HotkeyData &data){
     settings.setValue("action", data.action);
     settings.setValue(hotkeyconfig::kRepeatKey, data.repeat);
     settings.setValue(hotkeyconfig::kRepeatIntervalKey, data.repeatInterval);
+    settings.setValue(hotkeyconfig::kAllowOnLockscreenKey, data.allowOnLockscreen);
     settings.sync();
     emit item_changed();
 }

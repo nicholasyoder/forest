@@ -32,12 +32,19 @@ struct BuiltinHotkeyAction {
     QString note; // e.g. what must be running for the call to work
 };
 
+struct ParsedTrigger {
+    Qt::KeyboardModifiers modifiers = Qt::NoModifier;
+    quint32 keysym = 0; // lowercased xkb keysym; 0 for bare-modifier triggers
+};
+
 namespace hotkeyconfig {
 
 // Per-hotkey keys under [hotkeys]/<item>: re-run the action every interval while held.
 inline constexpr char kRepeatKey[] = "repeat";
 inline constexpr char kRepeatIntervalKey[] = "repeat_interval";
 inline constexpr int kDefaultRepeatIntervalMs = 100;
+inline constexpr int kMaxRepeatMs = 5000;
+inline constexpr char kAllowOnLockscreenKey[] = "allow_on_lockscreen";
 
 // Per-hotkey key under [hotkeys]/<item>: shortcuts-spec trigger, modifiers in
 // caps and the keysym name lowercased ("CTRL+escape", "xf86audiomute"); "LOGO"
@@ -56,10 +63,17 @@ QString triggerDisplay(const QString &trigger);
 QString triggerRefusal(const QString &trigger);
 // The current group's trigger, falling back to a converted "keysequence".
 QString readTrigger(const QSettings &settings);
+std::optional<ParsedTrigger> parseTrigger(const QString &trigger);
+// Matches a keyed trigger against a QKeyEvent's modifiers and nativeVirtualKey().
+bool triggerMatches(const ParsedTrigger &trigger, Qt::KeyboardModifiers mods, quint32 keysym);
 
 // nullopt if `action` isn't a DBUS: action.
 std::optional<DBusHotkeyAction> parseDBusAction(const QString &action);
 QString formatDBusAction(const DBusHotkeyAction &action);
+
+void executeCommand(const QString &command, const QString &activationToken = QString());
+void executeDBusAction(const DBusHotkeyAction &action, const QString &id,
+                       const QString &activationToken = QString(), QObject *context = nullptr);
 
 // Fixed user-facing org.forest calls; display profiles are listed separately.
 QList<BuiltinHotkeyAction> builtinActions();

@@ -9,7 +9,7 @@ globalhotkey::globalhotkey(const QString &id, const QString &description, const 
     connect(&repeatTimer, &QTimer::timeout, this, [this]() { exec(); });
     // A lost Deactivated must not leave the action repeating forever.
     repeatCap.setSingleShot(true);
-    repeatCap.setInterval(kMaxRepeatMs);
+    repeatCap.setInterval(hotkeyconfig::kMaxRepeatMs);
     connect(&repeatCap, &QTimer::timeout, this, &globalhotkey::release);
 }
 
@@ -32,30 +32,8 @@ void globalhotkey::release(){
 }
 
 void globalhotkey::exec(const QString &activationToken){
-    if(hotkey_type == Type_Exec){
-        QStringList args = QProcess::splitCommand(shcommand);
-        if (!args.isEmpty()) {
-            QProcess process;
-            process.setProgram(args.takeFirst());
-            process.setArguments(args);
-            QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-            env.remove("XDG_ACTIVATION_TOKEN");
-            if (!activationToken.isEmpty())
-                env.insert("XDG_ACTIVATION_TOKEN", activationToken);
-            process.setProcessEnvironment(env);
-            process.startDetached();
-        }
-    }
-    else{
-        QDBusConnection bus = dbusaction.systemBus ? QDBusConnection::systemBus() : QDBusConnection::sessionBus();
-        QDBusMessage call = QDBusMessage::createMethodCall(dbusaction.service, dbusaction.path,
-                                                           dbusaction.interface, dbusaction.method);
-        if (!dbusaction.arg.isEmpty()) call << dbusaction.arg;
-        if (!activationToken.isEmpty() && hotkeyconfig::takesActivationToken(dbusaction)) call << activationToken;
-        auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(call), this);
-        connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
-            if (w->isError()) qWarning() << "globalhotkey:" << hotkey_id << "D-Bus call failed:" << w->error().message();
-            w->deleteLater();
-        });
-    }
+    if (hotkey_type == Type_Exec)
+        hotkeyconfig::executeCommand(shcommand, activationToken);
+    else
+        hotkeyconfig::executeDBusAction(dbusaction, hotkey_id, activationToken, this);
 }
