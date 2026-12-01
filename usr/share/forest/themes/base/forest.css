@@ -246,27 +246,27 @@ QScrollArea {
     background: transparent;
 }
 
-#devicesSectionHeader, #batterySectionHeader {
+#devicesSectionHeader, #batterySectionHeader, #volumeSectionHeader {
     font-size: 8.5pt;
     font-weight: bold;
     color: palette(placeholder-text);
     padding: 4px 6px 2px 6px;
 }
 
-#devicesEmptyLabel, #batteryEmptyLabel {
+#devicesEmptyLabel, #batteryEmptyLabel, #volumeEmptyLabel {
     color: palette(placeholder-text);
     padding: 14px 8px;
 }
 
-#devicesList, #batteryList {
+#devicesList, #batteryList, #volumeList {
     background: transparent;
 }
 
-#deviceRow, #batteryRow {
+#deviceRow, #batteryRow, #volumeRow {
     border: 1px solid transparent;
 }
 
-#deviceName, #batteryName, #batteryPercent {
+#deviceName, #batteryName, #batteryPercent, #volumeName, #volumePercent {
     font-weight: bold;
     font-size: 9.5pt;
 }
@@ -295,7 +295,32 @@ QScrollArea {
     background: rgb(215, 65, 65);
 }
 
-#deviceActionButton {
+#deviceActionButton, #volumeMuteButton {
     border: 1px solid transparent;
     padding: 4px;
+}
+
+#volumeDefaultRadio {
+    spacing: 0px;
+    padding: 0px;
+}
+
+#volumeDefaultRadio::indicator {
+    border: 1px solid palette(placeholder-text);
+    border-radius: 7px;
+    width: 12px;
+    height: 12px;
+}
+
+#volumeDefaultRadio::indicator:checked {
+    background: palette(highlight);
+    border-color: palette(highlight);
+}
+
+#volumeDefaultRadio::indicator:unchecked {
+    background: palette(button);
+}
+
+#volumeDefaultRadio::indicator:hover {
+    border-color: palette(highlight);
 }

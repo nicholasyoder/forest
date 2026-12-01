@@ -1,180 +1,198 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
-#include <QFileSystemWatcher>
-#include <QLabel>
-
 #include "fvolume.h"
+#include "panelanchor.h"
 #include "volumeconfig.h"
+#include "volumepopup.h"
+
+#include <QAction>
+#include <QDBusConnection>
+#include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
+#include <QDBusServiceWatcher>
+#include <QSettings>
+#include <QVBoxLayout>
+#include <QWheelEvent>
 
 fvolume::fvolume() : panelbutton(Icon) {}
 
-void fvolume::setupPlug(QBoxLayout *layout, QList<QAction*> itemlist){
-    layout->addWidget(this);
-    setIcon("audio-volume-muted");
-
-    save_runner = new RunOnce(1000, this);
-    connect(save_runner, &RunOnce::activated, this, &fvolume::save_volumes);
-
-    popup_layout = new QVBoxLayout;
-    popupbox = new popup(popup_layout, this, CenteredOnWidget);
-
-    pmenu = new QMenu;
-    pmenu->addActions(itemlist);
-    pmenu->addAction(QIcon::fromTheme("reload"), "Re-scan devices", this, &fvolume::loadsettings);
-    pmenu->addAction(QIcon::fromTheme("audio-volume-muted"), "Toggle Muted", this, &fvolume::togglemuted);
-
-    connect(this, &fvolume::leftclicked, popupbox, &popup::showpopup);
-    connect(this, &fvolume::rightclicked, this, [this]{ popupMenuOnLauncher(pmenu, this, CenteredOnWidget); });
-    connect(this, &fvolume::mouseReleased, this, &fvolume::handlemouseReleased);
-
-    loadsettings();
-    updateicon();
-
-    QFileSystemWatcher *watcher = new QFileSystemWatcher(this);
-    watcher->addPath("/dev/snd");
-    RunOnce* runner = new RunOnce(1000, this);
-    connect(watcher, &QFileSystemWatcher::directoryChanged, runner, &RunOnce::try_activate);
-    connect(runner, &RunOnce::activated, this, &fvolume::loadsettings);
-
-    QDBusConnection::sessionBus().registerObject("/org/forest/panel/volume", this, QDBusConnection::ExportScriptableSlots);
+fvolume::~fvolume() {
+    delete m_menu;
+    delete m_popup;
 }
 
-void fvolume::wheelEvent(QWheelEvent *event){
-    if (!master_device) return;
+void fvolume::setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) {
+    layout->addWidget(this);
+    setIcon(QStringLiteral("audio-volume-muted"));
 
+    loadPopupSettings();
+
+    m_content = new VolumePopup;
+    connect(m_content, &VolumePopup::volumeRequested, this, &fvolume::onVolumeRequested);
+    connect(m_content, &VolumePopup::muteRequested, this, &fvolume::onMuteRequested);
+    connect(m_content, &VolumePopup::defaultSinkRequested, this, &fvolume::onDefaultSinkRequested);
+    connect(m_content, &VolumePopup::sourceVolumeRequested, this, &fvolume::onSourceVolumeRequested);
+    connect(m_content, &VolumePopup::sourceMuteRequested, this, &fvolume::onSourceMuteRequested);
+    connect(m_content, &VolumePopup::defaultSourceRequested, this, &fvolume::onDefaultSourceRequested);
+
+    auto *popupLayout = new QVBoxLayout;
+    popupLayout->setContentsMargins(0, 0, 0, 0);
+    popupLayout->addWidget(m_content);
+    m_popup = new popup(popupLayout, this, CenteredOnWidget);
+
+    m_menu = new QMenu;
+    m_menu->addActions(itemlist);
+    m_menu->addAction(QIcon::fromTheme(QStringLiteral("audio-volume-muted")), tr("Toggle Mute"),
+                      this, &fvolume::toggleMute);
+    m_micMuteAction = m_menu->addAction(QIcon::fromTheme(QStringLiteral("microphone-sensitivity-muted"),
+                                                         QIcon::fromTheme(QStringLiteral("audio-input-microphone"))),
+                                        tr("Toggle Microphone Mute"),
+                                        this, &fvolume::toggleMicMute);
+    m_micMuteAction->setVisible(false);
+
+    connect(this, &fvolume::leftclicked, this, [this] {
+        if (m_popup->isVisible()) {
+            m_popup->closepopup();
+        } else {
+            refresh();
+            m_popup->showpopup();
+        }
+    });
+    connect(this, &fvolume::rightclicked, this, [this] { popupMenuOnLauncher(m_menu, this, CenteredOnWidget); });
+    connect(this, &fvolume::mouseReleased, this, &fvolume::handleMouseReleased);
+
+    QDBusConnection bus = QDBusConnection::sessionBus();
+    bus.connect(QLatin1String(volumeconfig::dbus_service),
+                QLatin1String(volumeconfig::dbus_path),
+                QLatin1String(volumeconfig::dbus_interface),
+                QStringLiteral("stateChanged"),
+                this, SLOT(refresh()));
+
+    m_watcher = new QDBusServiceWatcher(
+        QLatin1String(volumeconfig::dbus_service), bus,
+        QDBusServiceWatcher::WatchForOwnerChange, this);
+    connect(m_watcher, &QDBusServiceWatcher::serviceOwnerChanged, this, &fvolume::refresh);
+
+    updateButton();
+    refresh();
+}
+
+void fvolume::reloadSettings() {
+    loadPopupSettings();
+    if (m_content)
+        m_content->setState(m_state, m_hiddenSinks, m_hiddenSources, m_showInputs);
+    refresh();
+}
+
+void fvolume::loadPopupSettings() {
+    QSettings settings(QStringLiteral("Forest"), QLatin1String(volumeconfig::settings_app));
+    settings.sync();
+    m_showInputs = settings.value(QLatin1String(volumeconfig::show_inputs),
+                                  volumeconfig::show_inputs_default).toBool();
+    const QStringList sinkList = settings.value(QLatin1String(volumeconfig::hidden_sinks)).toStringList();
+    m_hiddenSinks = QSet<QString>(sinkList.cbegin(), sinkList.cend());
+    const QStringList sourceList = settings.value(QLatin1String(volumeconfig::hidden_sources)).toStringList();
+    m_hiddenSources = QSet<QString>(sourceList.cbegin(), sourceList.cend());
+}
+
+void fvolume::refresh() {
+    const quint64 seq = ++m_refreshSeq;
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QLatin1String(volumeconfig::dbus_service),
+        QLatin1String(volumeconfig::dbus_path),
+        QLatin1String(volumeconfig::dbus_interface),
+        QStringLiteral("getState"));
+    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, seq](QDBusPendingCallWatcher *w) {
+        QDBusPendingReply<QString> reply = *w;
+        w->deleteLater();
+        if (seq != m_refreshSeq)
+            return;
+
+        if (reply.isValid())
+            m_state = volume::fromJson(reply.value());
+        else
+            m_state = volume::VolumeState{};
+
+        updateButton();
+        if (m_content)
+            m_content->setState(m_state, m_hiddenSinks, m_hiddenSources, m_showInputs);
+    });
+}
+
+void fvolume::updateButton() {
+    if (m_micMuteAction)
+        m_micMuteAction->setVisible(m_state.connected && !m_state.sources.isEmpty());
+
+    const volume::VolumeDevice *sink = m_state.connected ? m_state.activeSink() : nullptr;
+    if (!sink) {
+        setIcon(QStringLiteral("audio-volume-muted"));
+        setToolTip(m_state.connected ? tr("No output devices") : tr("Audio service unavailable"));
+        return;
+    }
+
+    setIcon(volume::iconForLevel(sink->volume, sink->muted));
+    if (sink->muted)
+        setToolTip(tr("%1 — Muted (%2%)").arg(sink->displayName()).arg(sink->volume));
+    else
+        setToolTip(tr("%1 — %2%").arg(sink->displayName()).arg(sink->volume));
+}
+
+void fvolume::callService(const QString &method, const QVariantList &args) {
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QLatin1String(volumeconfig::dbus_service),
+        QLatin1String(volumeconfig::dbus_path),
+        QLatin1String(volumeconfig::dbus_interface),
+        method);
+    if (!args.isEmpty())
+        msg.setArguments(args);
+    QDBusConnection::sessionBus().asyncCall(msg);
+}
+
+void fvolume::wheelEvent(QWheelEvent *event) {
     // Vertical only; hi-res wheels send deltas under one 120-unit notch.
-    wheel_accum += event->angleDelta().y();
-    if (const int steps = wheel_accum / 120) {
-        wheel_accum -= steps * 120;
-        master_device->setVolume(master_device->volume() + steps * 2);
+    m_wheelAccum += event->angleDelta().y();
+    if (const int steps = m_wheelAccum / 120) {
+        m_wheelAccum -= steps * 120;
+        callService(QStringLiteral("stepVolume"), {steps * m_state.step});
     }
     event->accept();
 }
 
-void fvolume::loadsettings(){
-    if(audioengine)
-        delete audioengine;
-    audioengine = new AlsaEngine(this);
-    master_device = nullptr;
-
-    QSettings settings("Forest", "Volume Manager");
-    settings.sync();
-    autosave = settings.value(volumeconfig::autosave, volumeconfig::autosave_default).toBool();
-
-    AudioDevice *first_dev = audioengine->sinks().isEmpty() ? nullptr : audioengine->sinks().first();
-    QString master = settings.value(volumeconfig::master, first_dev ? first_dev->description() : "").toString();
-
-    // Clear the existing layout
-    QLayoutItem *item;
-    while ((item = popup_layout->takeAt(0)) != nullptr) {
-        if (item->layout()) {
-            QLayout *layout = item->layout();
-            QLayoutItem *childItem;
-            while ((childItem = layout->takeAt(0)) != nullptr) {
-                if (childItem->widget()) {
-                    delete childItem->widget();
-                }
-                delete childItem;
-            }
-        } else if (item->widget()) {
-            delete item->widget();
-        }
-        delete item;
-    }
-
-    // Load audio devices
-    AudioDevice *fallback_master = nullptr;
-    foreach(AudioDevice *dev, audioengine->sinks()){
-        qDebug() << "Detected audio device: " << dev->name() << dev->description();
-
-        if(!fallback_master) fallback_master = dev; // set first device found to be the fallback master device
-        if(dev->description() == master) master_device = dev;
-
-        if (settings.value(volumeconfig::show(dev->description()), volumeconfig::show_default).toBool() == true){
-            QVBoxLayout *device_layout = new QVBoxLayout;
-            QLabel* label = new QLabel(dev->name());
-            device_layout->addWidget(label);
-            QSlider *slider = new QSlider(Qt::Horizontal);
-            device_layout->addWidget(slider);
-            slider->setRange(0, audioengine->volumeMax(dev));
-            if(autosave){
-                int current_volume = dev->volume();
-                int saved_volume = settings.value(volumeconfig::volume(dev->description()), current_volume).toInt();
-                slider->setValue(saved_volume);
-                if(current_volume != saved_volume)
-                    dev->setVolume(saved_volume);
-                connect(dev, &AudioDevice::volumeChanged, save_runner, &RunOnce::try_activate);
-            }
-            else{
-                slider->setValue(dev->volume());
-            }
-            connect(slider, &QSlider::valueChanged, dev, &AudioDevice::setVolume);
-            connect(dev, &AudioDevice::volumeChanged, slider, &QSlider::setValue);
-            popup_layout->addLayout(device_layout);
-        }
-    }
-
-    if(!master_device) master_device = fallback_master; // set master to fallback if no device matched the master saved in the settings
-    if(master_device){ // fallback could also be null if no audio devices were found
-        connect(master_device, &AudioDevice::volumeChanged, this, &fvolume::volumechanged);
-        connect(master_device, &AudioDevice::muteChanged, this, &fvolume::mutechanged);
-        master_volume = master_device->volume();
-        master_muted = master_device->mute();
-    }
+void fvolume::toggleMute() {
+    callService(QStringLiteral("toggleMute"));
 }
 
-void fvolume::save_volumes(){
-    QSettings settings("Forest", "Volume Manager");
-    foreach(AudioDevice *dev, audioengine->sinks()){
-        if (settings.value(volumeconfig::show(dev->description()), volumeconfig::show_default).toBool() == true)
-            settings.setValue(volumeconfig::volume(dev->description()), dev->volume());
-    }
+void fvolume::toggleMicMute() {
+    callService(QStringLiteral("toggleMicMute"));
 }
 
-void fvolume::setvolume(int value){
-    if (master_device)
-        master_device->setVolume(value);
-}
-
-void fvolume::togglemuted(){
-    if (master_device)
-        master_device->setMute(!master_muted);
-}
-
-void fvolume::volumechanged(int value){
-    master_volume = value;
-    updateicon();
-}
-
-void fvolume::mutechanged(bool state){
-    master_muted = state;
-    updateicon();
-}
-
-void fvolume::updateicon(){
-    qreal max = audioengine->volumeMax(master_device);
-    qreal lowmax = max * 0.33;
-    qreal mediummax = max * 0.66;
-
-    QString ico;
-    if (master_muted == true){
-        ico = "audio-volume-muted";
-    }
-    else{
-        if (master_volume < 1)
-            ico = "audio-volume-muted";
-        else if (master_volume < lowmax)
-            ico = "audio-volume-low";
-        else if (master_volume < mediummax)
-            ico = "audio-volume-medium";
-        else
-            ico = "audio-volume-high";
-    }
-
-    setIcon(geticon(ico));
-}
-
-void fvolume::handlemouseReleased(QMouseEvent *event){
+void fvolume::handleMouseReleased(QMouseEvent *event) {
     if (event->button() == Qt::MiddleButton)
-        togglemuted();
+        toggleMute();
+}
+
+void fvolume::onVolumeRequested(const QString &sinkName, int percent) {
+    callService(QStringLiteral("setVolume"), {sinkName, percent});
+}
+
+void fvolume::onMuteRequested(const QString &sinkName, bool muted) {
+    callService(QStringLiteral("setMute"), {sinkName, muted});
+}
+
+void fvolume::onDefaultSinkRequested(const QString &sinkName) {
+    callService(QStringLiteral("setDefaultSink"), {sinkName});
+}
+
+void fvolume::onSourceVolumeRequested(const QString &sourceName, int percent) {
+    callService(QStringLiteral("setSourceVolume"), {sourceName, percent});
+}
+
+void fvolume::onSourceMuteRequested(const QString &sourceName, bool muted) {
+    callService(QStringLiteral("setSourceMute"), {sourceName, muted});
+}
+
+void fvolume::onDefaultSourceRequested(const QString &sourceName) {
+    callService(QStringLiteral("setDefaultSource"), {sourceName});
 }

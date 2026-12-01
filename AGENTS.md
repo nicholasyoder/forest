@@ -125,7 +125,7 @@ Themes are selected from user-visible themes (those without `hidden=True`): `Cir
 
 ### DBus
 
-`forest` owns `org.forest` on the session bus. `forest` and its plugins register objects under it: `/org/forest` (`loadstylesheet`), `/org/forest/panel` (+ `/mainmenu`, `/quicklaunch`, `/volume` from applets), `/org/forest/desktop`, `/org/forest/hotkeys`, `/org/forest/showdesktop`, `/org/forest/displays` (interface `org.forest.displays`), `/org/forest/nightlight` (interface `org.forest.nightlight`), `/org/forest/mounts` (interface `org.forest.mounts`). Most use `ExportAllSlots`, so inherited `QWidget` slots are exported too; treat only the slots callers use as API. Settings pages call them via `miscutills::call_dbus("forest/panel/reloadplugins")` (object `/org/forest/panel`, slot `reloadplugins`; blocking).
+`forest` owns `org.forest` on the session bus. `forest` and its plugins register objects under it: `/org/forest` (`loadstylesheet`), `/org/forest/panel` (+ `/mainmenu`, `/quicklaunch` from applets), `/org/forest/desktop`, `/org/forest/hotkeys`, `/org/forest/showdesktop`, `/org/forest/displays` (interface `org.forest.displays`), `/org/forest/nightlight` (interface `org.forest.nightlight`), `/org/forest/mounts` (interface `org.forest.mounts`), `/org/forest/volume` (interface `org.forest.volume`). Most use `ExportAllSlots`, so inherited `QWidget` slots are exported too; treat only the slots callers use as API. Settings pages call them via `miscutills::call_dbus("forest/panel/reloadplugins")` (object `/org/forest/panel`, slot `reloadplugins`; blocking).
 
 ### Shared Libraries (static, built first)
 
@@ -146,6 +146,7 @@ All in `library/` (except `panel-library`). They're linked into each plugin modu
 - **`loginui`** — greeter/lockscreen widgets (`PasswordForm`, `ScreenSet`, wallpaper, avatar)
 - **`fileops`** — threaded copy/move/delete/trash with conflict dialogs (desktop)
 - **`mounts`** — `MountItem` / `MountsConfig` (`Mounts.conf`) JSON codecs, URI helpers, and `/org/forest/mounts` D-Bus constants (shared by `services-app`, the `devices` panel plugin, and `system-settings`)
+- **`volume`** (`volume_shared`) — `VolumeState` JSON codec, config keys, and `/org/forest/volume` D-Bus constants (shared by `services-app`, the `volume` panel plugin, and `volume-settings`)
 - **`panel-library`** (`panel/panel-library`) — shared widgets and interfaces for panel plugins (`panelpluginterface`, `panelbutton`, `popup`, `panelanchor`, `graphwidget`)
 
 Helper CMake functions in `cmake/ForestDeps.cmake` (e.g. `forest_link_flogger(target)`) link these static libs.

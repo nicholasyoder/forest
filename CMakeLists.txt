@@ -29,7 +29,7 @@ find_package(Qt6 REQUIRED COMPONENTS Core Gui GuiPrivate Svg Widgets DBus Networ
 # Find external dependencies
 find_package(PkgConfig REQUIRED)
 pkg_check_modules(XCURSOR REQUIRED IMPORTED_TARGET xcursor)
-pkg_check_modules(ALSA REQUIRED IMPORTED_TARGET alsa)
+pkg_check_modules(PULSEAUDIO REQUIRED IMPORTED_TARGET libpulse)
 #pkg_check_modules(SENSORS REQUIRED IMPORTED_TARGET libsensors)
 pkg_check_modules(POLKIT_QT6 REQUIRED IMPORTED_TARGET polkit-qt6-agent-1 polkit-qt6-core-1)
 pkg_check_modules(QT6XDG REQUIRED IMPORTED_TARGET Qt6Xdg)

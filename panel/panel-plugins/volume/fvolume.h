@@ -3,70 +3,64 @@
 #ifndef FVOLUME_H
 #define FVOLUME_H
 
-#include <QWidget>
-#include <QMenu>
-#include <QHBoxLayout>
-#include <QSlider>
-#include <QIcon>
-#include <QGenericPlugin>
-#include <QtDBus>
-
-#include "panelpluginterface.h"
 #include "panelbutton.h"
+#include "panelpluginterface.h"
 #include "popup.h"
-#include "miscutills.h"
+#include "volumestate.h"
 
-#include "audioengine.h"
-#include "audiodevice.h"
-#include "alsaengine.h"
+#include <QMenu>
+#include <QSet>
+#include <QString>
 
-class fvolume : public panelbutton, panelpluginterface
-{
+class QAction;
+class QDBusServiceWatcher;
+class VolumePopup;
+
+class fvolume : public panelbutton, public panelpluginterface {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "forest.panel.volume.plugin" FILE "volume.json")
     Q_INTERFACES(panelpluginterface)
 
 public:
     fvolume();
-    ~fvolume() override { delete pmenu; delete popupbox; }
+    ~fvolume() override;
 
-    //begin plugin interface
-    void setupPlug(QBoxLayout *layout, QList<QAction*> itemlist);
-    void closePlug(){this->close(); deleteLater();}
-    void reloadSettings(){ loadsettings(); }
-    //end plugin interface
-
-public slots:
-    Q_SCRIPTABLE void volumeup(){setvolume(master_volume+2);}
-    Q_SCRIPTABLE void volumedown(){setvolume(master_volume-2);}
-    Q_SCRIPTABLE void togglemuted();
+    void setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) override;
+    void closePlug() override { this->close(); deleteLater(); }
+    void reloadSettings() override;
 
 protected:
-    void wheelEvent(QWheelEvent *event);
+    void wheelEvent(QWheelEvent *event) override;
 
 private slots:
-    void loadsettings();
-    void save_volumes();
-    void setvolume(int value);
-    //void togglemuted();
-    void volumechanged(int value);
-    void mutechanged(bool state);
-    void updateicon();
-    void handlemouseReleased(QMouseEvent *event);
+    void refresh();
+    void toggleMute();
+    void toggleMicMute();
+    void handleMouseReleased(QMouseEvent *event);
+    void onVolumeRequested(const QString &sinkName, int percent);
+    void onMuteRequested(const QString &sinkName, bool muted);
+    void onDefaultSinkRequested(const QString &sinkName);
+    void onSourceVolumeRequested(const QString &sourceName, int percent);
+    void onSourceMuteRequested(const QString &sourceName, bool muted);
+    void onDefaultSourceRequested(const QString &sourceName);
 
 private:
-    int master_volume = 0;
-    bool master_muted = false;
-    int wheel_accum = 0;
-    bool autosave = false;
+    void loadPopupSettings();
+    void updateButton();
+    void callService(const QString &method, const QVariantList &args = {});
 
-    AudioEngine *audioengine = nullptr;
-    AudioDevice *master_device = nullptr;
+    volume::VolumeState m_state;
+    QSet<QString> m_hiddenSinks;
+    QSet<QString> m_hiddenSources;
+    bool m_showInputs = volumeconfig::show_inputs_default;
+    int m_wheelAccum = 0;
+    quint64 m_refreshSeq = 0;
 
-    popup *popupbox = nullptr;
-    QVBoxLayout * popup_layout = nullptr;
-    QMenu *pmenu = nullptr;
-
-    RunOnce* save_runner = nullptr;
+    VolumePopup *m_content = nullptr;
+    popup *m_popup = nullptr;
+    QMenu *m_menu = nullptr;
+    QAction *m_micMuteAction = nullptr;
+    QDBusServiceWatcher *m_watcher = nullptr;
 };
+
 #endif // FVOLUME_H
