@@ -59,11 +59,13 @@ fi
 
 #export XDG_MENU_PREFIX="forest-"
 # Display managers set this from Forest.desktop's DesktopNames; fallback for
-# TTY launches. "biome" makes xdg-desktop-portal load biome-portals.conf,
-# without which hotkeys get no GlobalShortcuts backend.
-export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-Forest:biome}"
+# TTY launches. Drives xdg-desktop-portal (forest-portals.conf) and xdpw config.
+export XDG_CURRENT_DESKTOP="${XDG_CURRENT_DESKTOP:-Forest}"
 export QT_QPA_PLATFORMTHEME="forest"
 export XDG_SESSION_TYPE="wayland"
+# Lets xdg-desktop-portal-wlr issue transient restore tokens so Chromium's
+# two-step screen share flow doesn't prompt twice for monitors.
+export XDPW_PERSIST_MODE="${XDPW_PERSIST_MODE:-transient}"
 
 # Export the cursor settings saves to index.theme for clients that only read
 # XCURSOR_THEME/XCURSOR_SIZE (SDL, XWayland GTK).

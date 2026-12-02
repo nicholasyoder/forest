@@ -70,6 +70,7 @@ add_subdirectory(system)
 add_subdirectory(greeter)
 add_subdirectory(locker)
 add_subdirectory(screenshot)
+add_subdirectory(sharepicker)
 add_subdirectory(platformtheme)
 
 # Install config and data files
@@ -78,6 +79,7 @@ install(DIRECTORY usr/share/applications/ DESTINATION share/applications)
 install(DIRECTORY usr/share/forest/ DESTINATION share/forest USE_SOURCE_PERMISSIONS)
 install(DIRECTORY usr/share/wallpapers/forest/ DESTINATION share/wallpapers/forest)
 install(DIRECTORY usr/share/themes/ DESTINATION share/themes)
+install(FILES usr/share/xdg-desktop-portal/forest-portals.conf DESTINATION share/xdg-desktop-portal)
 configure_file(usr/share/polkit-1/actions/org.forest.login.policy.in
                ${CMAKE_BINARY_DIR}/org.forest.login.policy @ONLY)
 install(FILES ${CMAKE_BINARY_DIR}/org.forest.login.policy DESTINATION share/polkit-1/actions)
@@ -107,3 +109,4 @@ install(FILES ${CMAKE_BINARY_DIR}/Panel.conf ${CMAKE_BINARY_DIR}/Forest.conf DES
 install(FILES etc/forest/greetd.toml DESTINATION /etc/forest COMPONENT greeter)
 install(FILES etc/pam.d/forest-locker DESTINATION /etc/pam.d)
 install(FILES ${CMAKE_BINARY_DIR}/50-forest.conf DESTINATION /etc/biome/conf.d)
+install(FILES etc/xdg/xdg-desktop-portal-wlr/Forest DESTINATION /etc/xdg/xdg-desktop-portal-wlr)

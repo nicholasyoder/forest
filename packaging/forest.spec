@@ -48,6 +48,7 @@ Recommends:     gvfs-smb
 Recommends:     gvfs-mtp
 Recommends:     fuse-sshfs
 Recommends:     lxqt-openssh-askpass
+Recommends:     xdg-desktop-portal-wlr
 
 %description
 Forest is a desktop environment built using Qt, running on the Biome
@@ -99,6 +100,7 @@ install -pm 0644 man/*.1 %{buildroot}%{_mandir}/man1/
 %{_bindir}/forest-locker
 %{_bindir}/forest-lockscreen
 %{_bindir}/forest-screenshot
+%{_bindir}/forest-share-picker
 %{_libdir}/forest/
 %{_libdir}/qt6/plugins/platformthemes/libforestplatformtheme.so
 %dir %{_sysconfdir}/forest
@@ -107,7 +109,9 @@ install -pm 0644 man/*.1 %{buildroot}%{_mandir}/man1/
 %config(noreplace) %{_sysconfdir}/forest/Quicklaunch.conf
 %config(noreplace) %{_sysconfdir}/pam.d/forest-locker
 %config(noreplace) %{_sysconfdir}/biome/conf.d/50-forest.conf
+%config(noreplace) %{_sysconfdir}/xdg/xdg-desktop-portal-wlr/Forest
 %{_datadir}/wayland-sessions/Forest.desktop
+%{_datadir}/xdg-desktop-portal/forest-portals.conf
 %{_datadir}/applications/forest-screenshot.desktop
 %{_datadir}/applications/forest-settings.desktop
 %{_datadir}/applications/org.forest.Forest.desktop
@@ -127,6 +131,7 @@ install -pm 0644 man/*.1 %{buildroot}%{_mandir}/man1/
 %{_mandir}/man1/forest-locker.1*
 %{_mandir}/man1/forest-lockscreen.1*
 %{_mandir}/man1/forest-screenshot.1*
+%{_mandir}/man1/forest-share-picker.1*
 
 %files theme-devel
 %{_includedir}/forest-theme/

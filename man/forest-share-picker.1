@@ -1,0 +1,18 @@
+.TH FOREST-SHARE-PICKER 1 "December 2026" "forest" "Forest desktop environment"
+.SH NAME
+forest-share-picker \- screen and window share chooser for xdg-desktop-portal-wlr
+.SH SYNOPSIS
+.B forest-share-picker
+.SH DESCRIPTION
+.B forest-share-picker
+reads candidate screens and windows on standard input in
+.BR xdg-desktop-portal-wlr (5)
+.B dmenu
+chooser format, displays a Forest-themed dialog with live previews, and prints
+the selected line to standard output. Cancelling exits 0 with no output.
+.PP
+It is wired automatically under a Forest session via
+.IR /etc/xdg/xdg-desktop-portal-wlr/Forest .
+.SH SEE ALSO
+.BR xdg-desktop-portal-wlr (5),
+.BR forest (1)
