@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "sensorwidget.h"
+#include "miscutills.h"
 #include "sensorsconfig.h"
 #include <QSettings>
 #include <QGenericPlugin>
@@ -77,7 +78,7 @@ void SensorWidget::loadSettings(){
     barspacing = settings.value(cfg::barspacing, cfg::barspacing_default).toInt();
     margin = settings.value(cfg::margin, cfg::margin_default).toInt();
     maxtemp = settings.value(cfg::maxtemp, cfg::maxtemp_default).toInt();
-    backcolor = settings.value(cfg::backcolor, cfg::backcolor_default).value<QColor>();
+    backcolor = miscutills::read_color(settings, cfg::backcolor, cfg::backcolor_default);
 
     bool showbars = displaytype == cfg::display_bars;
     setVisible(!showbars);

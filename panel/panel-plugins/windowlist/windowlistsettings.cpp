@@ -5,7 +5,6 @@
 #include <QCheckBox>
 #include <QSpinBox>
 
-#include "miscutills.h"
 #include "settingsbinder.h"
 #include "windowlistconfig.h"
 
@@ -14,8 +13,7 @@ QList<settings_page*> WindowListSettings::pages()
     settings_page *page = new settings_page(windowlistconfig::path, "Window List", "preferences-system-windows");
     page->set_keywords({"taskbar", "tasks", "windows", "thumbnail", "preview", "button"});
 
-    SettingsBinder *binder = new SettingsBinder("Forest", "Window List", QString(), this);
-    binder->set_callback([]{ miscutills::call_dbus("forest/panel/reloadappletsettings", {QString(windowlistconfig::path)}); });
+    SettingsBinder *binder = SettingsBinder::for_applet("Window List", windowlistconfig::path, this);
     connect(page, &settings_page::opened, binder, &SettingsBinder::load);
 
     QCheckBox *previews = new QCheckBox;

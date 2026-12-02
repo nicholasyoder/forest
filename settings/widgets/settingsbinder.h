@@ -25,6 +25,9 @@ public:
 
     SettingsBinder(const QString &organization, const QString &application,
                    const QString &group = QString(), QObject *parent = nullptr);
+    // Panel applet binder: saves to QSettings("Forest", application) and reloads the applet.
+    static SettingsBinder *for_applet(const QString &application, const QString &applet_path,
+                                      QObject *parent = nullptr, const QString &group = QString());
 
     void bind(QWidget *widget, const QString &key, const QVariant &default_value,
               const Converter &converter = Converter());
@@ -36,9 +39,9 @@ public:
         connect(widget, signal, this, [this, widget, save]{ changed(widget, save); });
         connect(widget, &QObject::destroyed, this, [this, widget]{ custom_loads.remove(widget); });
     }
-    // Color stored as "r,g,b" plus a separate 0-1 opacity key; the button edits both as alpha.
-    void bind_color(ColorButton *button, const QString &color_key, const QString &opacity_key,
-                    const QColor &default_color);
+    // Color stored as #AARRGGBB (reads legacy "r,g,b" + optional opacity key and QColor variants).
+    void bind_color(ColorButton *button, const QString &color_key, const QColor &default_color,
+                    const QString &legacy_opacity_key = QString());
     // Runs after each successful save.
     void set_callback(std::function<void()> callback){ saved_callback = callback; }
     // For hand-written controls: saves through write with the next batch and flashes row's row.

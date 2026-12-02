@@ -15,6 +15,7 @@
 #include <QVariantList>
 
 class QScreen;
+class QSettings;
 
 namespace miscutills {
 
@@ -32,11 +33,16 @@ namespace miscutills {
     // Create a small 30x20 icon of the specified color
     QIcon make_color_icon(QColor color);
 
-    // Convert QColor to "r,g,b" string
-    QString color_to_string(QColor color);
+    // Parse #AARRGGBB / #RRGGBB / named color, QColor variant, or legacy "r,g,b".
+    QColor parse_color(const QVariant &value, const QColor &fallback = QColor());
 
-    // Convert "r,g,b" string to QColor
-    QColor string_to_color(QString color_string);
+    // Read a stored color, applying legacy_opacity_key only if the color lacked alpha.
+    QColor read_color(const QSettings &settings, const QString &key, const QColor &fallback,
+                      const QString &legacy_opacity_key = QString());
+
+    // Store a color as #AARRGGBB and drop any legacy separate opacity key.
+    void write_color(QSettings &settings, const QString &key, const QColor &color,
+                     const QString &legacy_opacity_key = QString());
 };
 
 // Blocks the signals in this thread (call before QApplication so every thread inherits the mask).

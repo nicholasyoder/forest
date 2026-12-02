@@ -35,6 +35,15 @@ SettingsBinder::SettingsBinder(const QString &organization, const QString &appli
     connect(qApp, &QCoreApplication::aboutToQuit, this, &SettingsBinder::flush);
 }
 
+SettingsBinder *SettingsBinder::for_applet(const QString &application, const QString &applet_path,
+                                           QObject *parent, const QString &group){
+    auto *binder = new SettingsBinder(QStringLiteral("Forest"), application, group, parent);
+    binder->set_callback([applet_path]{
+        miscutills::call_dbus_async(QStringLiteral("forest/panel/reloadappletsettings"), {applet_path});
+    });
+    return binder;
+}
+
 void SettingsBinder::bind(QWidget *widget, const QString &key, const QVariant &default_value,
                           const Converter &converter){
     QMetaProperty prop = widget->metaObject()->userProperty();
@@ -42,7 +51,15 @@ void SettingsBinder::bind(QWidget *widget, const QString &key, const QVariant &d
         qWarning() << "SettingsBinder: no notifying USER property on" << widget;
         return;
     }
-    bindings[widget] = {key, default_value, converter};
+    Converter effective = converter;
+    if (!effective.to_widget && !effective.to_stored && prop.metaType().id() == QMetaType::QColor) {
+        const QColor fallback = default_value.value<QColor>();
+        effective = {
+            [fallback](const QVariant &stored){ return QVariant(miscutills::parse_color(stored, fallback)); },
+            [](const QVariant &shown){ return QVariant(shown.value<QColor>().name(QColor::HexArgb)); },
+        };
+    }
+    bindings[widget] = {key, default_value, effective};
     QMetaMethod slot = metaObject()->method(metaObject()->indexOfSlot("control_changed()"));
     connect(widget, prop.notifySignal(), this, slot);
     connect(widget, &QObject::destroyed, this, [this, widget]{ bindings.remove(widget); });
@@ -54,17 +71,14 @@ void SettingsBinder::changed(QWidget *row, std::function<void(QSettings&)> write
     schedule(immediate);
 }
 
-void SettingsBinder::bind_color(ColorButton *button, const QString &color_key, const QString &opacity_key,
-                                const QColor &default_color){
+void SettingsBinder::bind_color(ColorButton *button, const QString &color_key,
+                                const QColor &default_color, const QString &legacy_opacity_key){
     bind_custom(button, &ColorButton::colorChanged,
         [=](QSettings &settings){
-            QColor color = miscutills::string_to_color(settings.value(color_key, miscutills::color_to_string(default_color)).toString());
-            color.setAlphaF(settings.value(opacity_key, default_color.alphaF()).toDouble());
-            button->setColor(color);
+            button->setColor(miscutills::read_color(settings, color_key, default_color, legacy_opacity_key));
         },
         [=](QSettings &settings){
-            settings.setValue(color_key, miscutills::color_to_string(button->color()));
-            settings.setValue(opacity_key, button->color().alphaF());
+            miscutills::write_color(settings, color_key, button->color(), legacy_opacity_key);
         });
 }
 

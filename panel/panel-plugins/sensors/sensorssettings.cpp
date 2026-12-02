@@ -8,7 +8,6 @@
 
 #include "colorbutton.h"
 #include "listwidget.h"
-#include "miscutills.h"
 #include "sensor/sensors.h"
 #include "sensorsconfig.h"
 #include "settingsbinder.h"
@@ -30,8 +29,7 @@ QList<settings_page*> SensorsSettings::pages()
                 temp_sensors.append({sensor_id(chip, feature),
                                      QString::fromStdString(feature.getLabel() + " (" + chip.getName() + ")")});
 
-    SettingsBinder *binder = new SettingsBinder("Forest", "Temperature Monitor", QString(), this);
-    binder->set_callback([]{ miscutills::call_dbus("forest/panel/reloadappletsettings", {QString(path)}); });
+    SettingsBinder *binder = SettingsBinder::for_applet("Temperature Monitor", path, this);
 
     settings_widget_group *general = new settings_widget_group("General");
     QComboBox *display_combo = new QComboBox;
@@ -123,7 +121,7 @@ QList<settings_page*> SensorsSettings::pages()
     binder->bind(margin_box, margin, margin_default);
     bars_group->add_child(new settings_widget("Margin", "", margin_box));
     ColorButton *back_color = new ColorButton;
-    binder->bind(back_color, backcolor, backcolor_default);
+    binder->bind_color(back_color, backcolor, backcolor_default);
     bars_group->add_child(new settings_widget("Background", "", back_color));
     page->add_child(bars_group);
 

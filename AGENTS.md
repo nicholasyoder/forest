@@ -147,7 +147,7 @@ All in `library/` (except `panel-library`). They're linked into each plugin modu
 - **`fileops`** — threaded copy/move/delete/trash with conflict dialogs (desktop)
 - **`mounts`** — `MountItem` / `MountsConfig` (`Mounts.conf`) JSON codecs, URI helpers, and `/org/forest/mounts` D-Bus constants (shared by `services-app`, the `devices` panel plugin, and `system-settings`)
 - **`volume`** (`volume_shared`) — `VolumeState` JSON codec, config keys, and `/org/forest/volume` D-Bus constants (shared by `services-app`, the `volume` panel plugin, and `volume-settings`)
-- **`panel-library`** (`panel/panel-library`) — shared widgets and interfaces for panel plugins (`panelpluginterface`, `panelbutton`, `popup`, `panelanchor`, `graphwidget`)
+- **`panel-library`** (`panel/panel-library`) — shared widgets and interfaces for panel plugins (`panelpluginterface`, `panelbutton`, `popup`, `panelanchor`, `graphwidget`, `graphmonitor`)
 
 Helper CMake functions in `cmake/ForestDeps.cmake` (e.g. `forest_link_flogger(target)`) link these static libs.
 

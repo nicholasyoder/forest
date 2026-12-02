@@ -3,7 +3,6 @@
 #include "batterysettings.h"
 #include "batteryconfig.h"
 
-#include "miscutills.h"
 #include "settingsbinder.h"
 
 #include <QCheckBox>
@@ -51,12 +50,8 @@ QList<settings_page *> BatterySettings::pages() {
         QStringLiteral("peripheral"), QStringLiteral("upower"), QStringLiteral("panel")
     });
 
-    auto *binder = new SettingsBinder(QStringLiteral("Forest"), QStringLiteral("Forest"),
-                                      QString(), this);
-    binder->set_callback([] {
-        miscutills::call_dbus(QStringLiteral("forest/panel/reloadappletsettings"),
-                              {QString::fromLatin1(batteryconfig::path)});
-    });
+    auto *binder = SettingsBinder::for_applet(QStringLiteral("Forest"),
+                                              QLatin1String(batteryconfig::path), this);
     connect(page, &settings_page::opened, binder, &SettingsBinder::load);
 
     auto *displayGroup = new settings_widget_group(tr("Display"));

@@ -3,6 +3,7 @@ Changelog
 ============
 
 * Unreleased
+  - Store panel monitor colours uniformly as `#AARRGGBB` (reading legacy colour formats safely) and keep CPU/Memory graph history when changing settings
   - Support opt-in hotkeys on the lock screen (enabled by default for volume and brightness keys, configurable per hotkey in Hotkeys settings)
   - Add native backlight brightness control via logind with built-in brightness hotkeys and a brightness slider on Displays → Display Configuration (replacing `brightnessctl`)
   - Replace the volume control's ALSA backend with libpulse (working through PipeWire), adding HDMI/Bluetooth output and microphone input controls, default device switching, percentage steps, and a services-app volume backend so volume keys work without the panel applet

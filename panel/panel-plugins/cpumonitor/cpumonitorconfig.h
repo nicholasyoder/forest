@@ -8,18 +8,11 @@
 // QSettings("Forest", "CPU Monitor") keys and defaults, shared by the applet and its settings page.
 namespace cpumonitorconfig {
 
+constexpr char settings_app[] = "CPU Monitor";
 constexpr char path[] = "desktop/panel/cpumonitor"; // must match cpumonitor.json's "settings"
-constexpr char backgroundcolor[] = "backgroundcolor";
-constexpr char backgroundopacity[] = "backgroundopacity";
-inline const QColor backgroundcolor_default = Qt::black;
 constexpr char foregroundcolor[] = "foregroundcolor";
-constexpr char foregroundopacity[] = "foregroundopacity";
+constexpr char foregroundopacity[] = "foregroundopacity"; // legacy; removed once saved as #AARRGGBB
 inline const QColor foregroundcolor_default = Qt::green;
-constexpr char updateinterval[] = "updateinterval";
-constexpr int updateinterval_default = 500;
-constexpr char command[] = "command";
-constexpr char width[] = "width";
-constexpr int width_default = 40;
 
 }
 

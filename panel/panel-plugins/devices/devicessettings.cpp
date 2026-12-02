@@ -3,7 +3,6 @@
 #include "devicessettings.h"
 #include "devicesconfig.h"
 
-#include "miscutills.h"
 #include "mountitem.h"
 #include "settingsbinder.h"
 
@@ -19,12 +18,8 @@ QList<settings_page *> DevicesSettings::pages() {
         QStringLiteral("panel"), QStringLiteral("popup")
     });
 
-    auto *binder = new SettingsBinder(QStringLiteral("Forest"), QStringLiteral("Forest"),
-                                      QString(), this);
-    binder->set_callback([] {
-        miscutills::call_dbus(QStringLiteral("forest/panel/reloadappletsettings"),
-                              {QString::fromLatin1(devicesconfig::path)});
-    });
+    auto *binder = SettingsBinder::for_applet(QStringLiteral("Forest"),
+                                              QLatin1String(devicesconfig::path), this);
     connect(page, &settings_page::opened, binder, &SettingsBinder::load);
 
     auto *popupGroup = new settings_widget_group(tr("Popup"));
