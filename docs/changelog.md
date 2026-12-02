@@ -3,6 +3,8 @@ Changelog
 ============
 
 * Unreleased
+  - Ship Forest's own portal configuration (`forest-portals.conf`) routing screen sharing and screenshots to `xdg-desktop-portal-wlr`, plus a native Qt screen/window share picker (`forest-share-picker`) with live previews
+  - Fix global hotkeys failing to rebind after `xdg-desktop-portal` restarts
   - Add popups to the CPU and Memory monitors with overall, per-core, and RAM/swap graphs, and add per-sensor temperature graphs to the Sensors popup (#28)
   - Store panel monitor colours uniformly as `#AARRGGBB` (reading legacy colour formats safely) and keep CPU/Memory graph history when changing settings
   - Support opt-in hotkeys on the lock screen (enabled by default for volume and brightness keys, configurable per hotkey in Hotkeys settings)

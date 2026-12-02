@@ -20,8 +20,6 @@ Pairs with Biome 0.5.0 (data-control, for the clipboard manager).
   support (Biome 0.5.0).
 - **Deliberate `org.forest` API** ([detail](review-2026-11.md#forest-dbus)). Scriptable
   slots only, interface names, shared constants, async calls.
-- **Forest-owned portal config** ([detail](review-2026-11.md#portal-config)). Enables
-  screen sharing via xdg-desktop-portal-wlr. Pairs with Biome 0.5.0.
 
 ## 0.14.0 — panel
 

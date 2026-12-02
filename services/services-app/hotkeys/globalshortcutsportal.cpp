@@ -83,24 +83,25 @@ QDBusMessage portalCall(const QString &method) {
 
 } // namespace
 
-// xdg-desktop-portal >= 1.19 rejects GlobalShortcuts from host apps without an app ID (no flatpak/systemd app scope).
-// D-Bus keeps per-connection ordering, so sending this first is enough.
-static void registerHostAppId() {
+// xdg-desktop-portal >= 1.19 rejects GlobalShortcuts from host apps without an app ID,
+// and caches an empty app ID permanently if CreateSession arrives before Register finishes.
+static void registerHostAppId(QObject *context, std::function<void(bool ok)> done) {
     QDBusMessage call = QDBusMessage::createMethodCall(kBusService, kObjectPath,
         QStringLiteral("org.freedesktop.host.portal.Registry"), QStringLiteral("Register"));
     call << QStringLiteral("org.forest.Forest") << QVariantMap();
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call));
-    QObject::connect(watcher, &QDBusPendingCallWatcher::finished, [](QDBusPendingCallWatcher *w) {
+    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(call), context);
+    QObject::connect(watcher, &QDBusPendingCallWatcher::finished, context,
+            [done = std::move(done)](QDBusPendingCallWatcher *w) {
         QDBusPendingReply<> reply = *w;
-        // Qt registers the same ID too; whichever loses gets "already associated".
-        if (reply.isError() && !reply.error().message().contains(QLatin1String("already associated")))
+        const bool already = reply.isError() && reply.error().message().contains(QLatin1String("already associated"));
+        if (reply.isError() && !already)
             qWarning() << "GlobalShortcutsPortal: app id registration failed:" << reply.error().message();
         w->deleteLater();
+        done(!reply.isError() || already);
     });
 }
 
 GlobalShortcutsPortal::GlobalShortcutsPortal(QObject *parent) : QObject(parent) {
-    registerHostAppId();
     qDBusRegisterMetaType<PortalShortcutSpec>();
     qDBusRegisterMetaType<QList<PortalShortcutSpec>>();
 
@@ -124,9 +125,11 @@ GlobalShortcutsPortal::GlobalShortcutsPortal(QObject *parent) : QObject(parent) 
         QDBusServiceWatcher::WatchForOwnerChange, this);
     connect(watcher, &QDBusServiceWatcher::serviceOwnerChanged, this,
             [this](const QString &, const QString &oldOwner, const QString &newOwner) {
-        // Ignore "" -> owner: our own CreateSession may be what activated it.
+        // Ignore "" -> owner: our own Register/CreateSession may be what activated it.
         if (!oldOwner.isEmpty()) {
             qWarning() << "GlobalShortcutsPortal: portal went away";
+            m_appIdRegistered = false;
+            ++m_portalGen;
             setSessionHandle(QDBusObjectPath());
             // Their Responses will never arrive.
             for (PortalRequest *request : findChildren<PortalRequest *>(Qt::FindDirectChildrenOnly))
@@ -134,7 +137,6 @@ GlobalShortcutsPortal::GlobalShortcutsPortal(QObject *parent) : QObject(parent) 
             emit sessionLost();
         }
         if (!newOwner.isEmpty()) {
-            registerHostAppId();
             emit portalAvailable();
         }
     });
@@ -183,6 +185,22 @@ void GlobalShortcutsPortal::sendRequest(const QDBusMessage &call, const QString 
 }
 
 void GlobalShortcutsPortal::createSession(std::function<void(bool ok)> onReady) {
+    if (!m_appIdRegistered) {
+        const quint64 gen = m_portalGen;
+        registerHostAppId(this, [this, gen, onReady = std::move(onReady)](bool ok) mutable {
+            if (!ok || gen != m_portalGen) {
+                onReady(false);
+                return;
+            }
+            m_appIdRegistered = true;
+            sendCreateSession(std::move(onReady));
+        });
+        return;
+    }
+    sendCreateSession(std::move(onReady));
+}
+
+void GlobalShortcutsPortal::sendCreateSession(std::function<void(bool ok)> onReady) {
     const QString handleToken = newHandleToken();
     const QString sessionToken = newHandleToken();
     QVariantMap options;

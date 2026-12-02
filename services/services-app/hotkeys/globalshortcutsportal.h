@@ -48,8 +48,11 @@ private:
 
     // Also moves the Session::Closed subscription to the new handle.
     void setSessionHandle(const QDBusObjectPath &handle);
+    void sendCreateSession(std::function<void(bool ok)> onReady);
 
     QDBusObjectPath m_sessionHandle;
+    bool m_appIdRegistered = false;
+    quint64 m_portalGen = 0;
 };
 
 #endif // GLOBALSHORTCUTSPORTAL_H
