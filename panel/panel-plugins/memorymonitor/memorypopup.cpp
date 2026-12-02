@@ -12,8 +12,7 @@
 namespace {
 
 constexpr int kPopupWidth = 340;
-constexpr int kRamGraphHeight = 56;
-constexpr int kSwapGraphHeight = 46;
+constexpr int kGraphHeight = 52;
 
 QFrame *makeGraphFrame(graphwidget *graph, int height, QWidget *parent)
 {
@@ -88,7 +87,7 @@ MemoryPopup::MemoryPopup(QWidget *parent) : QWidget(parent)
 
     m_ramGraph = new graphwidget(ramCard);
     m_ramGraph->setupgraphs({m_ramColor}, m_bgColor);
-    ramLayout->addWidget(makeGraphFrame(m_ramGraph, kRamGraphHeight, ramCard));
+    ramLayout->addWidget(makeGraphFrame(m_ramGraph, kGraphHeight, ramCard));
     root->addWidget(ramCard);
 
     auto *swapCard = new QFrame(this);
@@ -117,7 +116,7 @@ MemoryPopup::MemoryPopup(QWidget *parent) : QWidget(parent)
 
     m_swapGraph = new graphwidget(swapCard);
     m_swapGraph->setupgraphs({m_swapColor}, m_bgColor);
-    m_swapGraphFrame = makeGraphFrame(m_swapGraph, kSwapGraphHeight, swapCard);
+    m_swapGraphFrame = makeGraphFrame(m_swapGraph, kGraphHeight, swapCard);
     swapLayout->addWidget(m_swapGraphFrame);
     root->addWidget(swapCard);
 }
