@@ -5,6 +5,8 @@
 
 #include "graphmonitor.h"
 
+class MemoryPopup;
+
 class memmon : public GraphMonitor
 {
     Q_OBJECT
@@ -17,10 +19,12 @@ public:
 protected:
     QList<QColor> loadSeriesSettings(const QSettings &settings) override;
     QList<qreal> sample() override;
+    QWidget *createPopupContent() override;
 
 private:
     enum class SwapBehavior { Disabled, Combine, Separate };
     SwapBehavior swapbehavior = SwapBehavior::Combine;
+    MemoryPopup *popupContent = nullptr;
 };
 
 #endif // MEMMON_H

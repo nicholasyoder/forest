@@ -1,6 +1,8 @@
 add_library(cpumonitor MODULE
     cpumon.cpp
     cpumon.h
+    cpupopup.cpp
+    cpupopup.h
     cpumonitorconfig.h
 )
 

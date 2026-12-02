@@ -16,8 +16,6 @@ rather than designing it here ahead of time. Small fixes don't need a plan doc.
 
 Pairs with Biome 0.5.0 (data-control, for the clipboard manager).
 
-- **System monitor popups** (#28). Popups for CPU/memory monitors with
-  per-core and RAM/swap graphs, and per-sensor graphs for `sensors`.
 - **Clipboard manager.** Clipboard history; needs Biome's data-control
   support (Biome 0.5.0).
 - **Deliberate `org.forest` API** ([detail](review-2026-11.md#forest-dbus)). Scriptable

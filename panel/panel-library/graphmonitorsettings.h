@@ -43,7 +43,7 @@ inline settings_widget_group *make_behavior_group(SettingsBinder *binder)
     auto *command_edit = new QLineEdit;
     command_edit->setPlaceholderText("e.g. lxtask");
     binder->bind(command_edit, cfg::command, QString());
-    behavior->add_child(new settings_widget("Click command", "Run when the graph is clicked", command_edit));
+    behavior->add_child(new settings_widget("Monitor command", "Button in the popup to launch an app", command_edit));
 
     return behavior;
 }
