@@ -6,9 +6,16 @@
 #include <QSettings>
 
 #include "memorymonitorconfig.h"
+#include "memorypopup.h"
 #include "miscutills.h"
 
 memmon::memmon() : GraphMonitor(QLatin1String(memorymonitorconfig::settings_app)) {}
+
+QWidget *memmon::createPopupContent()
+{
+    popupContent = new MemoryPopup;
+    return popupContent;
+}
 
 QList<QColor> memmon::loadSeriesSettings(const QSettings &settings)
 {
@@ -17,6 +24,9 @@ QList<QColor> memmon::loadSeriesSettings(const QSettings &settings)
                                                    cfg::ramcolor_default, cfg::ramopacity);
     const QColor swapcolor = miscutills::read_color(settings, cfg::swapcolor,
                                                     cfg::swapcolor_default, cfg::swapopacity);
+
+    if (popupContent)
+        popupContent->setColors(ramcolor, swapcolor, backgroundColor());
 
     const QString sbehavior = settings.value(cfg::swapbehavior, cfg::swap_combine).toString();
     SwapBehavior next = SwapBehavior::Combine;
@@ -43,6 +53,7 @@ QList<qreal> memmon::sample()
 
     // Parsed by key, not line position; values are in kB.
     double memtotal = 0, memfree = 0, swaptotal = 0, swapfree = 0;
+    double buffers = 0, cached = 0, sreclaimable = 0;
     // readAll(): atEnd() is true up front for /proc files (reported size 0).
     for (const QByteArray &line : file.readAll().split('\n')) {
         const qsizetype colon = line.indexOf(':');
@@ -52,8 +63,17 @@ QList<qreal> memmon::sample()
         const double value = line.mid(colon + 1).trimmed().split(' ').value(0).toDouble();
         if (key == "MemTotal") memtotal = value;
         else if (key == "MemAvailable") memfree = value;
+        else if (key == "Buffers") buffers = value;
+        else if (key == "Cached") cached = value;
+        else if (key == "SReclaimable") sreclaimable = value;
         else if (key == "SwapTotal") swaptotal = value;
         else if (key == "SwapFree") swapfree = value;
+    }
+
+    if (popupContent) {
+        const MemorySample s{memtotal, memfree, buffers + cached + sreclaimable, swaptotal, swapfree};
+        if (popupContent->addSample(s))
+            adjustPopupSize();
     }
 
     auto fraction = [](double total, double free) { return total > 0 ? (total - free) / total : 0.0; };

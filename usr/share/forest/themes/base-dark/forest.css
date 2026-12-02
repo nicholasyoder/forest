@@ -22,3 +22,7 @@
 #deviceUsageBar, #batteryBar {
     background: palette(light);
 }
+
+#monitorGraphFrame {
+    border-color: palette(light);
+}

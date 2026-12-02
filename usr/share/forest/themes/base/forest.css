@@ -253,12 +253,12 @@ QScrollArea {
     padding: 4px 6px 2px 6px;
 }
 
-#devicesEmptyLabel, #batteryEmptyLabel, #volumeEmptyLabel {
+#devicesEmptyLabel, #batteryEmptyLabel, #volumeEmptyLabel, #monitorEmptyLabel {
     color: palette(placeholder-text);
     padding: 14px 8px;
 }
 
-#devicesList, #batteryList, #volumeList {
+#devicesList, #batteryList, #volumeList, #monitorList {
     background: transparent;
 }
 
@@ -266,14 +266,50 @@ QScrollArea {
     border: 1px solid transparent;
 }
 
-#deviceName, #batteryName, #batteryPercent, #volumeName, #volumePercent {
+#monitorRow {
+    border: none;
+}
+
+#deviceName, #batteryName, #batteryPercent, #volumeName, #volumePercent, #monitorTitle, #monitorValue, #monitorSectionHeader {
     font-weight: bold;
     font-size: 9.5pt;
 }
 
-#deviceSubtitle, #batterySubtitle {
+#monitorSectionHeader {
+    padding: 6px 6px 0px 6px;
+}
+
+#monitorSectionHeader[first="true"] {
+    padding-top: 2px;
+}
+
+#deviceSubtitle, #batterySubtitle, #monitorSubtitle {
     font-size: 8.5pt;
     color: palette(placeholder-text);
+}
+
+#monitorItemTitle, #monitorItemValue {
+    font-weight: bold;
+    font-size: 8.5pt;
+}
+
+#monitorValue[level="warning"], #monitorItemValue[level="warning"] {
+    color: rgb(225, 160, 40);
+}
+
+#monitorValue[level="critical"], #monitorItemValue[level="critical"] {
+    color: rgb(215, 65, 65);
+}
+
+#monitorGraphFrame {
+    border: 1px solid palette(mid);
+}
+
+#monitorCommandButton {
+    border: 1px solid transparent;
+    color: palette(text);
+    padding: 5px 10px;
+    margin: 2px 6px 2px 6px;
 }
 
 #deviceUsageBar, #batteryBar {

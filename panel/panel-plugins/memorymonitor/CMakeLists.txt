@@ -1,6 +1,8 @@
 add_library(memorymonitor MODULE
     memmon.cpp
     memmon.h
+    memorypopup.cpp
+    memorypopup.h
     memorymonitorconfig.h
 )
 

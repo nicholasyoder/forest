@@ -1,11 +1,13 @@
 add_library(sensors MODULE
     sensorwidget.cpp
     sensorbar.cpp
+    sensorspopup.cpp
     sensor/sensors.cpp
     sensor/chip.cpp
     sensor/feature.cpp
     sensorwidget.h
     sensorbar.h
+    sensorspopup.h
     sensorsconfig.h
     sensor/sensors.h
     sensor/chip.h

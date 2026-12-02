@@ -3,7 +3,11 @@
 #ifndef CPUMON_H
 #define CPUMON_H
 
+#include <QHash>
+
 #include "graphmonitor.h"
+
+class CpuPopup;
 
 class cpumon : public GraphMonitor
 {
@@ -17,10 +21,20 @@ public:
 protected:
     QList<QColor> loadSeriesSettings(const QSettings &settings) override;
     QList<qreal> sample() override;
+    QWidget *createPopupContent() override;
+    void onPopupAboutToShow() override;
 
 private:
-    unsigned long long oldvalue = 0;
-    unsigned long long oldtotal = 0;
+    struct CpuCounters {
+        unsigned long long usage = 0;
+        unsigned long long total = 0;
+    };
+
+    void updatePopupSubtitle();
+
+    CpuCounters prevTotal;
+    QHash<int, CpuCounters> prevCores;
+    CpuPopup *popupContent = nullptr;
 };
 
 #endif // CPUMON_H

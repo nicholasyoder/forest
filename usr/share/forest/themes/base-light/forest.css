@@ -22,3 +22,11 @@
 #deviceUsageBar, #batteryBar {
     background: palette(dark);
 }
+
+#monitorValue[level="warning"], #monitorItemValue[level="warning"] {
+    color: rgb(185, 115, 0);
+}
+
+#monitorValue[level="critical"], #monitorItemValue[level="critical"] {
+    color: rgb(200, 45, 45);
+}

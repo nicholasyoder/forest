@@ -3,6 +3,7 @@
 #include "sensorwidget.h"
 #include "miscutills.h"
 #include "sensorsconfig.h"
+#include "sensorspopup.h"
 #include <QSettings>
 #include <QGenericPlugin>
 
@@ -31,12 +32,26 @@ void SensorWidget::setupPlug(QBoxLayout *layout, QList<QAction*> itemlist){
     pbutton->setLayout(hlayout);
     layout->addWidget(pbutton);
 
-    mLabelInfo=new QLabel;
-    mLabelInfo->setAlignment(Qt::AlignCenter);
+    popupContent = new SensorsPopup;
+    QList<SensorDescriptor> descriptors;
+    for (const Chip &chip : mDetectedChips) {
+        for (const Feature &feature : chip.getFeatures()) {
+            if (feature.getType() != SENSORS_FEATURE_TEMP)
+                continue;
+            descriptors.append({
+                sensorsconfig::sensor_id(chip, feature),
+                QString::fromStdString(chip.getName()),
+                QString::fromStdString(feature.getLabel())
+            });
+        }
+    }
+    popupContent->setSensors(descriptors);
+
     QVBoxLayout *vlayout = new QVBoxLayout;
-    vlayout->addWidget(mLabelInfo);
+    vlayout->setContentsMargins(0, 0, 0, 0);
+    vlayout->addWidget(popupContent);
     popupbox = new popup(vlayout, pbutton, CenteredOnWidget);
-    connect(pbutton, &panelbutton::leftclicked, this, &SensorWidget::showpopupnow);
+    connect(pbutton, &panelbutton::leftclicked, this, &SensorWidget::togglePopup);
 
     pmenu = new QMenu;
     pmenu->addActions(itemlist);
@@ -46,6 +61,15 @@ void SensorWidget::setupPlug(QBoxLayout *layout, QList<QAction*> itemlist){
     connect(timer,SIGNAL(timeout()),this,SLOT(updateSensor()));
 
     loadSettings();
+}
+
+void SensorWidget::closePlug(){
+    if (timer)
+        timer->stop();
+    if (popupbox)
+        popupbox->closepopup();
+    this->close();
+    deleteLater();
 }
 
 void SensorWidget::paintEvent(QPaintEvent *){
@@ -77,8 +101,11 @@ void SensorWidget::loadSettings(){
     barwidth = settings.value(cfg::barwidth, cfg::barwidth_default).toInt();
     barspacing = settings.value(cfg::barspacing, cfg::barspacing_default).toInt();
     margin = settings.value(cfg::margin, cfg::margin_default).toInt();
-    maxtemp = settings.value(cfg::maxtemp, cfg::maxtemp_default).toInt();
+    maxtemp = qMax(1, settings.value(cfg::maxtemp, cfg::maxtemp_default).toInt());
     backcolor = miscutills::read_color(settings, cfg::backcolor, cfg::backcolor_default);
+
+    if (popupContent)
+        popupContent->configure(backcolor, maxtemp, warningtemp, criticaltemp, mFahrenheit, mTimeUpdat);
 
     bool showbars = displaytype == cfg::display_bars;
     setVisible(!showbars);
@@ -100,20 +127,19 @@ QString SensorWidget::formatTemp(double celsius){
                        : QString::number(int(celsius)) + QChar(0x00B0) + "C";
 }
 
-void SensorWidget::showpopupnow(){
-    buildpopup = true;
-    updateSensor();
-    buildpopup = false;
-    popupbox->showpopup();
+void SensorWidget::togglePopup(){
+    if (!popupbox)
+        return;
+    if (popupbox->isVisible())
+        popupbox->closepopup();
+    else
+        popupbox->showpopup();
 }
 
 void SensorWidget::updateSensor(){
     temps.clear();
-    // Values are only read for what's displayed; the popup lists every sensor.
-    const bool popupshown = buildpopup || popupbox->isVisible();
-    QString popuptext = "<table cellspacing='0' cellpadding='3'>";
 
-    int index=-1;
+    int index = -1;
     bool shownfound = false;
     bool anysensor = false;
 
@@ -124,33 +150,22 @@ void SensorWidget::updateSensor(){
                 continue;
             index++;
             anysensor = true;
-            QString id = sensorsconfig::sensor_id(mDetectedChips[i], features[j]);
-            const bool wantbar = displaytype == sensorsconfig::display_bars && !hiddenbars.contains(id);
-            const bool wanticon = index == 0 || (!shownfound && id == shownsensor);
-            if (!popupshown && !wantbar && !wanticon)
-                continue;
+            const QString id = sensorsconfig::sensor_id(mDetectedChips[i], features[j]);
+            const double curTemp = features[j].getValue(SENSORS_SUBFEATURE_TEMP_INPUT);
 
-            double curTemp = features[j].getValue(SENSORS_SUBFEATURE_TEMP_INPUT);
+            if (popupContent)
+                popupContent->addReading(id, curTemp);
 
-            if (popupshown){
-                QString border = (index != 0) ? "style='border-top: 1px solid #aaa;'" : "";
-                popuptext += "<tr><td "+border+">"+QString::fromStdString(features[j].getLabel())+"</td><td "+border+">&nbsp;&nbsp;&nbsp;</td>"
-                             "<td "+border+">"+formatTemp(curTemp)+"</td></tr>";
-            }
-            if (wantbar)
+            if (displaytype == sensorsconfig::display_bars && !hiddenbars.contains(id))
                 temps.append(int(curTemp));
 
             // First sensor until the chosen one turns up.
-            if (wanticon){
+            if (index == 0 || (!shownfound && id == shownsensor)){
                 shownfound = id == shownsensor;
                 iconTemp = curTemp;
             }
         }
     }
-    popuptext += "</table>";
-
-    if (popupshown)
-        mLabelInfo->setText(anysensor ? popuptext : "No temperature sensors");
 
     if (displaytype == sensorsconfig::display_bars){
         if (barlist.size() != temps.size()){

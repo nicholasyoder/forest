@@ -3,7 +3,6 @@
 #include "memorymonitorsettings.h"
 
 #include <QComboBox>
-#include <QTimer>
 
 #include "colorbutton.h"
 #include "graphmonitorsettings.h"
@@ -36,17 +35,6 @@ QList<settings_page*> MemoryMonitorSettings::pages()
     binder->bind_color(swap_color, swapcolor, swapcolor_default, swapopacity);
     colors->add_child(new settings_widget("Swap", "", swap_color));
     graphmonitorsettings::add_background_color_row(colors, binder);
-
-    // Only a separate swap graph uses its own color.
-    // Deferred: on first open, opened (and the load) runs before the rows exist, and showing
-    // a parentless control opens it as a window.
-    auto sync_swap_color = [swap_combo, swap_color]{
-        QTimer::singleShot(0, swap_color, [swap_combo, swap_color]{
-            swap_color->setVisible(swap_combo->currentData().toString() == swap_separate);
-        });
-    };
-    connect(swap_combo, &QComboBox::currentIndexChanged, swap_color, sync_swap_color);
-    connect(page, &settings_page::opened, swap_color, sync_swap_color);
 
     page->add_child(swap);
     page->add_child(colors);

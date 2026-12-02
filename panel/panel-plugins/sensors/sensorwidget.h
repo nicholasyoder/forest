@@ -18,6 +18,8 @@
 #include "panelbutton.h"
 #include "sensorbar.h"
 
+class SensorsPopup;
+
 class SensorWidget : public QLabel, panelpluginterface
 {
     Q_OBJECT
@@ -30,7 +32,7 @@ public:
 
     //begin plugininterface
     void setupPlug(QBoxLayout *layout, QList<QAction*> itemlist);
-    void closePlug(){this->close(); deleteLater();}
+    void closePlug();
     void reloadSettings(){ loadSettings(); }
     //end plugininterface
 
@@ -38,18 +40,17 @@ private slots:
     void paintEvent(QPaintEvent *);
     void updateSensor();
     void loadSettings();
-    void showpopupnow();
+    void togglePopup();
     double celsius2fahrenheit(double celsius);
 
 private:
     QString formatTemp(double celsius);
-    bool buildpopup = false;
 
 private:
-    panelbutton *pbutton;
-    QLabel *mLabelInfo;
-    QFrame *bars;
-    QBoxLayout *barlayout;
+    panelbutton *pbutton = nullptr;
+    SensorsPopup *popupContent = nullptr;
+    QFrame *bars = nullptr;
+    QBoxLayout *barlayout = nullptr;
     QList<SensorBar*> barlist;
     popup *popupbox = nullptr;
     QMenu *pmenu = nullptr;
@@ -57,8 +58,8 @@ private:
     Sensors *mSensors = nullptr;
     std::vector<Chip> mDetectedChips;
 
-    bool mFahrenheit;
-    int  mTimeUpdat;
+    bool mFahrenheit = false;
+    int  mTimeUpdat = 3000;
     QString shownsensor;
     double iconTemp = 0;
     QString displaytype;
@@ -68,7 +69,7 @@ private:
     int barspacing = 0;
     int margin = 0;
     int maxtemp = 0;
-    QTimer *timer;
+    QTimer *timer = nullptr;
     QList<int> temps;
     QStringList hiddenbars;
     QColor backcolor;
