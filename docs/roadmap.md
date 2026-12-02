@@ -16,8 +16,6 @@ rather than designing it here ahead of time. Small fixes don't need a plan doc.
 
 Pairs with Biome 0.5.0 (data-control, for the clipboard manager).
 
-- **Shared monitor base** ([detail](review-2026-11.md#graph-monitor)). One `GraphMonitor`
-  for cpu/memory, one colour format. Before #28.
 - **System monitor popups** (#28). Popups for CPU/memory monitors with
   per-core and RAM/swap graphs, and per-sensor graphs for `sensors`.
 - **Clipboard manager.** Clipboard history; needs Biome's data-control

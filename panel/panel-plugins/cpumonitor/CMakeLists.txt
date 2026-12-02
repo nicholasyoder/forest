@@ -17,3 +17,4 @@ forest_add_applet_settings(cpumonitor
     cpumonitorsettings.h
     cpumonitorconfig.h
 )
+target_include_directories(cpumonitor-settings PRIVATE ${CMAKE_SOURCE_DIR}/panel/panel-library)

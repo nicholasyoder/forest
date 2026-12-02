@@ -10,8 +10,9 @@ class graphwidget : public QWidget
     Q_OBJECT
 
 public slots:
-    void setupgraphs(int numberofgraphs, QList<QColor> gcolors, QList<qreal> gopacitys, QColor gbackcolor, qreal gbackopacity);
-    void updategraph(QList<qreal> newvalues);
+    void setupgraphs(const QList<QColor> &gcolors, const QColor &gbackcolor);
+    void updategraph(const QList<qreal> &newvalues);
+    void clear();
 
 protected:
     void paintEvent(QPaintEvent *) override;
@@ -23,9 +24,7 @@ private:
     // Per graph, oldest first, one sample per logical pixel of width.
     QList<QList<qreal>> samples;
     QList<QColor> colors;
-    QList<qreal> opacitys;
     QColor backcolor;
-    qreal backopacity = 1;
 };
 
 #endif // GRAPHWIDGET_H

@@ -3,24 +3,9 @@
 #ifndef CPUMON_H
 #define CPUMON_H
 
-#include <QWidget>
-#include <QMap>
-#include <QSettings>
-#include <QTimer>
-#include <QPainter>
-#include <QFile>
-#include <QMenu>
-#include <QMouseEvent>
-#include <QtDBus>
-#include <QStylePainter>
-#include <QStyleOptionButton>
+#include "graphmonitor.h"
 
-#include "panelpluginterface.h"
-#include "panelbutton.h"
-#include "popup.h"
-#include "graphwidget.h"
-
-class cpumon : public panelbutton, panelpluginterface
+class cpumon : public GraphMonitor
 {
     Q_OBJECT
     Q_PLUGIN_METADATA(IID "forest.panel.cpumonitor.plugin" FILE "cpumonitor.json")
@@ -28,26 +13,14 @@ class cpumon : public panelbutton, panelpluginterface
 
 public:
     cpumon();
-    ~cpumon();
 
-    //begin plugininterface
-    void setupPlug(QBoxLayout *layout, QList<QAction*> itemlist);
-    void closePlug(){this->close(); deleteLater();}
-    void reloadSettings(){ loadsettings(); }
-    //end plugininterface
-
-private slots:
-    void loadsettings();
-    void updatecpu();
-    void runcommand();
+protected:
+    QList<QColor> loadSeriesSettings(const QSettings &settings) override;
+    QList<qreal> sample() override;
 
 private:
-    QSettings *settings = nullptr;
-    graphwidget *gwidget;
-    QMenu *pmenu = nullptr;
-    QTimer *refreshtimer = new QTimer(this);
-    QString clickedcommand;
     unsigned long long oldvalue = 0;
     unsigned long long oldtotal = 0;
 };
+
 #endif // CPUMON_H

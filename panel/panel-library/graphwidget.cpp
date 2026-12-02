@@ -6,17 +6,16 @@
 #include <QPainterPath>
 #include <cmath>
 
-void graphwidget::setupgraphs(int numberofgraphs, QList<QColor> gcolors, QList<qreal> gopacitys, QColor gbackcolor, qreal gbackopacity)
+void graphwidget::setupgraphs(const QList<QColor> &gcolors, const QColor &gbackcolor)
 {
-    samples = QList<QList<qreal>>(numberofgraphs);
+    if (samples.size() != gcolors.size())
+        samples = QList<QList<qreal>>(gcolors.size());
     colors = gcolors;
-    opacitys = gopacitys;
     backcolor = gbackcolor;
-    backopacity = gbackopacity;
     update();
 }
 
-void graphwidget::updategraph(QList<qreal> newvalues)
+void graphwidget::updategraph(const QList<qreal> &newvalues)
 {
     if (newvalues.count() != samples.count()) return;
 
@@ -25,6 +24,13 @@ void graphwidget::updategraph(QList<qreal> newvalues)
         samples[i].append(std::isfinite(v) ? qBound(0.0, v, 1.0) : 0.0);
     }
     trim();
+    update();
+}
+
+void graphwidget::clear()
+{
+    for (QList<qreal> &s : samples)
+        s.clear();
     update();
 }
 
@@ -43,7 +49,6 @@ void graphwidget::resizeEvent(QResizeEvent *)
 void graphwidget::paintEvent(QPaintEvent *)
 {
     QPainter painter(this);
-    painter.setOpacity(backopacity);
     painter.fillRect(rect(), backcolor);
     painter.setRenderHint(QPainter::Antialiasing);
 
@@ -64,7 +69,6 @@ void graphwidget::paintEvent(QPaintEvent *)
         path.lineTo(w, h);
         path.closeSubpath();
 
-        painter.setOpacity(opacitys.value(g, 1));
         painter.fillPath(path, colors.value(g));
     }
 }

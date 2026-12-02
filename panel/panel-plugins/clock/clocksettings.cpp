@@ -6,7 +6,6 @@
 #include <QComboBox>
 
 #include "clockconfig.h"
-#include "miscutills.h"
 #include "settingsbinder.h"
 
 QList<settings_page*> ClockSettings::pages()
@@ -14,8 +13,7 @@ QList<settings_page*> ClockSettings::pages()
     settings_page *page = new settings_page(clockconfig::path, "Clock", "preferences-system-time");
     page->set_keywords({"time", "format", "12-hour", "24-hour", "am", "pm", "seconds"});
 
-    SettingsBinder *binder = new SettingsBinder("Forest", "Clock", QString(), this);
-    binder->set_callback([]{ miscutills::call_dbus("forest/panel/reloadappletsettings", {QString(clockconfig::path)}); });
+    SettingsBinder *binder = SettingsBinder::for_applet("Clock", clockconfig::path, this);
     connect(page, &settings_page::opened, binder, &SettingsBinder::load);
 
     QComboBox *format_combo = new QComboBox;

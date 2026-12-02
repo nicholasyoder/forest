@@ -17,3 +17,4 @@ forest_add_applet_settings(memorymonitor
     memorymonitorsettings.h
     memorymonitorconfig.h
 )
+target_include_directories(memorymonitor-settings PRIVATE ${CMAKE_SOURCE_DIR}/panel/panel-library)
