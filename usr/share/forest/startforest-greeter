@@ -1,0 +1,14 @@
+#!/bin/sh
+
+# Hide VT cursor and clear console; ?25l persists across greetd's term_clear().
+printf '\033[?25l\033[H\033[2J'
+
+if [ "$#" -eq 0 ]; then
+	set -- /usr/bin/biome -s /usr/bin/forest-greeter
+fi
+
+# Keep compositor/greeter output off the VT so nothing flashes on exit.
+if command -v systemd-cat >/dev/null 2>&1; then
+	exec systemd-cat -t biome-greeter "$@"
+fi
+exec "$@" >/dev/null 2>&1

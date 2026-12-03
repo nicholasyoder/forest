@@ -6,6 +6,7 @@ Changelog
   - Fix screen and window captures on rotated or flipped monitors, fractional-scale region crops, and mid-capture resizes; screenshots now save atomically with private (`0600`) permissions and show a thumbnail with an Open action in their notification
   - Paint a contrasting blurred shadow behind the login and lock screen clock so it stays legible over any wallpaper in both light and dark themes
   - Harden the session manager and lock screen: `forest-session` no longer drops on Wayland disconnects, starts `forest-session.target` only after `WAYLAND_DISPLAY` and `DISPLAY` are exported without clobbering another active VT's session, and `forest-lockscreen` disables core dumps and ptrace
+  - Smooth out the login transition: `forest-greeter` now fades to black over a clean console with no TTY text flash, and desktop startup completes faster before fading in
 
 * Release 0.13.0 - 2026-12-02
   - Tighten the `org.forest` D-Bus API to export only intentional methods on named interfaces and make internal shell/settings calls asynchronous

@@ -3,15 +3,18 @@
 #include "greeter.h"
 
 #include <QApplication>
+#include <QEvent>
 #include <QHBoxLayout>
 #include <QProcess>
 #include <QSettings>
 #include <QPushButton>
+#include <QTimer>
 #include <QDebug>
 #include <QWindow>
 
 #include <LayerShellQt/Window>
 
+#include "layeroverlay.h"
 #include "loginui.h"
 #include "screenset.h"
 
@@ -23,6 +26,11 @@ Greeter::Greeter(QObject *parent)
     connect(m_client, &GreetdClient::authSucceeded, this, &Greeter::onAuthSucceeded);
     connect(m_client, &GreetdClient::authFailed, this, &Greeter::onAuthFailed);
     connect(m_client, &GreetdClient::sessionStarted, this, [this]() {
+        if (m_finishing)
+            return;
+        m_finishing = true;
+        qApp->installEventFilter(this);
+
         QSettings settings("Forest", "Forest");
         settings.setValue("greeter/last_user", m_currentUsername);
         int idx = m_passwordView->sessionIndex();
@@ -30,7 +38,19 @@ Greeter::Greeter(QObject *parent)
         if (idx >= 0 && idx < sessions.size())
             settings.setValue("greeter/last_session", sessions.at(idx).exec);
         settings.sync();
-        QApplication::quit();
+
+        // Fade to black over the greeter (220ms + 2 warmup ticks) before exiting.
+        QApplication::setOverrideCursor(Qt::BlankCursor);
+        const auto fadeOverlays = layeroverlay::showOnAllScreens(
+            Qt::black, layeroverlay::Layer::Overlay, "forest-greeter-fade", true);
+        QTimer::singleShot(280, this, [this, fadeOverlays]() {
+            // Unmap greeter windows first so closing the black overlay only reveals black.
+            delete m_screens;
+            m_screens = nullptr;
+            for (layeroverlay *overlay : fadeOverlays)
+                if (overlay) overlay->close();
+            QApplication::quit();
+        });
     });
 
     // Compositors differ on which exclusive surface gets focus; the card follows focus (ScreenSet).
@@ -50,6 +70,26 @@ Greeter::Greeter(QObject *parent)
 
     initStartupView();
     m_screens->showOnAllScreens();
+}
+
+bool Greeter::eventFilter(QObject *watched, QEvent *event)
+{
+    if (m_finishing) {
+        switch (event->type()) {
+        case QEvent::KeyPress:
+        case QEvent::KeyRelease:
+        case QEvent::MouseButtonPress:
+        case QEvent::MouseButtonRelease:
+        case QEvent::MouseButtonDblClick:
+        case QEvent::MouseMove:
+        case QEvent::HoverMove:
+        case QEvent::Wheel:
+            return true;
+        default:
+            break;
+        }
+    }
+    return QObject::eventFilter(watched, event);
 }
 
 QWidget *Greeter::createCard()

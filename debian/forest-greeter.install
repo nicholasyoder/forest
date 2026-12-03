@@ -1,4 +1,5 @@
 usr/bin/forest-greeter
 usr/share/forest/forest-greeter-xsession
+usr/share/forest/startforest-greeter
 etc/forest/greetd.toml
 usr/lib/systemd/system/greetd.service.d/50-forest.conf

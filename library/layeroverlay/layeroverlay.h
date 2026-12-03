@@ -31,6 +31,9 @@ public slots:
     // Unmaps immediately, then deletes the object.
     void close();
 
+signals:
+    void mapped();
+
 private:
     struct Impl;
     std::unique_ptr<Impl> d;

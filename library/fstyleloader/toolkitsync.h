@@ -70,15 +70,18 @@ inline QString nearestGnomeAccent(const QColor &c) {
 // Updates or inserts keys in a GTK [Settings] ini file while preserving other lines.
 inline void updateGtkIni(const QString &path, const QMap<QString, QString> &updates) {
     QDir().mkpath(QFileInfo(path).absolutePath());
-    QStringList lines;
+    QStringList origLines;
+    bool existed = false;
     {
         QFile in(path);
         if (in.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            existed = true;
             QTextStream ts(&in);
             while (!ts.atEnd())
-                lines.append(ts.readLine());
+                origLines.append(ts.readLine());
         }
     }
+    QStringList lines = origLines;
 
     QMap<QString, QString> remaining = updates;
     bool inSettings = false;
@@ -117,6 +120,9 @@ inline void updateGtkIni(const QString &path, const QMap<QString, QString> &upda
             lines.insert(settingsEnd++, it.key() + QLatin1Char('=') + it.value());
     }
 
+    if (existed && lines == origLines)
+        return;
+
     QSaveFile out(path);
     if (out.open(QIODevice::WriteOnly | QIODevice::Text)) {
         QTextStream ts(&out);
@@ -128,15 +134,18 @@ inline void updateGtkIni(const QString &path, const QMap<QString, QString> &upda
 
 inline void updateGtk2Key(const QString &key, const QString &value) {
     const QString path = QDir::home().filePath(QStringLiteral(".gtkrc-2.0"));
-    QStringList lines;
+    QStringList origLines;
+    bool existed = false;
     {
         QFile in(path);
         if (in.open(QIODevice::ReadOnly | QIODevice::Text)) {
+            existed = true;
             QTextStream ts(&in);
             while (!ts.atEnd())
-                lines.append(ts.readLine());
+                origLines.append(ts.readLine());
         }
     }
+    QStringList lines = origLines;
     const QString replacement = key + QStringLiteral("=\"") + value + QLatin1Char('"');
     bool replaced = false;
     for (QString &line : lines) {
@@ -149,6 +158,9 @@ inline void updateGtk2Key(const QString &key, const QString &value) {
     }
     if (!replaced)
         lines.append(replacement);
+
+    if (existed && lines == origLines)
+        return;
 
     QSaveFile out(path);
     if (out.open(QIODevice::WriteOnly | QIODevice::Text)) {

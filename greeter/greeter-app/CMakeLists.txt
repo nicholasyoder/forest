@@ -22,6 +22,7 @@ forest_link_flogger(forest-greeter)
 forest_link_fstyleloader(forest-greeter)
 forest_link_miscutills(forest-greeter)
 forest_link_loginui(forest-greeter)
+forest_link_layeroverlay(forest-greeter)
 forest_link_layershellqt(forest-greeter)
 
 install(TARGETS forest-greeter RUNTIME DESTINATION bin COMPONENT greeter)
