@@ -199,9 +199,11 @@ void capture(const Args &args, ToplevelTracker *tracker) {
 } // namespace
 
 int main(int argc, char *argv[]) {
-    // Clipboard helper: re-exec of ourselves from clipboard::copyPng().
+    // Detached helpers re-exec'd from clipboard::copyPng() / capturecore::deliver().
     if (argc == 2 && QByteArrayView(argv[1]) == "--serve-clipboard")
         return clipboard::serve();
+    if (argc >= 2 && QByteArrayView(argv[1]) == "--serve-notify")
+        return capturecore::serveNotify(argc, argv);
 
     QApplication app(argc, argv);
     FLogger::install("screenshot");

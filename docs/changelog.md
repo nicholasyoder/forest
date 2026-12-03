@@ -2,6 +2,9 @@
 Changelog
 ============
 
+* Unreleased
+  - Fix screen and window captures on rotated or flipped monitors, fractional-scale region crops, and mid-capture resizes; screenshots now save atomically with private (`0600`) permissions and show a thumbnail with an Open action in their notification
+
 * Release 0.13.0 - 2026-12-02
   - Tighten the `org.forest` D-Bus API to export only intentional methods on named interfaces and make internal shell/settings calls asynchronous
   - Add a clipboard manager service and Clipboard Manager panel applet with searchable text/image/file history, pinning, pause/clear controls, `Meta+V` hotkey, persistence after apps exit, and Clipboard settings

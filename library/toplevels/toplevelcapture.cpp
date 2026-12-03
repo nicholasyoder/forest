@@ -4,11 +4,14 @@
 
 #include "extforeigntoplevelhandle.h"
 
+#include <QTransform>
 #include <QWaylandClientExtension>
 #include <QtWaylandClient/private/qwaylanddisplay_p.h>
 #include <QtWaylandClient/private/qwaylandintegration_p.h>
 #include <QtWaylandClient/private/qwaylandshm_p.h>
 
+#include <climits>
+#include <cstdint>
 #include <sys/mman.h>
 #include <unistd.h>
 #include <wayland-client.h>
@@ -82,6 +85,28 @@ QImage::Format imageFormat(uint32_t wlFormat) {
     }
 }
 
+// Checked 4-bpp buffer size; 0 on overflow or outside wl_shm's int32 pool limit.
+size_t checkedBufferBytes(uint32_t width, uint32_t height) {
+    if (width == 0 || height == 0 || width > uint32_t(INT_MAX) / 4 || height > uint32_t(INT_MAX))
+        return 0;
+    const uint64_t bytes = uint64_t(width) * 4 * uint64_t(height);
+    return bytes <= uint64_t(INT_MAX) ? size_t(bytes) : 0;
+}
+
+// Undoes wl_output_transform (CCW rotation after optional horizontal flip) back to upright.
+QImage applyTransform(const QImage &src, uint32_t transform) {
+    switch (transform) {
+    case WL_OUTPUT_TRANSFORM_90: return src.transformed(QTransform().rotate(90));
+    case WL_OUTPUT_TRANSFORM_180: return src.transformed(QTransform().rotate(180));
+    case WL_OUTPUT_TRANSFORM_270: return src.transformed(QTransform().rotate(270));
+    case WL_OUTPUT_TRANSFORM_FLIPPED: return src.flipped(Qt::Horizontal);
+    case WL_OUTPUT_TRANSFORM_FLIPPED_90: return src.transformed(QTransform().rotate(90)).flipped(Qt::Horizontal);
+    case WL_OUTPUT_TRANSFORM_FLIPPED_180: return src.flipped(Qt::Vertical);
+    case WL_OUTPUT_TRANSFORM_FLIPPED_270: return src.transformed(QTransform().rotate(270)).flipped(Qt::Horizontal);
+    default: return src.copy();
+    }
+}
+
 } // namespace
 
 class CaptureSession;
@@ -94,10 +119,11 @@ struct ToplevelCaptureData {
     CaptureSession *session = nullptr;
     CaptureFrame *frame = nullptr;
 
-    // Buffer constraints from the session, applied on `done`.
-    int pendingWidth = 0;
-    int pendingHeight = 0;
+    // Buffer constraints from the current session batch, applied on `done`.
+    uint32_t pendingWidth = 0;
+    uint32_t pendingHeight = 0;
     int pendingFormat = -1;
+    bool hasPendingSize = false;
 
     bool started = false;
     bool constraintsDone = false;
@@ -124,11 +150,13 @@ public:
 
 protected:
     void ext_image_copy_capture_session_v1_buffer_size(uint32_t width, uint32_t height) override {
-        d->pendingWidth = int(width);
-        d->pendingHeight = int(height);
-        d->pendingFormat = -1;
+        d->constraintsDone = false;
+        d->pendingWidth = width;
+        d->pendingHeight = height;
+        d->hasPendingSize = true;
     }
     void ext_image_copy_capture_session_v1_shm_format(uint32_t format) override {
+        d->constraintsDone = false;
         uint32_t wlFormat = 0;
         int rank = shmRank(format, &wlFormat);
         uint32_t best = 0;
@@ -150,13 +178,28 @@ public:
     ~CaptureFrame() override { destroy(); }
 
 protected:
+    void ext_image_copy_capture_frame_v1_transform(uint32_t transform) override {
+        m_transform = transform;
+    }
     void ext_image_copy_capture_frame_v1_ready() override {
-        QImage::Format fmt = imageFormat(uint32_t(d->format));
-        // copy(): the buffer is reused for the next frame.
-        QImage image = QImage(d->map, d->width, d->height, d->width * 4, fmt).copy();
         ToplevelCaptureData *data = d;
+        if (!data->map || data->width <= 0 || data->height <= 0) {
+            delete data->frame; // `this`; nothing below touches members
+            data->frame = nullptr;
+            data->fail();
+            return;
+        }
+        const QImage src(data->map, data->width, data->height, data->width * 4, imageFormat(uint32_t(data->format)));
+        QImage image = applyTransform(src, m_transform);
+        // Copy if a transform shortcut (e.g. 1x1 flip) still aliases the mmap.
+        if (image.constBits() == data->map)
+            image = image.copy();
         delete data->frame; // `this`; nothing below touches members
         data->frame = nullptr;
+        if (image.isNull()) {
+            data->fail();
+            return;
+        }
         emit data->q->frameReady(image);
     }
     void ext_image_copy_capture_frame_v1_failed(uint32_t reason) override {
@@ -174,23 +217,38 @@ protected:
 
 private:
     ToplevelCaptureData *d;
+    uint32_t m_transform = WL_OUTPUT_TRANSFORM_NORMAL;
 };
 
 void CaptureSession::ext_image_copy_capture_session_v1_done() {
-    if (d->pendingFormat < 0 || d->pendingWidth <= 0 || d->pendingHeight <= 0) {
+    const uint32_t newW = d->pendingWidth;
+    const uint32_t newH = d->pendingHeight;
+    const int newFmt = d->pendingFormat;
+    const bool hasSize = d->hasPendingSize;
+    d->pendingWidth = 0;
+    d->pendingHeight = 0;
+    d->pendingFormat = -1;
+    d->hasPendingSize = false;
+
+    if (!hasSize || newFmt < 0 || checkedBufferBytes(newW, newH) == 0) {
         d->fail();
         return;
     }
-    if (d->buffer && d->width == d->pendingWidth && d->height == d->pendingHeight && d->format == d->pendingFormat) {
+    const int w = int(newW);
+    const int h = int(newH);
+    if (d->buffer && d->width == w && d->height == h && d->format == newFmt) {
         d->constraintsDone = true;
     } else {
-        // A frame in flight holds the old buffer; drop it before freeing.
-        delete d->frame;
-        d->frame = nullptr;
+        // A frame in flight holds the old buffer; drop it and re-issue after reallocation.
+        if (d->frame) {
+            d->wantFrame = true;
+            delete d->frame;
+            d->frame = nullptr;
+        }
         d->freeBuffer();
-        d->width = d->pendingWidth;
-        d->height = d->pendingHeight;
-        d->format = d->pendingFormat;
+        d->width = w;
+        d->height = h;
+        d->format = newFmt;
         if (!d->allocateBuffer()) {
             d->fail();
             return;
@@ -213,27 +271,39 @@ void ToplevelCaptureData::freeBuffer() {
 
 bool ToplevelCaptureData::allocateBuffer() {
     auto *display = QtWaylandClient::QWaylandIntegration::instance()->display();
-    if (!display || !display->shm())
+    if (!display || !display->shm() || width <= 0 || height <= 0)
         return false;
 
+    const size_t bytes = checkedBufferBytes(uint32_t(width), uint32_t(height));
+    if (bytes == 0)
+        return false;
     const int stride = width * 4;
-    mapSize = size_t(stride) * size_t(height);
     int fd = memfd_create("forest-capture", MFD_CLOEXEC);
-    if (fd < 0 || ftruncate(fd, off_t(mapSize)) < 0) {
+    if (fd < 0 || ftruncate(fd, off_t(bytes)) < 0) {
         if (fd >= 0)
             close(fd);
         return false;
     }
-    void *m = mmap(nullptr, mapSize, PROT_READ, MAP_SHARED, fd, 0);
+    void *m = mmap(nullptr, bytes, PROT_READ, MAP_SHARED, fd, 0);
     if (m == MAP_FAILED) {
         close(fd);
         return false;
     }
-    map = static_cast<uchar *>(m);
-    wl_shm_pool *pool = wl_shm_create_pool(display->shm()->object(), fd, int(mapSize));
-    buffer = wl_shm_pool_create_buffer(pool, 0, width, height, stride, uint32_t(format));
-    wl_shm_pool_destroy(pool);
+    wl_shm_pool *pool = wl_shm_create_pool(display->shm()->object(), fd, int(bytes));
     close(fd);
+    if (!pool) {
+        munmap(m, bytes);
+        return false;
+    }
+    wl_buffer *buf = wl_shm_pool_create_buffer(pool, 0, width, height, stride, uint32_t(format));
+    wl_shm_pool_destroy(pool);
+    if (!buf) {
+        munmap(m, bytes);
+        return false;
+    }
+    map = static_cast<uchar *>(m);
+    mapSize = bytes;
+    buffer = buf;
     return true;
 }
 
@@ -304,6 +374,10 @@ void ToplevelCapture::stop() {
     d->started = false;
     d->constraintsDone = false;
     d->wantFrame = false;
+    d->pendingWidth = 0;
+    d->pendingHeight = 0;
+    d->pendingFormat = -1;
+    d->hasPendingSize = false;
     delete d->frame; // before the buffer it references
     d->frame = nullptr;
     delete d->session;

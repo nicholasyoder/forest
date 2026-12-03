@@ -37,7 +37,11 @@ QString autoPath();
 // Saves and/or copies per `opts`, then notifies. Returns the process exit code.
 int deliver(const QImage &image, const Options &opts);
 
-void notify(const QString &summary, const QString &body, bool failure);
+void notify(const QString &summary, const QString &body, bool failure, const QString &imagePath = {});
+
+// Detached helper (--serve-notify) that posts a saved-screenshot notification
+// with an Open action and launches xdg-open if invoked before it closes.
+int serveNotify(int argc, char *argv[]);
 
 } // namespace capturecore
 

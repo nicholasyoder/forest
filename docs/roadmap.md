@@ -14,13 +14,6 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 
 ## 0.14.0 — fixes, hardening & testing (with Biome 0.6.0)
 
-- **Capture & screenshot fixes.** Override
-  `ext_image_copy_capture_frame_v1_transform` in `library/toplevels`
-  `CaptureFrame` so captures on rotated/flipped monitors are upright; add
-  buffer-size overflow and mid-flight constraint-change checks; round
-  fractional-scale crop endpoints independently and guard empty `QRect`s;
-  save screenshots atomically via `QSaveFile` with `0600` permissions (plus
-  `image-path` and open-action notification hints).
 - **Login & lockscreen clock legibility.** Paint a blurred copy of the clock
   text behind `#loginClock` in the opposite colour (matching the `shadowof()`
   approach in `desktop/desktop-app/desktopview.cpp`) so the clock stays

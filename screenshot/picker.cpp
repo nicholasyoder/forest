@@ -54,8 +54,11 @@ public:
         setCursor(mode == Picker::Mode::Region ? Qt::CrossCursor : Qt::PointingHandCursor);
 
         // dpr maps the physical-pixel buffer 1:1 onto the logical widget size.
-        m_scaleX = qreal(image.width()) / screen->geometry().width();
-        m_scaleY = qreal(image.height()) / screen->geometry().height();
+        const QRect geo = screen->geometry();
+        if (geo.width() > 0 && geo.height() > 0) {
+            m_scaleX = qreal(image.width()) / geo.width();
+            m_scaleY = qreal(image.height()) / geo.height();
+        }
         m_frozen = QPixmap::fromImage(image);
         m_frozen.setDevicePixelRatio(m_scaleX);
         m_dimmed = m_frozen;
@@ -104,9 +107,13 @@ protected:
             const QRect local = sel.translated(-origin()).intersected(rect());
             if (!sel.isEmpty()) {
                 if (!local.isEmpty()) {
-                    const QRect src(qRound(local.x() * m_scaleX), qRound(local.y() * m_scaleY),
-                                    qRound(local.width() * m_scaleX), qRound(local.height() * m_scaleY));
-                    p.drawPixmap(local, m_frozen, src);
+                    const int sx1 = qRound(local.x() * m_scaleX);
+                    const int sy1 = qRound(local.y() * m_scaleY);
+                    const int sx2 = qRound((local.x() + local.width()) * m_scaleX);
+                    const int sy2 = qRound((local.y() + local.height()) * m_scaleY);
+                    const QRect src = QRect(sx1, sy1, sx2 - sx1, sy2 - sy1).intersected(m_image.rect());
+                    if (!src.isEmpty())
+                        p.drawPixmap(local, m_frozen, src);
                 }
                 p.setPen(QPen(accent, 2));
                 p.setBrush(Qt::NoBrush);
@@ -114,8 +121,11 @@ protected:
 
                 // Size in physical pixels, on the output holding the badge point.
                 const QPoint c = m_picker->badgeCenter() - origin();
-                if (rect().contains(c))
-                    badge(rect(), c, QStringLiteral("%1 × %2").arg(qRound(sel.width() * m_scaleX)).arg(qRound(sel.height() * m_scaleY)), 11);
+                if (rect().contains(c)) {
+                    const int pw = qRound((sel.x() + sel.width()) * m_scaleX) - qRound(sel.x() * m_scaleX);
+                    const int ph = qRound((sel.y() + sel.height()) * m_scaleY) - qRound(sel.y() * m_scaleY);
+                    badge(rect(), c, QStringLiteral("%1 × %2").arg(pw).arg(ph), 11);
+                }
             } else {
                 badge(rect(), QPoint(width() / 2, 40), tr("Drag to select a region · Esc to cancel"), 12);
             }
@@ -326,7 +336,7 @@ void Picker::press(const QPoint &p) {
 }
 
 void Picker::moveTo(const QPoint &p) {
-    if (m_drag == Drag::None)
+    if (m_drag == Drag::None || m_bounds.isEmpty())
         return;
     const QPoint d = p - m_press;
     QRect sel;
