@@ -5,9 +5,9 @@
 
 #include "clipboardconfig.h"
 
+#include <QJsonObject>
 #include <QList>
 #include <QString>
-#include <QStringList>
 
 namespace clipboard {
 
@@ -17,7 +17,6 @@ struct ClipboardItem {
     QString preview;       // display text / filename summary
     QString tooltip;       // fuller text or file list for hover tooltips
     QString thumbnailPath; // cached PNG thumbnail on disk for image entries
-    QStringList mimeTypes;
     qint64 byteSize = 0;
     qint64 timestamp = 0;  // ms since epoch
     int charCount = 0;
@@ -32,6 +31,9 @@ struct ClipboardItem {
     bool isImage() const { return kind == QLatin1String("image"); }
     bool isFiles() const { return kind == QLatin1String("files"); }
 };
+
+QJsonObject toJsonObject(const ClipboardItem &item, bool includeRuntime = true);
+ClipboardItem fromJsonObject(const QJsonObject &obj);
 
 QString toJson(const QList<ClipboardItem> &items);
 QList<ClipboardItem> fromJson(const QString &json);

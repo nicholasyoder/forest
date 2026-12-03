@@ -41,19 +41,16 @@ protected:
 
 private slots:
     void refresh();
-    void refreshPaused();
+    void refreshStatus();
     void onPausedChanged(bool paused);
-    void onSearchChanged(const QString &query);
-    void onSelectRequested(const QString &id);
-    void onPinRequested(const QString &id, bool pinned);
-    void onRemoveRequested(const QString &id);
-    void onClearRequested();
-    void onPauseToggled(bool paused);
+    void onAvailabilityChanged(bool available);
 
 private:
     void loadAppletSettings();
     void updateIcon();
     void updateButtonState();
+    void applyItems();
+    bool isAvailable() const { return m_dbusReachable && m_protocolAvailable; }
     void callService(const QString &method, const QVariantList &args = {});
 
     QMenu *m_menu = nullptr;
@@ -66,7 +63,8 @@ private:
     QList<clipboard::ClipboardItem> m_items;
     quint64 m_refreshSeq = 0;
     int m_totalItemCount = 0;
-    bool m_serviceAvailable = false;
+    bool m_dbusReachable = false;
+    bool m_protocolAvailable = false;
     bool m_paused = false;
     bool m_hideWhenEmpty = clipboardconfig::hide_when_empty_default;
 };

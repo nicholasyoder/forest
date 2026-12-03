@@ -18,11 +18,14 @@
 #include <QToolButton>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
 namespace {
 
 constexpr int kPopupWidth = 340;
 constexpr int kMaxScrollHeight = 420;
 constexpr int kTextPreviewWidth = 236;
+constexpr int kSearchDebounceMs = 100;
 
 QIcon firstThemeIcon(const QStringList &names) {
     for (const QString &name : names) {
@@ -30,6 +33,20 @@ QIcon firstThemeIcon(const QStringList &names) {
             return QIcon::fromTheme(name);
     }
     return QIcon();
+}
+
+QToolButton *makeToolButton(const QString &objectName, int iconPx, const QString &tip,
+                            QWidget *parent, const QIcon &icon = QIcon()) {
+    auto *btn = new QToolButton(parent);
+    btn->setObjectName(objectName);
+    btn->setAutoRaise(true);
+    btn->setIconSize(QSize(iconPx, iconPx));
+    btn->setFocusPolicy(Qt::NoFocus);
+    if (!icon.isNull())
+        btn->setIcon(icon);
+    if (!tip.isEmpty())
+        btn->setToolTip(tip);
+    return btn;
 }
 
 QString formatByteSize(qint64 bytes) {
@@ -107,6 +124,8 @@ private:
     int m_maxWidth;
 };
 
+} // namespace
+
 class ClipboardRow : public QFrame {
     Q_OBJECT
 
@@ -177,37 +196,25 @@ public:
         actions->setContentsMargins(0, 0, 0, 0);
         actions->setSpacing(2);
 
-        auto *pinBtn = new QToolButton(this);
-        pinBtn->setObjectName(QStringLiteral("clipboardActionButton"));
-        pinBtn->setAutoRaise(true);
-        pinBtn->setProperty("pinned", item.pinned);
-        pinBtn->setIcon(firstThemeIcon(item.pinned
+        const QIcon pinIcon = firstThemeIcon(item.pinned
             ? QStringList{QStringLiteral("window-unpin"), QStringLiteral("pin")}
-            : QStringList{QStringLiteral("window-pin"), QStringLiteral("pin")}));
-        pinBtn->setIconSize(QSize(14, 14));
-        pinBtn->setToolTip(item.pinned ? tr("Unpin") : tr("Pin"));
+            : QStringList{QStringLiteral("window-pin"), QStringLiteral("pin")});
+        auto *pinBtn = makeToolButton(QStringLiteral("clipboardActionButton"), 14,
+                                      item.pinned ? tr("Unpin") : tr("Pin"), this, pinIcon);
         pinBtn->setCursor(Qt::ArrowCursor);
-        pinBtn->setFocusPolicy(Qt::NoFocus);
-        connect(pinBtn, &QToolButton::clicked, this, [this] {
-            emit pinClicked(m_id, !m_pinned);
-        });
+        connect(pinBtn, &QToolButton::clicked, this, [this] { emit pinClicked(m_id, !m_pinned); });
         actions->addWidget(pinBtn, 0, Qt::AlignVCenter);
 
-        auto *delBtn = new QToolButton(this);
-        delBtn->setObjectName(QStringLiteral("clipboardActionButton"));
-        delBtn->setAutoRaise(true);
-        delBtn->setIcon(firstThemeIcon({QStringLiteral("edit-delete"), QStringLiteral("window-close")}));
-        delBtn->setIconSize(QSize(14, 14));
-        delBtn->setToolTip(tr("Remove"));
+        auto *delBtn = makeToolButton(QStringLiteral("clipboardActionButton"), 14, tr("Remove"), this,
+                                      firstThemeIcon({QStringLiteral("edit-delete"), QStringLiteral("window-close")}));
         delBtn->setCursor(Qt::ArrowCursor);
-        delBtn->setFocusPolicy(Qt::NoFocus);
-        connect(delBtn, &QToolButton::clicked, this, [this] {
-            emit removeClicked(m_id);
-        });
+        connect(delBtn, &QToolButton::clicked, this, [this] { emit removeClicked(m_id); });
         actions->addWidget(delBtn, 0, Qt::AlignVCenter);
 
         row->addLayout(actions);
     }
+
+    const QString &id() const { return m_id; }
 
     void setSelected(bool selected) {
         if (property("selected").toBool() == selected)
@@ -238,8 +245,6 @@ private:
     bool m_pinned = false;
 };
 
-} // namespace
-
 ClipboardPopup::ClipboardPopup(QWidget *parent) : QWidget(parent) {
     setObjectName(QStringLiteral("clipboardPopup"));
     setFixedWidth(kPopupWidth);
@@ -252,34 +257,37 @@ ClipboardPopup::ClipboardPopup(QWidget *parent) : QWidget(parent) {
     header->setContentsMargins(0, 0, 0, 0);
     header->setSpacing(4);
 
+    m_searchTimer.setSingleShot(true);
+    m_searchTimer.setInterval(kSearchDebounceMs);
+    connect(&m_searchTimer, &QTimer::timeout, this, [this] {
+        emit searchChanged(m_searchEdit->text());
+    });
+
     m_searchEdit = new QLineEdit(this);
     m_searchEdit->setObjectName(QStringLiteral("clipboardSearch"));
     m_searchEdit->setPlaceholderText(tr("Search clipboard…"));
     m_searchEdit->setClearButtonEnabled(true);
     m_searchEdit->installEventFilter(this);
-    connect(m_searchEdit, &QLineEdit::textChanged, this, &ClipboardPopup::searchChanged);
+    connect(m_searchEdit, &QLineEdit::textChanged, this, [this](const QString &text) {
+        if (text.isEmpty()) {
+            m_searchTimer.stop();
+            emit searchChanged(text);
+        } else {
+            m_searchTimer.start();
+        }
+    });
     header->addWidget(m_searchEdit, 1);
 
-    m_pauseBtn = new QToolButton(this);
-    m_pauseBtn->setObjectName(QStringLiteral("clipboardHeaderButton"));
-    m_pauseBtn->setAutoRaise(true);
+    m_pauseBtn = makeToolButton(QStringLiteral("clipboardHeaderButton"), 16, QString(), this);
     m_pauseBtn->setCheckable(true);
-    m_pauseBtn->setIconSize(QSize(16, 16));
-    m_pauseBtn->setFocusPolicy(Qt::NoFocus);
     connect(m_pauseBtn, &QToolButton::toggled, this, &ClipboardPopup::pauseToggled);
     header->addWidget(m_pauseBtn);
 
-    m_clearBtn = new QToolButton(this);
-    m_clearBtn->setObjectName(QStringLiteral("clipboardHeaderButton"));
-    m_clearBtn->setAutoRaise(true);
-    m_clearBtn->setIcon(firstThemeIcon({
-        QStringLiteral("edit-clear-history"),
-        QStringLiteral("edit-clear-all"),
-        QStringLiteral("edit-clear")
-    }));
-    m_clearBtn->setIconSize(QSize(16, 16));
-    m_clearBtn->setToolTip(tr("Clear unpinned history"));
-    m_clearBtn->setFocusPolicy(Qt::NoFocus);
+    m_clearBtn = makeToolButton(QStringLiteral("clipboardHeaderButton"), 16,
+                                tr("Clear unpinned history"), this,
+                                firstThemeIcon({QStringLiteral("edit-clear-history"),
+                                                QStringLiteral("edit-clear-all"),
+                                                QStringLiteral("edit-clear")}));
     connect(m_clearBtn, &QToolButton::clicked, this, &ClipboardPopup::clearRequested);
     header->addWidget(m_clearBtn);
 
@@ -318,21 +326,18 @@ ClipboardPopup::ClipboardPopup(QWidget *parent) : QWidget(parent) {
 }
 
 void ClipboardPopup::setPaused(bool paused) {
-    m_paused = paused;
-    if (m_pauseBtn) {
-        const QSignalBlocker blocker(m_pauseBtn);
-        m_pauseBtn->setChecked(paused);
-        m_pauseBtn->setIcon(firstThemeIcon(paused
-            ? QStringList{QStringLiteral("media-playback-start"), QStringLiteral("media-playback-pause")}
-            : QStringList{QStringLiteral("media-playback-pause")}));
-        m_pauseBtn->setToolTip(paused ? tr("Resume recording") : tr("Pause recording"));
-    }
-    if (m_pausedBanner)
-        m_pausedBanner->setVisible(paused);
+    const QSignalBlocker blocker(m_pauseBtn);
+    m_pauseBtn->setChecked(paused);
+    m_pauseBtn->setIcon(firstThemeIcon(paused
+        ? QStringList{QStringLiteral("media-playback-start"), QStringLiteral("media-playback-pause")}
+        : QStringList{QStringLiteral("media-playback-pause")}));
+    m_pauseBtn->setToolTip(paused ? tr("Resume recording") : tr("Pause recording"));
+    m_pausedBanner->setVisible(paused);
     adjustSize();
 }
 
 void ClipboardPopup::resetForShow() {
+    m_searchTimer.stop();
     if (!m_searchEdit->text().isEmpty()) {
         const QSignalBlocker blocker(m_searchEdit);
         m_searchEdit->clear();
@@ -346,15 +351,14 @@ void ClipboardPopup::focusSearch() {
 }
 
 QString ClipboardPopup::searchQuery() const {
-    return m_searchEdit ? m_searchEdit->text() : QString();
+    return m_searchEdit->text();
 }
 
 void ClipboardPopup::setItems(const QList<clipboard::ClipboardItem> &items, bool serviceAvailable) {
-    const QString prevSelectedId = (m_selectedIndex >= 0 && m_selectedIndex < m_rowIds.size())
-        ? m_rowIds.at(m_selectedIndex) : QString();
+    const QString prevSelectedId = (m_selectedIndex >= 0 && m_selectedIndex < m_rows.size())
+        ? m_rows.at(m_selectedIndex)->id() : QString();
 
     m_rows.clear();
-    m_rowIds.clear();
     m_selectedIndex = -1;
 
     while (QLayoutItem *child = m_listLayout->takeAt(0)) {
@@ -365,15 +369,9 @@ void ClipboardPopup::setItems(const QList<clipboard::ClipboardItem> &items, bool
         delete child;
     }
 
-    bool hasUnpinned = false;
-    for (const clipboard::ClipboardItem &it : items) {
-        if (!it.pinned) {
-            hasUnpinned = true;
-            break;
-        }
-    }
-    if (m_clearBtn)
-        m_clearBtn->setEnabled(serviceAvailable && hasUnpinned);
+    const bool hasUnpinned = std::any_of(items.cbegin(), items.cend(),
+                                         [](const clipboard::ClipboardItem &it) { return !it.pinned; });
+    m_clearBtn->setEnabled(serviceAvailable && hasUnpinned);
 
     if (!serviceAvailable || items.isEmpty()) {
         m_scroll->hide();
@@ -391,26 +389,20 @@ void ClipboardPopup::setItems(const QList<clipboard::ClipboardItem> &items, bool
 
     QList<clipboard::ClipboardItem> pinnedItems;
     QList<clipboard::ClipboardItem> historyItems;
-    for (const clipboard::ClipboardItem &it : items) {
-        if (it.pinned)
-            pinnedItems.append(it);
-        else
-            historyItems.append(it);
-    }
+    for (const clipboard::ClipboardItem &it : items)
+        (it.pinned ? pinnedItems : historyItems).append(it);
 
     const bool showHeaders = !pinnedItems.isEmpty() && !historyItems.isEmpty();
-    if (!pinnedItems.isEmpty()) {
+    auto addSection = [&](const QString &title, const QList<clipboard::ClipboardItem> &section) {
+        if (section.isEmpty())
+            return;
         if (showHeaders)
-            addSectionHeader(tr("Pinned"));
-        for (const clipboard::ClipboardItem &it : pinnedItems)
+            addSectionHeader(title);
+        for (const clipboard::ClipboardItem &it : section)
             addRow(it);
-    }
-    if (!historyItems.isEmpty()) {
-        if (showHeaders)
-            addSectionHeader(tr("History"));
-        for (const clipboard::ClipboardItem &it : historyItems)
-            addRow(it);
-    }
+    };
+    addSection(tr("Pinned"), pinnedItems);
+    addSection(tr("History"), historyItems);
 
     m_emptyLabel->hide();
     m_scroll->show();
@@ -425,9 +417,15 @@ void ClipboardPopup::setItems(const QList<clipboard::ClipboardItem> &items, bool
     updateGeometry();
     adjustSize();
 
-    int nextIdx = prevSelectedId.isEmpty() ? 0 : m_rowIds.indexOf(prevSelectedId);
-    if (nextIdx < 0)
-        nextIdx = 0;
+    int nextIdx = 0;
+    if (!prevSelectedId.isEmpty()) {
+        for (int i = 0; i < m_rows.size(); ++i) {
+            if (m_rows.at(i)->id() == prevSelectedId) {
+                nextIdx = i;
+                break;
+            }
+        }
+    }
     setSelectedIndex(nextIdx);
 }
 
@@ -446,7 +444,6 @@ void ClipboardPopup::addRow(const clipboard::ClipboardItem &item) {
     m_listLayout->addWidget(row);
     row->show();
     m_rows.append(row);
-    m_rowIds.append(item.id);
 }
 
 void ClipboardPopup::setSelectedIndex(int index) {
@@ -456,11 +453,10 @@ void ClipboardPopup::setSelectedIndex(int index) {
     }
     index = qBound(0, index, m_rows.size() - 1);
     if (m_selectedIndex >= 0 && m_selectedIndex < m_rows.size())
-        static_cast<ClipboardRow *>(m_rows[m_selectedIndex])->setSelected(false);
+        m_rows[m_selectedIndex]->setSelected(false);
     m_selectedIndex = index;
-    auto *row = static_cast<ClipboardRow *>(m_rows[m_selectedIndex]);
-    row->setSelected(true);
-    m_scroll->ensureWidgetVisible(row, 0, 20);
+    m_rows[m_selectedIndex]->setSelected(true);
+    m_scroll->ensureWidgetVisible(m_rows[m_selectedIndex], 0, 20);
 }
 
 bool ClipboardPopup::handleNavigationKey(QKeyEvent *event) {
@@ -475,12 +471,12 @@ bool ClipboardPopup::handleNavigationKey(QKeyEvent *event) {
         return true;
     case Qt::Key_Return:
     case Qt::Key_Enter:
-        if (m_selectedIndex >= 0 && m_selectedIndex < m_rowIds.size())
-            emit selectRequested(m_rowIds.at(m_selectedIndex));
+        if (m_selectedIndex >= 0 && m_selectedIndex < m_rows.size())
+            emit selectRequested(m_rows.at(m_selectedIndex)->id());
         return true;
     case Qt::Key_Delete:
-        if ((event->modifiers() & Qt::ShiftModifier) && m_selectedIndex >= 0 && m_selectedIndex < m_rowIds.size()) {
-            emit removeRequested(m_rowIds.at(m_selectedIndex));
+        if ((event->modifiers() & Qt::ShiftModifier) && m_selectedIndex >= 0 && m_selectedIndex < m_rows.size()) {
+            emit removeRequested(m_rows.at(m_selectedIndex)->id());
             return true;
         }
         return false;

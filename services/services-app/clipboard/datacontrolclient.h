@@ -38,7 +38,6 @@ signals:
     void selectionCaptured(const QMap<QString, QByteArray> &mimeData);
     void secretSelectionObserved();
     void selectionCleared(quint64 selectionSeq);
-    void selfSelectionCancelled();
 
 private:
     struct Command {

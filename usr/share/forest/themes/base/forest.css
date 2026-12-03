@@ -365,14 +365,6 @@ QScrollArea {
     border: 1px solid palette(mid);
 }
 
-#clipboardRow[active="true"] {
-    border-color: palette(highlight);
-}
-
-#clipboardActionButton[pinned="true"] {
-    border-color: palette(highlight);
-}
-
 #volumeDefaultRadio {
     spacing: 0px;
     padding: 0px;

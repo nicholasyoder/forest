@@ -6,8 +6,10 @@
 #include "clipboarditem.h"
 
 #include <QList>
+#include <QTimer>
 #include <QWidget>
 
+class ClipboardRow;
 class QLabel;
 class QLineEdit;
 class QScrollArea;
@@ -46,6 +48,7 @@ private:
     bool handleNavigationKey(QKeyEvent *event);
 
     QLineEdit *m_searchEdit = nullptr;
+    QTimer m_searchTimer;
     QToolButton *m_pauseBtn = nullptr;
     QToolButton *m_clearBtn = nullptr;
     QLabel *m_pausedBanner = nullptr;
@@ -54,10 +57,8 @@ private:
     QWidget *m_listContainer = nullptr;
     QVBoxLayout *m_listLayout = nullptr;
 
-    QList<QWidget *> m_rows;
-    QStringList m_rowIds;
+    QList<ClipboardRow *> m_rows;
     int m_selectedIndex = -1;
-    bool m_paused = false;
 };
 
 #endif // CLIPBOARDPOPUP_H

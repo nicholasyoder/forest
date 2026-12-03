@@ -29,11 +29,24 @@ constexpr int kWriteTimeoutMs = 5000;
 constexpr qint64 kMaxHtmlBytes = 2 * 1024 * 1024;
 constexpr qint64 kMaxHintBytes = 256;
 
-using SteadyClock = std::chrono::steady_clock;
+const QStringList kPlainMimes = {
+    QStringLiteral("text/plain;charset=utf-8"),
+    QStringLiteral("UTF8_STRING"),
+    QStringLiteral("text/plain"),
+    QStringLiteral("STRING")
+};
+
+const QStringList kImageMimes = {
+    QStringLiteral("image/png"),
+    QStringLiteral("image/webp"),
+    QStringLiteral("image/jpeg"),
+    QStringLiteral("image/gif"),
+    QStringLiteral("image/bmp")
+};
 
 qint64 nowMs() {
     return std::chrono::duration_cast<std::chrono::milliseconds>(
-               SteadyClock::now().time_since_epoch())
+               std::chrono::steady_clock::now().time_since_epoch())
         .count();
 }
 
@@ -50,6 +63,8 @@ QString pickFirst(const QStringList &offered, const QStringList &candidates) {
     return {};
 }
 
+struct WorkerState;
+
 struct OfferInfo {
     void *proxy = nullptr;
     QStringList mimes;
@@ -57,7 +72,7 @@ struct OfferInfo {
 
 struct ActiveRead {
     int fd = -1;
-    QString key;         // normalized key or raw mime
+    QString key;
     qint64 maxBytes = 0;
     qint64 deadlineMs = 0;
     bool optional = false;
@@ -74,9 +89,20 @@ struct ActiveWrite {
 
 struct SourcePayload {
     void *proxy = nullptr;
-    bool isExt = false;
     QHash<QString, std::shared_ptr<const QByteArray>> mimeData;
-    struct WorkerState *state = nullptr;
+    WorkerState *state = nullptr;
+};
+
+struct ProtocolOps {
+    void *(*createDevice)(void *mgr, wl_seat *seat, WorkerState *state);
+    void (*destroyDevice)(void *dev);
+    void (*destroyManager)(void *mgr);
+    void (*setSelection)(void *dev, void *src);
+    void (*receiveOffer)(void *offer, const char *mime, int fd);
+    void (*destroyOffer)(void *offer);
+    void *(*createSource)(void *mgr, SourcePayload *src);
+    void (*offerSource)(void *src, const char *mime);
+    void (*destroySource)(void *src);
 };
 
 struct WorkerState {
@@ -85,11 +111,12 @@ struct WorkerState {
     wl_registry *registry = nullptr;
     wl_seat *seat = nullptr;
 
+    // Populated during registry bind; whichever wins becomes manager/ops and the other is destroyed.
     ext_data_control_manager_v1 *extManager = nullptr;
-    ext_data_control_device_v1 *extDevice = nullptr;
     zwlr_data_control_manager_v1 *wlrManager = nullptr;
-    zwlr_data_control_device_v1 *wlrDevice = nullptr;
-    bool useExt = false;
+    const ProtocolOps *ops = nullptr;
+    void *manager = nullptr;
+    void *device = nullptr;
 
     QHash<void *, OfferInfo *> pendingOffers;
     OfferInfo *currentSelectionOffer = nullptr;
@@ -99,7 +126,6 @@ struct WorkerState {
     bool suppressNextNull = false;
     bool stopRequested = false;
 
-    // In-flight capture state
     bool checkingSecretHint = false;
     std::vector<ActiveRead> activeReads;
     std::vector<ActiveWrite> activeWrites;
@@ -110,13 +136,23 @@ struct WorkerState {
     void destroyOffer(OfferInfo *offer) {
         if (!offer)
             return;
-        if (offer->proxy) {
-            if (useExt)
-                ext_data_control_offer_v1_destroy(static_cast<ext_data_control_offer_v1 *>(offer->proxy));
-            else
-                zwlr_data_control_offer_v1_destroy(static_cast<zwlr_data_control_offer_v1 *>(offer->proxy));
-        }
+        if (offer->proxy && ops)
+            ops->destroyOffer(offer->proxy);
         delete offer;
+    }
+
+    void destroySource(SourcePayload *src) {
+        if (!src)
+            return;
+        if (src->proxy && ops)
+            ops->destroySource(src->proxy);
+        delete src;
+    }
+
+    void destroyActiveSourceQuietly() {
+        SourcePayload *src = activeSource;
+        activeSource = nullptr;
+        destroySource(src);
     }
 
     void cancelReads() {
@@ -133,24 +169,12 @@ struct WorkerState {
         int fds[2];
         if (::pipe2(fds, O_CLOEXEC) < 0)
             return false;
-        // Keep the write end blocking for external source clients; only our read end is O_NONBLOCK.
+        // Keep write end blocking for external sources; only our read end is O_NONBLOCK.
         setNonBlocking(fds[0]);
-        const QByteArray mimeUtf8 = mime.toUtf8();
-        if (useExt)
-            ext_data_control_offer_v1_receive(static_cast<ext_data_control_offer_v1 *>(offer->proxy),
-                                              mimeUtf8.constData(), fds[1]);
-        else
-            zwlr_data_control_offer_v1_receive(static_cast<zwlr_data_control_offer_v1 *>(offer->proxy),
-                                               mimeUtf8.constData(), fds[1]);
+        ops->receiveOffer(offer->proxy, mime.toUtf8().constData(), fds[1]);
         ::close(fds[1]);
 
-        ActiveRead rd;
-        rd.fd = fds[0];
-        rd.key = key;
-        rd.maxBytes = maxBytes;
-        rd.deadlineMs = nowMs() + kReadTimeoutMs;
-        rd.optional = optional;
-        activeReads.push_back(std::move(rd));
+        activeReads.push_back({fds[0], key, maxBytes, nowMs() + kReadTimeoutMs, optional, false, {}});
         return true;
     }
 
@@ -163,23 +187,14 @@ struct WorkerState {
         if (mimes.contains(QStringLiteral("text/uri-list"))) {
             startRead(offer, QStringLiteral("text/uri-list"), QStringLiteral("text/uri-list"),
                       qMin(limit, kMaxHtmlBytes), false);
-            const QString plain = pickFirst(mimes, {
-                QStringLiteral("text/plain;charset=utf-8"),
-                QStringLiteral("UTF8_STRING"),
-                QStringLiteral("text/plain")
-            });
+            const QString plain = pickFirst(mimes, kPlainMimes);
             if (!plain.isEmpty())
                 startRead(offer, plain, QStringLiteral("text/plain;charset=utf-8"), limit, true);
             wl_display_flush(display);
             return;
         }
 
-        const QString plain = pickFirst(mimes, {
-            QStringLiteral("text/plain;charset=utf-8"),
-            QStringLiteral("UTF8_STRING"),
-            QStringLiteral("text/plain"),
-            QStringLiteral("STRING")
-        });
+        const QString plain = pickFirst(mimes, kPlainMimes);
         if (!plain.isEmpty()) {
             startRead(offer, plain, QStringLiteral("text/plain;charset=utf-8"), limit, false);
             if (mimes.contains(QStringLiteral("text/html")))
@@ -190,13 +205,7 @@ struct WorkerState {
         }
 
         if (storeImages) {
-            const QString image = pickFirst(mimes, {
-                QStringLiteral("image/png"),
-                QStringLiteral("image/webp"),
-                QStringLiteral("image/jpeg"),
-                QStringLiteral("image/gif"),
-                QStringLiteral("image/bmp")
-            });
+            const QString image = pickFirst(mimes, kImageMimes);
             if (!image.isEmpty()) {
                 startRead(offer, image, image, limit, false);
                 wl_display_flush(display);
@@ -244,10 +253,8 @@ struct WorkerState {
     }
 
     void handlePrimarySelection(void *offerProxy) {
-        if (!offerProxy)
-            return;
-        OfferInfo *offer = pendingOffers.take(offerProxy);
-        destroyOffer(offer);
+        if (offerProxy)
+            destroyOffer(pendingOffers.take(offerProxy));
     }
 
     void handleSourceSend(SourcePayload *src, const char *mimeType, int fd) {
@@ -261,205 +268,273 @@ struct WorkerState {
             return;
         }
         setNonBlocking(fd);
-        ActiveWrite wr;
-        wr.fd = fd;
-        wr.data = *it;
-        wr.offset = 0;
-        wr.deadlineMs = nowMs() + kWriteTimeoutMs;
-        activeWrites.push_back(std::move(wr));
+        activeWrites.push_back({fd, *it, 0, nowMs() + kWriteTimeoutMs});
     }
 
     void handleSourceCancelled(SourcePayload *src) {
         if (!src)
             return;
-        const bool wasActive = (activeSource == src);
-        if (wasActive)
+        if (activeSource == src)
             activeSource = nullptr;
-        if (src->proxy) {
-            if (src->isExt)
-                ext_data_control_source_v1_destroy(static_cast<ext_data_control_source_v1 *>(src->proxy));
-            else
-                zwlr_data_control_source_v1_destroy(static_cast<zwlr_data_control_source_v1 *>(src->proxy));
-            src->proxy = nullptr;
-        }
-        delete src;
-        if (wasActive)
-            emit owner->selfSelectionCancelled();
+        destroySource(src);
     }
 
-    void destroyActiveSourceQuietly() {
-        if (!activeSource)
+    void applySetSelection(const QMap<QString, QByteArray> &mimeData) {
+        if (mimeData.isEmpty()) {
+            applyClearSelection();
             return;
-        SourcePayload *src = activeSource;
-        activeSource = nullptr;
-        if (src->proxy) {
-            if (src->isExt)
-                ext_data_control_source_v1_destroy(static_cast<ext_data_control_source_v1 *>(src->proxy));
-            else
-                zwlr_data_control_source_v1_destroy(static_cast<zwlr_data_control_source_v1 *>(src->proxy));
-            src->proxy = nullptr;
         }
-        delete src;
-    }
 
-    void applySetSelection(const QMap<QString, QByteArray> &mimeData);
-    void applyClearSelection();
-};
-
-// --- ext-data-control-v1 listeners ---
-
-void extOfferHandleOffer(void *data, ext_data_control_offer_v1 *, const char *mime) {
-    auto *offer = static_cast<OfferInfo *>(data);
-    if (offer && mime)
-        offer->mimes.append(QString::fromUtf8(mime));
-}
-
-const ext_data_control_offer_v1_listener kExtOfferListener = {
-    .offer = extOfferHandleOffer,
-};
-
-void extDeviceHandleDataOffer(void *data, ext_data_control_device_v1 *, ext_data_control_offer_v1 *id) {
-    auto *state = static_cast<WorkerState *>(data);
-    auto *offer = new OfferInfo{id, {}};
-    state->pendingOffers.insert(id, offer);
-    ext_data_control_offer_v1_add_listener(id, &kExtOfferListener, offer);
-}
-
-void extDeviceHandleSelection(void *data, ext_data_control_device_v1 *, ext_data_control_offer_v1 *id) {
-    static_cast<WorkerState *>(data)->handleSelection(id);
-}
-
-void extDeviceHandleFinished(void *data, ext_data_control_device_v1 *) {
-    auto *state = static_cast<WorkerState *>(data);
-    state->stopRequested = true;
-}
-
-void extDeviceHandlePrimarySelection(void *data, ext_data_control_device_v1 *, ext_data_control_offer_v1 *id) {
-    static_cast<WorkerState *>(data)->handlePrimarySelection(id);
-}
-
-const ext_data_control_device_v1_listener kExtDeviceListener = {
-    .data_offer = extDeviceHandleDataOffer,
-    .selection = extDeviceHandleSelection,
-    .finished = extDeviceHandleFinished,
-    .primary_selection = extDeviceHandlePrimarySelection,
-};
-
-void extSourceHandleSend(void *data, ext_data_control_source_v1 *, const char *mime, int32_t fd) {
-    auto *src = static_cast<SourcePayload *>(data);
-    src->state->handleSourceSend(src, mime, fd);
-}
-
-void extSourceHandleCancelled(void *data, ext_data_control_source_v1 *) {
-    auto *src = static_cast<SourcePayload *>(data);
-    src->state->handleSourceCancelled(src);
-}
-
-const ext_data_control_source_v1_listener kExtSourceListener = {
-    .send = extSourceHandleSend,
-    .cancelled = extSourceHandleCancelled,
-};
-
-// --- wlr-data-control-unstable-v1 listeners ---
-
-void wlrOfferHandleOffer(void *data, zwlr_data_control_offer_v1 *, const char *mime) {
-    auto *offer = static_cast<OfferInfo *>(data);
-    if (offer && mime)
-        offer->mimes.append(QString::fromUtf8(mime));
-}
-
-const zwlr_data_control_offer_v1_listener kWlrOfferListener = {
-    .offer = wlrOfferHandleOffer,
-};
-
-void wlrDeviceHandleDataOffer(void *data, zwlr_data_control_device_v1 *, zwlr_data_control_offer_v1 *id) {
-    auto *state = static_cast<WorkerState *>(data);
-    auto *offer = new OfferInfo{id, {}};
-    state->pendingOffers.insert(id, offer);
-    zwlr_data_control_offer_v1_add_listener(id, &kWlrOfferListener, offer);
-}
-
-void wlrDeviceHandleSelection(void *data, zwlr_data_control_device_v1 *, zwlr_data_control_offer_v1 *id) {
-    static_cast<WorkerState *>(data)->handleSelection(id);
-}
-
-void wlrDeviceHandleFinished(void *data, zwlr_data_control_device_v1 *) {
-    auto *state = static_cast<WorkerState *>(data);
-    state->stopRequested = true;
-}
-
-void wlrDeviceHandlePrimarySelection(void *data, zwlr_data_control_device_v1 *, zwlr_data_control_offer_v1 *id) {
-    static_cast<WorkerState *>(data)->handlePrimarySelection(id);
-}
-
-const zwlr_data_control_device_v1_listener kWlrDeviceListener = {
-    .data_offer = wlrDeviceHandleDataOffer,
-    .selection = wlrDeviceHandleSelection,
-    .finished = wlrDeviceHandleFinished,
-    .primary_selection = wlrDeviceHandlePrimarySelection,
-};
-
-void wlrSourceHandleSend(void *data, zwlr_data_control_source_v1 *, const char *mime, int32_t fd) {
-    auto *src = static_cast<SourcePayload *>(data);
-    src->state->handleSourceSend(src, mime, fd);
-}
-
-void wlrSourceHandleCancelled(void *data, zwlr_data_control_source_v1 *) {
-    auto *src = static_cast<SourcePayload *>(data);
-    src->state->handleSourceCancelled(src);
-}
-
-const zwlr_data_control_source_v1_listener kWlrSourceListener = {
-    .send = wlrSourceHandleSend,
-    .cancelled = wlrSourceHandleCancelled,
-};
-
-void WorkerState::applySetSelection(const QMap<QString, QByteArray> &mimeData) {
-    if (mimeData.isEmpty()) {
-        applyClearSelection();
-        return;
-    }
-
-    auto *src = new SourcePayload;
-    src->isExt = useExt;
-    src->state = this;
-    for (auto it = mimeData.cbegin(); it != mimeData.cend(); ++it)
-        src->mimeData.insert(it.key(), std::make_shared<const QByteArray>(it.value()));
-
-    if (useExt) {
-        auto *proxy = ext_data_control_manager_v1_create_data_source(extManager);
-        src->proxy = proxy;
-        ext_data_control_source_v1_add_listener(proxy, &kExtSourceListener, src);
+        auto *src = new SourcePayload;
+        src->state = this;
         for (auto it = mimeData.cbegin(); it != mimeData.cend(); ++it)
-            ext_data_control_source_v1_offer(proxy, it.key().toUtf8().constData());
-        ext_data_control_source_v1_offer(proxy, kSelfMarkerMime);
-        ext_data_control_device_v1_set_selection(extDevice, proxy);
-    } else {
-        auto *proxy = zwlr_data_control_manager_v1_create_data_source(wlrManager);
-        src->proxy = proxy;
-        zwlr_data_control_source_v1_add_listener(proxy, &kWlrSourceListener, src);
+            src->mimeData.insert(it.key(), std::make_shared<const QByteArray>(it.value()));
+
+        src->proxy = ops->createSource(manager, src);
         for (auto it = mimeData.cbegin(); it != mimeData.cend(); ++it)
-            zwlr_data_control_source_v1_offer(proxy, it.key().toUtf8().constData());
-        zwlr_data_control_source_v1_offer(proxy, kSelfMarkerMime);
-        zwlr_data_control_device_v1_set_selection(wlrDevice, proxy);
+            ops->offerSource(src->proxy, it.key().toUtf8().constData());
+        ops->offerSource(src->proxy, kSelfMarkerMime);
+        ops->setSelection(device, src->proxy);
+
+        // Old source is superseded; clear activeSource before its cancelled event arrives.
+        destroyActiveSourceQuietly();
+        activeSource = src;
+        suppressNextNull = false;
+        wl_display_flush(display);
     }
 
-    // Old source is superseded; clear activeSource before its cancelled event arrives.
-    destroyActiveSourceQuietly();
-    activeSource = src;
-    suppressNextNull = false;
-    wl_display_flush(display);
-}
+    void applyClearSelection() {
+        suppressNextNull = true;
+        destroyActiveSourceQuietly();
+        ops->setSelection(device, nullptr);
+        wl_display_flush(display);
+    }
 
-void WorkerState::applyClearSelection() {
-    suppressNextNull = true;
-    destroyActiveSourceQuietly();
-    if (useExt)
-        ext_data_control_device_v1_set_selection(extDevice, nullptr);
-    else
-        zwlr_data_control_device_v1_set_selection(wlrDevice, nullptr);
-    wl_display_flush(display);
-}
+    void advanceReads(const std::vector<pollfd> &fds, size_t readsStart, qint64 tick) {
+        bool anyDone = false;
+        auto closeRead = [&](ActiveRead &rd, bool failed) {
+            rd.failed = failed;
+            ::close(rd.fd);
+            rd.fd = -1;
+            anyDone = true;
+        };
+
+        for (size_t i = 0; i < activeReads.size(); ++i) {
+            ActiveRead &rd = activeReads[i];
+            if (rd.fd < 0)
+                continue;
+            const short revents = fds[readsStart + i].revents;
+            if (revents & (POLLIN | POLLHUP | POLLERR | POLLNVAL)) {
+                char buf[65536];
+                for (;;) {
+                    const ssize_t n = ::read(rd.fd, buf, sizeof(buf));
+                    if (n > 0) {
+                        if (rd.data.size() + n > rd.maxBytes) {
+                            closeRead(rd, true);
+                            break;
+                        }
+                        rd.data.append(buf, n);
+                    } else if (n == 0) {
+                        closeRead(rd, false);
+                        break;
+                    } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
+                        break;
+                    } else if (errno == EINTR) {
+                        continue;
+                    } else {
+                        closeRead(rd, true);
+                        break;
+                    }
+                }
+            } else if (tick >= rd.deadlineMs) {
+                closeRead(rd, true);
+            }
+        }
+
+        if (!anyDone || activeReads.empty())
+            return;
+        for (const ActiveRead &rd : activeReads) {
+            if (rd.fd >= 0)
+                return;
+        }
+
+        if (checkingSecretHint) {
+            const bool isSecret = !activeReads.front().failed
+                && activeReads.front().data.trimmed() == "secret";
+            activeReads.clear();
+            checkingSecretHint = false;
+            if (isSecret)
+                emit owner->secretSelectionObserved();
+            else
+                beginPayloadReads(currentSelectionOffer);
+            return;
+        }
+
+        QMap<QString, QByteArray> result;
+        bool primaryOk = true;
+        for (const ActiveRead &rd : activeReads) {
+            if (rd.failed) {
+                if (!rd.optional)
+                    primaryOk = false;
+                continue;
+            }
+            if (!rd.data.isEmpty())
+                result.insert(rd.key, rd.data);
+        }
+        activeReads.clear();
+        if (primaryOk && !result.isEmpty())
+            emit owner->selectionCaptured(result);
+    }
+
+    void advanceWrites(const std::vector<pollfd> &fds, size_t writesStart, qint64 tick) {
+        for (size_t i = activeWrites.size(); i-- > 0;) {
+            ActiveWrite &wr = activeWrites[i];
+            const short revents = fds[writesStart + i].revents;
+            bool done = false;
+            if (revents & (POLLERR | POLLHUP | POLLNVAL)) {
+                done = true;
+            } else if (revents & POLLOUT) {
+                while (wr.offset < wr.data->size()) {
+                    const ssize_t n = ::write(wr.fd, wr.data->constData() + wr.offset,
+                                              static_cast<size_t>(wr.data->size() - wr.offset));
+                    if (n > 0) {
+                        wr.offset += n;
+                    } else if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
+                        break;
+                    } else if (n < 0 && errno == EINTR) {
+                        continue;
+                    } else {
+                        done = true;
+                        break;
+                    }
+                }
+                if (wr.offset >= wr.data->size())
+                    done = true;
+            } else if (tick >= wr.deadlineMs) {
+                done = true;
+            }
+            if (done) {
+                ::close(wr.fd);
+                activeWrites.erase(activeWrites.begin() + static_cast<ptrdiff_t>(i));
+            }
+        }
+    }
+
+    void cleanup() {
+        cancelReads();
+        for (ActiveWrite &wr : activeWrites)
+            ::close(wr.fd);
+        activeWrites.clear();
+        destroyActiveSourceQuietly();
+        destroyOffer(currentSelectionOffer);
+        currentSelectionOffer = nullptr;
+        for (OfferInfo *offer : std::as_const(pendingOffers))
+            destroyOffer(offer);
+        pendingOffers.clear();
+
+        if (device && ops) ops->destroyDevice(device);
+        if (manager && ops) ops->destroyManager(manager);
+        if (extManager && extManager != manager) ext_data_control_manager_v1_destroy(extManager);
+        if (wlrManager && wlrManager != manager) zwlr_data_control_manager_v1_destroy(wlrManager);
+        if (seat) wl_seat_destroy(seat);
+        if (registry) wl_registry_destroy(registry);
+        if (display) wl_display_disconnect(display);
+    }
+};
+
+// Parameterizes ext-data-control-v1 and wlr-data-control-unstable-v1 (identical interfaces).
+template <typename T>
+struct ProtocolBinding {
+    static void onOffer(void *data, typename T::Offer *, const char *mime) {
+        if (auto *offer = static_cast<OfferInfo *>(data); offer && mime)
+            offer->mimes.append(QString::fromUtf8(mime));
+    }
+    static void onDataOffer(void *data, typename T::Device *, typename T::Offer *id) {
+        auto *state = static_cast<WorkerState *>(data);
+        auto *offer = new OfferInfo{id, {}};
+        state->pendingOffers.insert(id, offer);
+        T::addOfferListener(id, &kOfferListener, offer);
+    }
+    static void onSelection(void *data, typename T::Device *, typename T::Offer *id) {
+        static_cast<WorkerState *>(data)->handleSelection(id);
+    }
+    static void onFinished(void *data, typename T::Device *) {
+        static_cast<WorkerState *>(data)->stopRequested = true;
+    }
+    static void onPrimarySelection(void *data, typename T::Device *, typename T::Offer *id) {
+        static_cast<WorkerState *>(data)->handlePrimarySelection(id);
+    }
+    static void onSourceSend(void *data, typename T::Source *, const char *mime, int32_t fd) {
+        auto *src = static_cast<SourcePayload *>(data);
+        src->state->handleSourceSend(src, mime, fd);
+    }
+    static void onSourceCancelled(void *data, typename T::Source *) {
+        auto *src = static_cast<SourcePayload *>(data);
+        src->state->handleSourceCancelled(src);
+    }
+
+    inline static constexpr typename T::OfferListener kOfferListener{onOffer};
+    inline static constexpr typename T::DeviceListener kDeviceListener{
+        onDataOffer, onSelection, onFinished, onPrimarySelection
+    };
+    inline static constexpr typename T::SourceListener kSourceListener{onSourceSend, onSourceCancelled};
+
+    static const ProtocolOps &ops() {
+        static const ProtocolOps table = {
+            .createDevice = [](void *mgr, wl_seat *seat, WorkerState *state) -> void * {
+                auto *dev = T::getDevice(static_cast<typename T::Manager *>(mgr), seat);
+                T::addDeviceListener(dev, &kDeviceListener, state);
+                return dev;
+            },
+            .destroyDevice = [](void *dev) { T::destroyDevice(static_cast<typename T::Device *>(dev)); },
+            .destroyManager = [](void *mgr) { T::destroyManager(static_cast<typename T::Manager *>(mgr)); },
+            .setSelection = [](void *dev, void *src) {
+                T::setSelection(static_cast<typename T::Device *>(dev), static_cast<typename T::Source *>(src));
+            },
+            .receiveOffer = [](void *offer, const char *mime, int fd) {
+                T::receiveOffer(static_cast<typename T::Offer *>(offer), mime, fd);
+            },
+            .destroyOffer = [](void *offer) { T::destroyOffer(static_cast<typename T::Offer *>(offer)); },
+            .createSource = [](void *mgr, SourcePayload *src) -> void * {
+                auto *proxy = T::createSource(static_cast<typename T::Manager *>(mgr));
+                T::addSourceListener(proxy, &kSourceListener, src);
+                return proxy;
+            },
+            .offerSource = [](void *src, const char *mime) {
+                T::offerSource(static_cast<typename T::Source *>(src), mime);
+            },
+            .destroySource = [](void *src) { T::destroySource(static_cast<typename T::Source *>(src)); },
+        };
+        return table;
+    }
+};
+
+#define DEFINE_DATA_CONTROL_TRAITS(Name, P)                                                                 \
+struct Name {                                                                                               \
+    using Manager = P##_data_control_manager_v1;                                                            \
+    using Device = P##_data_control_device_v1;                                                              \
+    using Offer = P##_data_control_offer_v1;                                                                \
+    using Source = P##_data_control_source_v1;                                                              \
+    using OfferListener = P##_data_control_offer_v1_listener;                                               \
+    using DeviceListener = P##_data_control_device_v1_listener;                                             \
+    using SourceListener = P##_data_control_source_v1_listener;                                             \
+    static Device *getDevice(Manager *m, wl_seat *s) { return P##_data_control_manager_v1_get_data_device(m, s); } \
+    static void addDeviceListener(Device *d, const DeviceListener *l, void *p) { P##_data_control_device_v1_add_listener(d, l, p); } \
+    static void destroyDevice(Device *d) { P##_data_control_device_v1_destroy(d); }                         \
+    static void destroyManager(Manager *m) { P##_data_control_manager_v1_destroy(m); }                      \
+    static void setSelection(Device *d, Source *s) { P##_data_control_device_v1_set_selection(d, s); }      \
+    static void addOfferListener(Offer *o, const OfferListener *l, void *p) { P##_data_control_offer_v1_add_listener(o, l, p); } \
+    static void receiveOffer(Offer *o, const char *m, int fd) { P##_data_control_offer_v1_receive(o, m, fd); } \
+    static void destroyOffer(Offer *o) { P##_data_control_offer_v1_destroy(o); }                            \
+    static Source *createSource(Manager *m) { return P##_data_control_manager_v1_create_data_source(m); }   \
+    static void addSourceListener(Source *s, const SourceListener *l, void *p) { P##_data_control_source_v1_add_listener(s, l, p); } \
+    static void offerSource(Source *s, const char *m) { P##_data_control_source_v1_offer(s, m); }           \
+    static void destroySource(Source *s) { P##_data_control_source_v1_destroy(s); }                         \
+};
+
+DEFINE_DATA_CONTROL_TRAITS(ExtTraits, ext)
+DEFINE_DATA_CONTROL_TRAITS(WlrTraits, zwlr)
+#undef DEFINE_DATA_CONTROL_TRAITS
 
 void registryHandleGlobal(void *data, wl_registry *registry, uint32_t name,
                           const char *interface, uint32_t version) {
@@ -580,28 +655,23 @@ void DataControlClient::runLoop() {
 
     if (!state.seat || (!state.extManager && !state.wlrManager)) {
         qWarning() << "Clipboard: compositor does not advertise data-control protocol";
-        if (state.extManager) ext_data_control_manager_v1_destroy(state.extManager);
-        if (state.wlrManager) zwlr_data_control_manager_v1_destroy(state.wlrManager);
-        if (state.seat) wl_seat_destroy(state.seat);
-        wl_registry_destroy(state.registry);
-        wl_display_disconnect(state.display);
+        state.cleanup();
         emit availabilityChanged(false);
         return;
     }
 
     if (state.extManager) {
-        state.useExt = true;
+        state.ops = &ProtocolBinding<ExtTraits>::ops();
+        state.manager = state.extManager;
         if (state.wlrManager) {
             zwlr_data_control_manager_v1_destroy(state.wlrManager);
             state.wlrManager = nullptr;
         }
-        state.extDevice = ext_data_control_manager_v1_get_data_device(state.extManager, state.seat);
-        ext_data_control_device_v1_add_listener(state.extDevice, &kExtDeviceListener, &state);
     } else {
-        state.useExt = false;
-        state.wlrDevice = zwlr_data_control_manager_v1_get_data_device(state.wlrManager, state.seat);
-        zwlr_data_control_device_v1_add_listener(state.wlrDevice, &kWlrDeviceListener, &state);
+        state.ops = &ProtocolBinding<WlrTraits>::ops();
+        state.manager = state.wlrManager;
     }
+    state.device = state.ops->createDevice(state.manager, state.seat, &state);
 
     m_available.store(true);
     emit availabilityChanged(true);
@@ -612,7 +682,6 @@ void DataControlClient::runLoop() {
         state.maxItemSize = m_maxItemSize.load();
         state.storeImages = m_storeImages.load();
 
-        // Drain queued commands from the main thread.
         for (;;) {
             Command cmd;
             {
@@ -628,7 +697,6 @@ void DataControlClient::runLoop() {
             } else if (cmd.type == Command::SetSelection) {
                 state.applySetSelection(cmd.mimeData);
             } else if (cmd.type == Command::RestoreSelection) {
-                // Only restore if no newer selection arrived since the NULL event.
                 if (state.currentSelectionOffer == nullptr && state.selectionSeq == cmd.expectedSeq)
                     state.applySetSelection(cmd.mimeData);
             } else if (cmd.type == Command::ClearSelection) {
@@ -675,14 +743,15 @@ void DataControlClient::runLoop() {
 
         int timeoutMs = -1;
         const qint64 now = nowMs();
-        for (const ActiveRead &rd : state.activeReads) {
-            const int rem = static_cast<int>(qMax<qint64>(0, rd.deadlineMs - now));
+        auto clampTimeout = [&](qint64 deadline) {
+            const int rem = static_cast<int>(qMax<qint64>(0, deadline - now));
             timeoutMs = (timeoutMs < 0) ? rem : qMin(timeoutMs, rem);
-        }
-        for (const ActiveWrite &wr : state.activeWrites) {
-            const int rem = static_cast<int>(qMax<qint64>(0, wr.deadlineMs - now));
-            timeoutMs = (timeoutMs < 0) ? rem : qMin(timeoutMs, rem);
-        }
+        };
+        for (const ActiveRead &rd : state.activeReads)
+            if (rd.fd >= 0)
+                clampTimeout(rd.deadlineMs);
+        for (const ActiveWrite &wr : state.activeWrites)
+            clampTimeout(wr.deadlineMs);
 
         const int ready = ::poll(fds.data(), fds.size(), timeoutMs);
         if (ready < 0) {
@@ -706,146 +775,16 @@ void DataControlClient::runLoop() {
             while (::read(m_wakePipe[0], drain, sizeof(drain)) > 0) {}
         }
 
-        // Advance in-flight reads and writes before dispatching Wayland events (which may mutate both vectors).
+        // Advance pipe I/O before dispatching Wayland events (which may mutate both vectors).
         const qint64 tick = nowMs();
-        bool anyReadDone = false;
-        for (size_t i = 0; i < state.activeReads.size(); ++i) {
-            ActiveRead &rd = state.activeReads[i];
-            if (rd.fd < 0)
-                continue;
-            const short revents = fds[readsStart + i].revents;
-            if (revents & (POLLIN | POLLHUP | POLLERR | POLLNVAL)) {
-                char buf[65536];
-                for (;;) {
-                    const ssize_t n = ::read(rd.fd, buf, sizeof(buf));
-                    if (n > 0) {
-                        if (rd.data.size() + n > rd.maxBytes) {
-                            rd.failed = true;
-                            ::close(rd.fd);
-                            rd.fd = -1;
-                            anyReadDone = true;
-                            break;
-                        }
-                        rd.data.append(buf, n);
-                    } else if (n == 0) {
-                        ::close(rd.fd);
-                        rd.fd = -1;
-                        anyReadDone = true;
-                        break;
-                    } else if (errno == EAGAIN || errno == EWOULDBLOCK) {
-                        break;
-                    } else if (errno == EINTR) {
-                        continue;
-                    } else {
-                        rd.failed = true;
-                        ::close(rd.fd);
-                        rd.fd = -1;
-                        anyReadDone = true;
-                        break;
-                    }
-                }
-            } else if (tick >= rd.deadlineMs) {
-                rd.failed = true;
-                ::close(rd.fd);
-                rd.fd = -1;
-                anyReadDone = true;
-            }
-        }
-
-        if (anyReadDone && !state.activeReads.empty()) {
-            bool allFinished = true;
-            for (const ActiveRead &rd : state.activeReads) {
-                if (rd.fd >= 0) {
-                    allFinished = false;
-                    break;
-                }
-            }
-            if (allFinished) {
-                if (state.checkingSecretHint) {
-                    const QByteArray hint = state.activeReads.front().data.trimmed();
-                    const bool isSecret = !state.activeReads.front().failed && hint == "secret";
-                    state.activeReads.clear();
-                    state.checkingSecretHint = false;
-                    if (isSecret)
-                        emit secretSelectionObserved();
-                    else
-                        state.beginPayloadReads(state.currentSelectionOffer);
-                } else {
-                    QMap<QString, QByteArray> result;
-                    bool primaryOk = true;
-                    for (const ActiveRead &rd : state.activeReads) {
-                        if (rd.failed) {
-                            if (!rd.optional)
-                                primaryOk = false;
-                            continue;
-                        }
-                        if (!rd.data.isEmpty())
-                            result.insert(rd.key, rd.data);
-                    }
-                    state.activeReads.clear();
-                    if (primaryOk && !result.isEmpty())
-                        emit selectionCaptured(result);
-                }
-            }
-        }
-
-        // Advance in-flight writes.
-        for (size_t i = state.activeWrites.size(); i-- > 0;) {
-            ActiveWrite &wr = state.activeWrites[i];
-            const short revents = fds[writesStart + i].revents;
-            bool done = false;
-            if (revents & (POLLERR | POLLHUP | POLLNVAL)) {
-                done = true;
-            } else if (revents & POLLOUT) {
-                while (wr.offset < wr.data->size()) {
-                    const ssize_t n = ::write(wr.fd, wr.data->constData() + wr.offset,
-                                              static_cast<size_t>(wr.data->size() - wr.offset));
-                    if (n > 0) {
-                        wr.offset += n;
-                    } else if (n < 0 && (errno == EAGAIN || errno == EWOULDBLOCK)) {
-                        break;
-                    } else if (n < 0 && errno == EINTR) {
-                        continue;
-                    } else {
-                        done = true;
-                        break;
-                    }
-                }
-                if (wr.offset >= wr.data->size())
-                    done = true;
-            } else if (tick >= wr.deadlineMs) {
-                done = true;
-            }
-            if (done) {
-                ::close(wr.fd);
-                state.activeWrites.erase(state.activeWrites.begin() + static_cast<ptrdiff_t>(i));
-            }
-        }
+        state.advanceReads(fds, readsStart, tick);
+        state.advanceWrites(fds, writesStart, tick);
 
         if (dispatchWl && wl_display_dispatch_pending(state.display) < 0)
             break;
     }
 
-    // Teardown.
-    state.cancelReads();
-    for (ActiveWrite &wr : state.activeWrites)
-        ::close(wr.fd);
-    state.activeWrites.clear();
-    state.destroyActiveSourceQuietly();
-    state.destroyOffer(state.currentSelectionOffer);
-    state.currentSelectionOffer = nullptr;
-    for (OfferInfo *offer : std::as_const(state.pendingOffers))
-        state.destroyOffer(offer);
-    state.pendingOffers.clear();
-
-    if (state.extDevice) ext_data_control_device_v1_destroy(state.extDevice);
-    if (state.wlrDevice) zwlr_data_control_device_v1_destroy(state.wlrDevice);
-    if (state.extManager) ext_data_control_manager_v1_destroy(state.extManager);
-    if (state.wlrManager) zwlr_data_control_manager_v1_destroy(state.wlrManager);
-    if (state.seat) wl_seat_destroy(state.seat);
-    if (state.registry) wl_registry_destroy(state.registry);
-    wl_display_disconnect(state.display);
-
+    state.cleanup();
     m_available.store(false);
     emit availabilityChanged(false);
 }

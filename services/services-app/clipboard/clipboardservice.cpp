@@ -39,6 +39,14 @@ constexpr QFileDevice::Permissions kDirPerms =
 constexpr QFileDevice::Permissions kFilePerms =
     QFileDevice::ReadOwner | QFileDevice::WriteOwner;
 
+QString blobPath(const QString &base, const QString &name) {
+    return base + QStringLiteral("/blobs/") + name;
+}
+
+QString thumbPath(const QString &base, const QString &name) {
+    return base + QStringLiteral("/thumbs/") + name;
+}
+
 bool ensurePrivateDir(const QString &path) {
     QDir dir(path);
     if (!dir.exists() && !dir.mkpath(QStringLiteral(".")))
@@ -70,6 +78,15 @@ QByteArray readFileBytes(const QString &path) {
     return f.readAll();
 }
 
+void removeUnlistedFiles(const QString &dirPath, const QSet<QString> &keep) {
+    QDir dir(dirPath);
+    if (!dir.exists())
+        return;
+    for (const QString &name : dir.entryList(QDir::Files))
+        if (!keep.contains(name))
+            dir.remove(name);
+}
+
 QString sha256Hex(const QByteArray &prefix, const QByteArray &payload) {
     QCryptographicHash h(QCryptographicHash::Sha256);
     h.addData(prefix);
@@ -83,8 +100,7 @@ QString buildTextPreview(const QString &text) {
     normalized.replace(QLatin1Char('\r'), QLatin1Char('\n'));
 
     QStringList lines;
-    const QStringList rawLines = normalized.split(QLatin1Char('\n'));
-    for (const QString &line : rawLines) {
+    for (const QString &line : normalized.split(QLatin1Char('\n'))) {
         const QString trimmed = line.trimmed();
         if (trimmed.isEmpty())
             continue;
@@ -99,16 +115,12 @@ QString buildTextPreview(const QString &text) {
 }
 
 QString buildTextTooltip(const QString &text) {
-    if (text.size() <= kTooltipMaxChars)
-        return text;
-    return text.left(kTooltipMaxChars) + QStringLiteral("…");
+    return text.size() <= kTooltipMaxChars ? text : text.left(kTooltipMaxChars) + QStringLiteral("…");
 }
 
 QStringList parseUriList(const QByteArray &raw) {
     QStringList uris;
-    const QString text = QString::fromUtf8(raw);
-    const QStringList lines = text.split(QLatin1Char('\n'));
-    for (QString line : lines) {
+    for (QString line : QString::fromUtf8(raw).split(QLatin1Char('\n'))) {
         line = line.trimmed();
         if (line.isEmpty() || line.startsWith(QLatin1Char('#')))
             continue;
@@ -216,28 +228,14 @@ void ClipboardService::loadHistory() {
     if (!doc.isArray())
         return;
 
-    const QJsonArray arr = doc.array();
-    for (const QJsonValue &val : arr) {
+    for (const QJsonValue &val : doc.array()) {
         if (!val.isObject())
             continue;
         const QJsonObject obj = val.toObject();
         Entry e;
-        e.meta.id = obj.value(QStringLiteral("id")).toString();
-        e.meta.kind = obj.value(QStringLiteral("kind")).toString();
-        e.meta.preview = obj.value(QStringLiteral("preview")).toString();
-        e.meta.tooltip = obj.value(QStringLiteral("tooltip")).toString();
-        e.meta.byteSize = static_cast<qint64>(obj.value(QStringLiteral("byteSize")).toDouble());
-        e.meta.timestamp = static_cast<qint64>(obj.value(QStringLiteral("timestamp")).toDouble());
-        e.meta.charCount = obj.value(QStringLiteral("charCount")).toInt();
-        e.meta.lineCount = obj.value(QStringLiteral("lineCount")).toInt();
-        e.meta.fileCount = obj.value(QStringLiteral("fileCount")).toInt();
-        e.meta.imageWidth = obj.value(QStringLiteral("imageWidth")).toInt();
-        e.meta.imageHeight = obj.value(QStringLiteral("imageHeight")).toInt();
-        e.meta.pinned = obj.value(QStringLiteral("pinned")).toBool();
+        e.meta = clipboard::fromJsonObject(obj);
         e.meta.active = false;
-        const QJsonArray mimes = obj.value(QStringLiteral("mimeTypes")).toArray();
-        for (const QJsonValue &m : mimes)
-            e.meta.mimeTypes.append(m.toString());
+        e.meta.thumbnailPath.clear();
 
         e.hash = obj.value(QStringLiteral("hash")).toString();
         e.text = obj.value(QStringLiteral("text")).toString();
@@ -250,14 +248,14 @@ void ClipboardService::loadHistory() {
 
         if (e.meta.id.isEmpty() || e.hash.isEmpty())
             continue;
-        if (!e.textBlob.isEmpty() && !QFileInfo::exists(base + QStringLiteral("/blobs/") + e.textBlob))
+        if (!e.textBlob.isEmpty() && !QFileInfo::exists(blobPath(base, e.textBlob)))
             continue;
-        if (!e.imageBlob.isEmpty() && !QFileInfo::exists(base + QStringLiteral("/blobs/") + e.imageBlob))
+        if (!e.imageBlob.isEmpty() && !QFileInfo::exists(blobPath(base, e.imageBlob)))
             continue;
-        if (!e.htmlBlob.isEmpty() && !QFileInfo::exists(base + QStringLiteral("/blobs/") + e.htmlBlob))
+        if (!e.htmlBlob.isEmpty() && !QFileInfo::exists(blobPath(base, e.htmlBlob)))
             e.htmlBlob.clear();
         if (!e.thumbFile.isEmpty()) {
-            const QString thumbAbs = base + QStringLiteral("/thumbs/") + e.thumbFile;
+            const QString thumbAbs = thumbPath(base, e.thumbFile);
             if (QFileInfo::exists(thumbAbs))
                 e.meta.thumbnailPath = thumbAbs;
             else
@@ -279,43 +277,20 @@ void ClipboardService::saveHistory() {
 
     QJsonArray arr;
     for (const Entry &e : std::as_const(m_entries)) {
-        QJsonObject obj;
-        obj.insert(QStringLiteral("id"), e.meta.id);
-        obj.insert(QStringLiteral("kind"), e.meta.kind);
-        obj.insert(QStringLiteral("preview"), e.meta.preview);
-        if (!e.meta.tooltip.isEmpty())
-            obj.insert(QStringLiteral("tooltip"), e.meta.tooltip);
-        obj.insert(QStringLiteral("byteSize"), e.meta.byteSize);
-        obj.insert(QStringLiteral("timestamp"), e.meta.timestamp);
-        if (e.meta.charCount > 0)
-            obj.insert(QStringLiteral("charCount"), e.meta.charCount);
-        if (e.meta.lineCount > 0)
-            obj.insert(QStringLiteral("lineCount"), e.meta.lineCount);
-        if (e.meta.fileCount > 0)
-            obj.insert(QStringLiteral("fileCount"), e.meta.fileCount);
-        if (e.meta.imageWidth > 0)
-            obj.insert(QStringLiteral("imageWidth"), e.meta.imageWidth);
-        if (e.meta.imageHeight > 0)
-            obj.insert(QStringLiteral("imageHeight"), e.meta.imageHeight);
-        obj.insert(QStringLiteral("pinned"), e.meta.pinned);
-        if (!e.meta.mimeTypes.isEmpty())
-            obj.insert(QStringLiteral("mimeTypes"), QJsonArray::fromStringList(e.meta.mimeTypes));
-
+        QJsonObject obj = clipboard::toJsonObject(e.meta, false);
         obj.insert(QStringLiteral("hash"), e.hash);
-        if (!e.text.isEmpty())
-            obj.insert(QStringLiteral("text"), e.text);
-        if (!e.textBlob.isEmpty())
-            obj.insert(QStringLiteral("textBlob"), e.textBlob);
-        if (!e.htmlBlob.isEmpty())
-            obj.insert(QStringLiteral("htmlBlob"), e.htmlBlob);
-        if (!e.imageBlob.isEmpty())
-            obj.insert(QStringLiteral("imageBlob"), e.imageBlob);
-        if (!e.thumbFile.isEmpty())
-            obj.insert(QStringLiteral("thumbFile"), e.thumbFile);
+        auto putIfNotEmpty = [&](QLatin1String key, const QString &val) {
+            if (!val.isEmpty())
+                obj.insert(key, val);
+        };
+        putIfNotEmpty(QLatin1String("text"), e.text);
+        putIfNotEmpty(QLatin1String("textBlob"), e.textBlob);
+        putIfNotEmpty(QLatin1String("htmlBlob"), e.htmlBlob);
+        putIfNotEmpty(QLatin1String("imageBlob"), e.imageBlob);
+        putIfNotEmpty(QLatin1String("thumbFile"), e.thumbFile);
         if (!e.uriList.isEmpty())
             obj.insert(QStringLiteral("uriList"), QString::fromUtf8(e.uriList));
-        if (!e.plainPaths.isEmpty())
-            obj.insert(QStringLiteral("plainPaths"), e.plainPaths);
+        putIfNotEmpty(QLatin1String("plainPaths"), e.plainPaths);
         arr.append(obj);
     }
 
@@ -328,24 +303,14 @@ void ClipboardService::pruneOrphanFiles() {
     QSet<QString> liveBlobs;
     QSet<QString> liveThumbs;
     for (const Entry &e : std::as_const(m_entries)) {
-        if (!e.textBlob.isEmpty()) liveBlobs.insert(e.textBlob);
-        if (!e.htmlBlob.isEmpty()) liveBlobs.insert(e.htmlBlob);
-        if (!e.imageBlob.isEmpty()) liveBlobs.insert(e.imageBlob);
-        if (!e.thumbFile.isEmpty()) liveThumbs.insert(e.thumbFile);
+        for (const QString *blob : {&e.textBlob, &e.htmlBlob, &e.imageBlob})
+            if (!blob->isEmpty())
+                liveBlobs.insert(*blob);
+        if (!e.thumbFile.isEmpty())
+            liveThumbs.insert(e.thumbFile);
     }
-
-    QDir blobDir(base + QStringLiteral("/blobs"));
-    if (blobDir.exists()) {
-        for (const QString &name : blobDir.entryList(QDir::Files))
-            if (!liveBlobs.contains(name))
-                blobDir.remove(name);
-    }
-    QDir thumbDir(base + QStringLiteral("/thumbs"));
-    if (thumbDir.exists()) {
-        for (const QString &name : thumbDir.entryList(QDir::Files))
-            if (!liveThumbs.contains(name))
-                thumbDir.remove(name);
-    }
+    removeUnlistedFiles(base + QStringLiteral("/blobs"), liveBlobs);
+    removeUnlistedFiles(base + QStringLiteral("/thumbs"), liveThumbs);
 }
 
 void ClipboardService::migrateStorageDir(const QString &oldDir, const QString &newDir) {
@@ -368,32 +333,23 @@ void ClipboardService::migrateStorageDir(const QString &oldDir, const QString &n
     };
 
     for (Entry &e : m_entries) {
-        if (!e.textBlob.isEmpty())
-            moveFile(oldDir + QStringLiteral("/blobs/") + e.textBlob,
-                     newDir + QStringLiteral("/blobs/") + e.textBlob);
-        if (!e.htmlBlob.isEmpty())
-            moveFile(oldDir + QStringLiteral("/blobs/") + e.htmlBlob,
-                     newDir + QStringLiteral("/blobs/") + e.htmlBlob);
-        if (!e.imageBlob.isEmpty())
-            moveFile(oldDir + QStringLiteral("/blobs/") + e.imageBlob,
-                     newDir + QStringLiteral("/blobs/") + e.imageBlob);
+        for (const QString *blob : {&e.textBlob, &e.htmlBlob, &e.imageBlob})
+            if (!blob->isEmpty())
+                moveFile(blobPath(oldDir, *blob), blobPath(newDir, *blob));
         if (!e.thumbFile.isEmpty()) {
-            const QString dst = newDir + QStringLiteral("/thumbs/") + e.thumbFile;
-            moveFile(oldDir + QStringLiteral("/thumbs/") + e.thumbFile, dst);
+            const QString dst = thumbPath(newDir, e.thumbFile);
+            moveFile(thumbPath(oldDir, e.thumbFile), dst);
             e.meta.thumbnailPath = QFileInfo::exists(dst) ? dst : QString();
         }
     }
 }
 
 void ClipboardService::deleteEntryFiles(const Entry &entry, const QString &baseDir) {
-    if (!entry.textBlob.isEmpty())
-        QFile::remove(baseDir + QStringLiteral("/blobs/") + entry.textBlob);
-    if (!entry.htmlBlob.isEmpty())
-        QFile::remove(baseDir + QStringLiteral("/blobs/") + entry.htmlBlob);
-    if (!entry.imageBlob.isEmpty())
-        QFile::remove(baseDir + QStringLiteral("/blobs/") + entry.imageBlob);
+    for (const QString *blob : {&entry.textBlob, &entry.htmlBlob, &entry.imageBlob})
+        if (!blob->isEmpty())
+            QFile::remove(blobPath(baseDir, *blob));
     if (!entry.thumbFile.isEmpty())
-        QFile::remove(baseDir + QStringLiteral("/thumbs/") + entry.thumbFile);
+        QFile::remove(thumbPath(baseDir, entry.thumbFile));
 }
 
 void ClipboardService::enforceLimit() {
@@ -404,8 +360,7 @@ void ClipboardService::enforceLimit() {
             ++i;
             continue;
         }
-        ++unpinnedCount;
-        if (unpinnedCount > m_maxItems) {
+        if (++unpinnedCount > m_maxItems) {
             if (m_entries[i].meta.id == m_lastActiveId)
                 m_lastActiveId.clear();
             deleteEntryFiles(m_entries[i], base);
@@ -419,6 +374,12 @@ void ClipboardService::enforceLimit() {
 void ClipboardService::clearActiveFlags() {
     for (Entry &e : m_entries)
         e.meta.active = false;
+}
+
+void ClipboardService::resetActiveSelection() {
+    clearActiveFlags();
+    m_lastActiveId.clear();
+    emit historyChanged();
 }
 
 int ClipboardService::findIndexById(const QString &id) const {
@@ -438,7 +399,7 @@ int ClipboardService::findIndexByHash(const QString &hash) const {
 QString ClipboardService::entryFullText(const Entry &entry) const {
     if (entry.meta.isText()) {
         if (!entry.textBlob.isEmpty())
-            return QString::fromUtf8(readFileBytes(activeStorageDir() + QStringLiteral("/blobs/") + entry.textBlob));
+            return QString::fromUtf8(readFileBytes(blobPath(activeStorageDir(), entry.textBlob)));
         return entry.text;
     }
     if (entry.meta.isFiles())
@@ -453,16 +414,13 @@ QMap<QString, QByteArray> ClipboardService::buildSelectionPayload(const Entry &e
     if (entry.meta.isText()) {
         const QByteArray utf8 = entry.textBlob.isEmpty()
             ? entry.text.toUtf8()
-            : readFileBytes(base + QStringLiteral("/blobs/") + entry.textBlob);
+            : readFileBytes(blobPath(base, entry.textBlob));
         if (utf8.isEmpty())
             return payload;
-        payload.insert(QStringLiteral("text/plain;charset=utf-8"), utf8);
-        payload.insert(QStringLiteral("text/plain"), utf8);
-        payload.insert(QStringLiteral("UTF8_STRING"), utf8);
-        payload.insert(QStringLiteral("STRING"), utf8);
-        payload.insert(QStringLiteral("TEXT"), utf8);
+        for (const char *mime : {"text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "STRING", "TEXT"})
+            payload.insert(QLatin1String(mime), utf8);
         if (!entry.htmlBlob.isEmpty()) {
-            const QByteArray html = readFileBytes(base + QStringLiteral("/blobs/") + entry.htmlBlob);
+            const QByteArray html = readFileBytes(blobPath(base, entry.htmlBlob));
             if (!html.isEmpty())
                 payload.insert(QStringLiteral("text/html"), html);
         }
@@ -471,24 +429,152 @@ QMap<QString, QByteArray> ClipboardService::buildSelectionPayload(const Entry &e
             return payload;
         payload.insert(QStringLiteral("text/uri-list"), entry.uriList);
         const QStringList uris = parseUriList(entry.uriList);
-        if (!uris.isEmpty()) {
-            const QByteArray gnome = ("copy\n" + uris.join(QLatin1Char('\n'))).toUtf8();
-            payload.insert(QStringLiteral("x-special/gnome-copied-files"), gnome);
-        }
+        if (!uris.isEmpty())
+            payload.insert(QStringLiteral("x-special/gnome-copied-files"),
+                           ("copy\n" + uris.join(QLatin1Char('\n'))).toUtf8());
         const QByteArray plain = entry.plainPaths.isEmpty() ? entry.uriList : entry.plainPaths.toUtf8();
-        payload.insert(QStringLiteral("text/plain;charset=utf-8"), plain);
-        payload.insert(QStringLiteral("text/plain"), plain);
-        payload.insert(QStringLiteral("UTF8_STRING"), plain);
+        for (const char *mime : {"text/plain;charset=utf-8", "text/plain", "UTF8_STRING"})
+            payload.insert(QLatin1String(mime), plain);
     } else if (entry.meta.isImage()) {
-        const QByteArray png = readFileBytes(base + QStringLiteral("/blobs/") + entry.imageBlob);
+        const QByteArray png = readFileBytes(blobPath(base, entry.imageBlob));
         if (!png.isEmpty())
             payload.insert(QStringLiteral("image/png"), png);
     }
     return payload;
 }
 
-void ClipboardService::onAvailabilityChanged(bool) {
-    emit historyChanged();
+bool ClipboardService::captureFiles(const QMap<QString, QByteArray> &mimeData, Entry &entry) const {
+    if (!mimeData.contains(QStringLiteral("text/uri-list")))
+        return false;
+    const QStringList uris = parseUriList(mimeData.value(QStringLiteral("text/uri-list")));
+    if (uris.isEmpty())
+        return false;
+
+    const QByteArray normalized = (uris.join(QStringLiteral("\r\n")) + QStringLiteral("\r\n")).toUtf8();
+    QStringList displayNames;
+    QStringList paths;
+    for (const QString &u : uris) {
+        const QUrl url(u);
+        const QString local = url.isLocalFile() ? url.toLocalFile() : u;
+        paths.append(local);
+        const QString fname = url.isLocalFile() ? QFileInfo(local).fileName() : url.fileName();
+        displayNames.append(fname.isEmpty() ? local : fname);
+    }
+    entry.meta.kind = QStringLiteral("files");
+    entry.meta.fileCount = uris.size();
+    entry.meta.byteSize = normalized.size();
+    entry.meta.preview = uris.size() == 1
+        ? displayNames.first()
+        : QStringLiteral("%1 (+%2 more)").arg(displayNames.first()).arg(uris.size() - 1);
+    entry.meta.tooltip = paths.mid(0, 20).join(QLatin1Char('\n'));
+    if (paths.size() > 20)
+        entry.meta.tooltip += QStringLiteral("\n…");
+    entry.uriList = normalized;
+    entry.plainPaths = mimeData.contains(QStringLiteral("text/plain;charset=utf-8"))
+        ? QString::fromUtf8(mimeData.value(QStringLiteral("text/plain;charset=utf-8")))
+        : paths.join(QLatin1Char('\n'));
+    entry.hash = sha256Hex("files:", normalized);
+    entry.meta.id = entry.hash.left(16);
+    return true;
+}
+
+bool ClipboardService::captureText(const QMap<QString, QByteArray> &mimeData,
+                                   const QString &base, Entry &entry, bool &ignored) const {
+    if (!mimeData.contains(QStringLiteral("text/plain;charset=utf-8")))
+        return false;
+    const QByteArray utf8 = mimeData.value(QStringLiteral("text/plain;charset=utf-8"));
+    const QString text = QString::fromUtf8(utf8);
+    if (text.isEmpty() || (m_ignoreWhitespace && text.trimmed().isEmpty())) {
+        ignored = true;
+        return false;
+    }
+
+    entry.meta.kind = QStringLiteral("text");
+    entry.meta.byteSize = utf8.size();
+    entry.meta.charCount = text.size();
+    entry.meta.lineCount = text.count(QLatin1Char('\n')) + 1;
+    entry.meta.preview = buildTextPreview(text);
+    entry.meta.tooltip = buildTextTooltip(text);
+    entry.hash = sha256Hex("text:", utf8);
+    entry.meta.id = entry.hash.left(16);
+
+    if (utf8.size() <= kInlineTextLimit) {
+        entry.text = text;
+    } else {
+        entry.textBlob = entry.meta.id + QStringLiteral(".txt");
+        if (!writePrivateFile(blobPath(base, entry.textBlob), utf8))
+            return false;
+    }
+    if (mimeData.contains(QStringLiteral("text/html"))) {
+        const QByteArray html = mimeData.value(QStringLiteral("text/html"));
+        if (!html.isEmpty()) {
+            entry.htmlBlob = entry.meta.id + QStringLiteral(".html");
+            if (!writePrivateFile(blobPath(base, entry.htmlBlob), html))
+                entry.htmlBlob.clear();
+        }
+    }
+    return true;
+}
+
+bool ClipboardService::captureImage(const QMap<QString, QByteArray> &mimeData,
+                                    const QString &base, Entry &entry) const {
+    if (!m_storeImages)
+        return false;
+    QByteArray rawImage;
+    QString imageMime;
+    for (auto it = mimeData.cbegin(); it != mimeData.cend(); ++it) {
+        if (it.key().startsWith(QStringLiteral("image/"))) {
+            imageMime = it.key();
+            rawImage = it.value();
+            break;
+        }
+    }
+    if (rawImage.isEmpty())
+        return false;
+
+    const QImage img = QImage::fromData(rawImage);
+    if (img.isNull())
+        return false;
+
+    QByteArray pngBytes;
+    if (imageMime == QLatin1String("image/png")) {
+        pngBytes = rawImage;
+    } else {
+        QBuffer buf(&pngBytes);
+        buf.open(QIODevice::WriteOnly);
+        if (!img.save(&buf, "PNG"))
+            return false;
+    }
+
+    entry.meta.kind = QStringLiteral("image");
+    entry.meta.imageWidth = img.width();
+    entry.meta.imageHeight = img.height();
+    entry.meta.byteSize = pngBytes.size();
+    entry.meta.preview = QStringLiteral("Image (%1×%2)").arg(img.width()).arg(img.height());
+    entry.hash = sha256Hex("image:", pngBytes);
+    entry.meta.id = entry.hash.left(16);
+
+    entry.imageBlob = entry.meta.id + QStringLiteral(".png");
+    if (!writePrivateFile(blobPath(base, entry.imageBlob), pngBytes))
+        return false;
+
+    const QImage thumb = img.scaled(kThumbMaxW, kThumbMaxH, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    QByteArray thumbBytes;
+    QBuffer thumbBuf(&thumbBytes);
+    thumbBuf.open(QIODevice::WriteOnly);
+    if (thumb.save(&thumbBuf, "PNG")) {
+        entry.thumbFile = entry.meta.id + QStringLiteral(".png");
+        const QString thumbAbs = thumbPath(base, entry.thumbFile);
+        if (writePrivateFile(thumbAbs, thumbBytes))
+            entry.meta.thumbnailPath = thumbAbs;
+        else
+            entry.thumbFile.clear();
+    }
+    return true;
+}
+
+void ClipboardService::onAvailabilityChanged(bool available) {
+    emit availabilityChanged(available);
 }
 
 void ClipboardService::onExternalSelectionStarted() {
@@ -499,9 +585,7 @@ void ClipboardService::onSelectionCaptured(const QMap<QString, QByteArray> &mime
     m_restoreTimer.stop();
     m_lastWasSecret = false;
     if (m_paused) {
-        clearActiveFlags();
-        m_lastActiveId.clear();
-        emit historyChanged();
+        resetActiveSelection();
         return;
     }
 
@@ -509,140 +593,23 @@ void ClipboardService::onSelectionCaptured(const QMap<QString, QByteArray> &mime
     Entry entry;
     entry.meta.timestamp = QDateTime::currentMSecsSinceEpoch();
 
-    if (mimeData.contains(QStringLiteral("text/uri-list"))) {
-        const QByteArray rawUris = mimeData.value(QStringLiteral("text/uri-list"));
-        const QStringList uris = parseUriList(rawUris);
-        if (!uris.isEmpty()) {
-            const QByteArray normalized = (uris.join(QStringLiteral("\r\n")) + QStringLiteral("\r\n")).toUtf8();
-            QStringList displayNames;
-            QStringList paths;
-            for (const QString &u : uris) {
-                const QUrl url(u);
-                const QString local = url.isLocalFile() ? url.toLocalFile() : u;
-                paths.append(local);
-                const QString fname = url.isLocalFile() ? QFileInfo(local).fileName() : url.fileName();
-                displayNames.append(fname.isEmpty() ? local : fname);
-            }
-            entry.meta.kind = QStringLiteral("files");
-            entry.meta.fileCount = uris.size();
-            entry.meta.byteSize = normalized.size();
-            entry.meta.mimeTypes = {QStringLiteral("text/uri-list")};
-            entry.meta.preview = uris.size() == 1
-                ? displayNames.first()
-                : QStringLiteral("%1 (+%2 more)").arg(displayNames.first()).arg(uris.size() - 1);
-            entry.meta.tooltip = paths.mid(0, 20).join(QLatin1Char('\n'));
-            if (paths.size() > 20)
-                entry.meta.tooltip += QStringLiteral("\n…");
-            entry.uriList = normalized;
-            entry.plainPaths = mimeData.contains(QStringLiteral("text/plain;charset=utf-8"))
-                ? QString::fromUtf8(mimeData.value(QStringLiteral("text/plain;charset=utf-8")))
-                : paths.join(QLatin1Char('\n'));
-            entry.hash = sha256Hex("files:", normalized);
-        }
-    }
-
-    if (entry.hash.isEmpty() && mimeData.contains(QStringLiteral("text/plain;charset=utf-8"))) {
-        const QByteArray utf8 = mimeData.value(QStringLiteral("text/plain;charset=utf-8"));
-        const QString text = QString::fromUtf8(utf8);
-        if (text.isEmpty() || (m_ignoreWhitespace && text.trimmed().isEmpty())) {
-            clearActiveFlags();
-            m_lastActiveId.clear();
-            emit historyChanged();
-            return;
-        }
-        entry.meta.kind = QStringLiteral("text");
-        entry.meta.byteSize = utf8.size();
-        entry.meta.charCount = text.size();
-        entry.meta.lineCount = text.count(QLatin1Char('\n')) + 1;
-        entry.meta.preview = buildTextPreview(text);
-        entry.meta.tooltip = buildTextTooltip(text);
-        entry.meta.mimeTypes = {QStringLiteral("text/plain")};
-        if (mimeData.contains(QStringLiteral("text/html")))
-            entry.meta.mimeTypes.append(QStringLiteral("text/html"));
-        entry.hash = sha256Hex("text:", utf8);
-        entry.meta.id = entry.hash.left(16);
-
-        if (utf8.size() <= kInlineTextLimit) {
-            entry.text = text;
-        } else {
-            entry.textBlob = entry.meta.id + QStringLiteral(".txt");
-            if (!writePrivateFile(base + QStringLiteral("/blobs/") + entry.textBlob, utf8))
-                return;
-        }
-        if (mimeData.contains(QStringLiteral("text/html"))) {
-            const QByteArray html = mimeData.value(QStringLiteral("text/html"));
-            if (!html.isEmpty()) {
-                entry.htmlBlob = entry.meta.id + QStringLiteral(".html");
-                if (!writePrivateFile(base + QStringLiteral("/blobs/") + entry.htmlBlob, html))
-                    entry.htmlBlob.clear();
-            }
-        }
-    }
-
-    if (entry.hash.isEmpty() && m_storeImages) {
-        QByteArray rawImage;
-        QString imageMime;
-        for (auto it = mimeData.cbegin(); it != mimeData.cend(); ++it) {
-            if (it.key().startsWith(QStringLiteral("image/"))) {
-                imageMime = it.key();
-                rawImage = it.value();
-                break;
-            }
-        }
-        if (!rawImage.isEmpty()) {
-            const QImage img = QImage::fromData(rawImage);
-            if (img.isNull())
-                return;
-
-            QByteArray pngBytes;
-            if (imageMime == QLatin1String("image/png")) {
-                pngBytes = rawImage;
-            } else {
-                QBuffer buf(&pngBytes);
-                buf.open(QIODevice::WriteOnly);
-                if (!img.save(&buf, "PNG"))
-                    return;
-            }
-
-            entry.meta.kind = QStringLiteral("image");
-            entry.meta.imageWidth = img.width();
-            entry.meta.imageHeight = img.height();
-            entry.meta.byteSize = pngBytes.size();
-            entry.meta.mimeTypes = {QStringLiteral("image/png")};
-            entry.meta.preview = QStringLiteral("Image (%1×%2)").arg(img.width()).arg(img.height());
-            entry.hash = sha256Hex("image:", pngBytes);
-            entry.meta.id = entry.hash.left(16);
-
-            entry.imageBlob = entry.meta.id + QStringLiteral(".png");
-            if (!writePrivateFile(base + QStringLiteral("/blobs/") + entry.imageBlob, pngBytes))
-                return;
-
-            const QImage thumb = img.scaled(kThumbMaxW, kThumbMaxH, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-            QByteArray thumbBytes;
-            QBuffer thumbBuf(&thumbBytes);
-            thumbBuf.open(QIODevice::WriteOnly);
-            if (thumb.save(&thumbBuf, "PNG")) {
-                entry.thumbFile = entry.meta.id + QStringLiteral(".png");
-                const QString thumbAbs = base + QStringLiteral("/thumbs/") + entry.thumbFile;
-                if (writePrivateFile(thumbAbs, thumbBytes))
-                    entry.meta.thumbnailPath = thumbAbs;
-                else
-                    entry.thumbFile.clear();
-            }
-        }
-    }
-
-    if (entry.hash.isEmpty())
+    bool ignored = false;
+    bool captured = captureFiles(mimeData, entry);
+    if (!captured)
+        captured = captureText(mimeData, base, entry, ignored);
+    if (ignored) {
+        resetActiveSelection();
         return;
-
-    if (entry.meta.id.isEmpty())
-        entry.meta.id = entry.hash.left(16);
+    }
+    if (!captured)
+        captured = captureImage(mimeData, base, entry);
+    if (!captured)
+        return;
 
     clearActiveFlags();
     const int existing = findIndexByHash(entry.hash);
     if (existing >= 0) {
         entry.meta.pinned = m_entries[existing].meta.pinned;
-        // Preserve existing html/blobs if this entry already owned the same filenames; delete any replaced files.
         if (!m_entries[existing].htmlBlob.isEmpty() && entry.htmlBlob.isEmpty())
             entry.htmlBlob = m_entries[existing].htmlBlob;
         m_entries.removeAt(existing);
@@ -660,9 +627,7 @@ void ClipboardService::onSelectionCaptured(const QMap<QString, QByteArray> &mime
 void ClipboardService::onSecretSelectionObserved() {
     m_restoreTimer.stop();
     m_lastWasSecret = true;
-    m_lastActiveId.clear();
-    clearActiveFlags();
-    emit historyChanged();
+    resetActiveSelection();
 }
 
 void ClipboardService::onSelectionCleared(quint64 selectionSeq) {
@@ -683,9 +648,7 @@ void ClipboardService::onRestoreTimeout() {
     }
 
     m_lastWasSecret = false;
-    m_lastActiveId.clear();
-    clearActiveFlags();
-    emit historyChanged();
+    resetActiveSelection();
 }
 
 QString ClipboardService::listItems() const {
@@ -777,12 +740,12 @@ void ClipboardService::setPinned(const QString &id, bool pinned) {
     emit historyChanged();
 }
 
-void ClipboardService::clear() {
+void ClipboardService::clearEntries(bool includePinned) {
     m_restoreTimer.stop();
     const QString base = activeStorageDir();
     bool removedActive = false;
     for (int i = m_entries.size() - 1; i >= 0; --i) {
-        if (m_entries[i].meta.pinned)
+        if (!includePinned && m_entries[i].meta.pinned)
             continue;
         if (m_entries[i].meta.id == m_lastActiveId)
             removedActive = true;
@@ -790,7 +753,7 @@ void ClipboardService::clear() {
         m_entries.removeAt(i);
     }
 
-    if (removedActive || m_lastActiveId.isEmpty()) {
+    if (includePinned || removedActive || m_lastActiveId.isEmpty()) {
         m_lastActiveId.clear();
         m_lastWasSecret = false;
         clearActiveFlags();
@@ -802,19 +765,12 @@ void ClipboardService::clear() {
     emit historyChanged();
 }
 
-void ClipboardService::clearAll() {
-    m_restoreTimer.stop();
-    const QString base = activeStorageDir();
-    for (const Entry &e : std::as_const(m_entries))
-        deleteEntryFiles(e, base);
-    m_entries.clear();
-    m_lastActiveId.clear();
-    m_lastWasSecret = false;
-    if (m_client)
-        m_client->clearSelection();
+void ClipboardService::clear() {
+    clearEntries(false);
+}
 
-    saveHistory();
-    emit historyChanged();
+void ClipboardService::clearAll() {
+    clearEntries(true);
 }
 
 void ClipboardService::setPaused(bool paused) {
@@ -835,8 +791,6 @@ void ClipboardService::reloadSettings() {
         migrateStorageDir(oldDir, newDir);
         if (!m_saveHistory)
             QDir(persistentStorageDir()).removeRecursively();
-        else
-            saveHistory();
     }
 
     if (m_client)
