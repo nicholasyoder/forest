@@ -87,10 +87,14 @@
     border-radius: 15px;
 }
 
-#deviceRow, #volumeRow, #monitorRow {
+#deviceRow, #volumeRow, #monitorRow, #clipboardRow, #clipboardSearch, #clipboardPausedBanner {
     border-radius: 12px;
 }
 
-#deviceActionButton, #volumeMuteButton, #monitorCommandButton {
+#deviceActionButton, #volumeMuteButton, #monitorCommandButton, #clipboardActionButton, #clipboardHeaderButton {
     border-radius: 12px;
+}
+
+#clipboardThumb {
+    border-radius: 6px;
 }

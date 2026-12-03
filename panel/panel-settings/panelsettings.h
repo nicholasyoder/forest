@@ -60,6 +60,7 @@ public:
 signals:
     void gearClicked(const QString &settings_path);
 private:
+    static bool show_gear(const QModelIndex &index);
     QRect gear_rect(const QRect &row) const;
     QAbstractItemView *view = nullptr;
     // Never shown: lets the app style (and so QSS #AppletSettingsButton) draw the gear.
@@ -84,6 +85,7 @@ public slots:
 
 
 private:
+    void sync_applet_visibility();
     QString padwithzeros(int number);
     settings_page *panel_page = nullptr;
     ListWidget *applet_list_w = nullptr;

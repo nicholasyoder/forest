@@ -14,10 +14,6 @@ rather than designing it here ahead of time. Small fixes don't need a plan doc.
 
 ## 0.13.0 — hardware & system
 
-Pairs with Biome 0.5.0 (data-control, for the clipboard manager).
-
-- **Clipboard manager.** Clipboard history; needs Biome's data-control
-  support (Biome 0.5.0).
 - **Deliberate `org.forest` API** ([detail](review-2026-11.md#forest-dbus)). Scriptable
   slots only, interface names, shared constants, async calls.
 

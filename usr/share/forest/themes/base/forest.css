@@ -246,23 +246,23 @@ QScrollArea {
     background: transparent;
 }
 
-#devicesSectionHeader, #batterySectionHeader, #volumeSectionHeader {
+#devicesSectionHeader, #batterySectionHeader, #volumeSectionHeader, #clipboardSectionHeader {
     font-size: 8.5pt;
     font-weight: bold;
     color: palette(placeholder-text);
     padding: 4px 6px 2px 6px;
 }
 
-#devicesEmptyLabel, #batteryEmptyLabel, #volumeEmptyLabel, #monitorEmptyLabel {
+#devicesEmptyLabel, #batteryEmptyLabel, #volumeEmptyLabel, #monitorEmptyLabel, #clipboardEmptyLabel {
     color: palette(placeholder-text);
     padding: 14px 8px;
 }
 
-#devicesList, #batteryList, #volumeList, #monitorList {
+#devicesList, #batteryList, #volumeList, #monitorList, #clipboardList {
     background: transparent;
 }
 
-#deviceRow, #batteryRow, #volumeRow {
+#deviceRow, #batteryRow, #volumeRow, #clipboardRow {
     border: 1px solid transparent;
 }
 
@@ -331,9 +331,46 @@ QScrollArea {
     background: rgb(215, 65, 65);
 }
 
-#deviceActionButton, #volumeMuteButton {
+#deviceActionButton, #volumeMuteButton, #clipboardActionButton, #clipboardHeaderButton {
     border: 1px solid transparent;
     padding: 4px;
+}
+
+#clipboardSearch {
+    background: palette(base);
+    border: 1px solid palette(mid);
+    color: palette(text);
+    padding: 4px 6px;
+    font-size: 9.5pt;
+}
+
+#clipboardPausedBanner {
+    font-size: 8.5pt;
+    color: palette(placeholder-text);
+    padding: 3px 6px;
+    border: 1px solid palette(mid);
+}
+
+#clipboardPreview {
+    font-size: 9.5pt;
+    color: palette(text);
+}
+
+#clipboardMeta {
+    font-size: 8pt;
+    color: palette(placeholder-text);
+}
+
+#clipboardThumb {
+    border: 1px solid palette(mid);
+}
+
+#clipboardRow[active="true"] {
+    border-color: palette(highlight);
+}
+
+#clipboardActionButton[pinned="true"] {
+    border-color: palette(highlight);
 }
 
 #volumeDefaultRadio {

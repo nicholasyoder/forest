@@ -103,7 +103,7 @@ settings_page *DesktopSettings::make_wallpaper_page(){
 }
 
 settings_page *DesktopSettings::make_icons_page(){
-    settings_page *page = new settings_page("desktop/icons", "Desktop Icons", "user-desktop");
+    settings_page *page = new settings_page("desktop/icons", "Desktop Icons", "user-desktop", 0);
     page->set_keywords({"desktop", "icons", "grid", "spacing", "size", "sort", "arrange",
                         "hidden", "single", "click", "home", "trash", "computer"});
 

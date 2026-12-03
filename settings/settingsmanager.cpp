@@ -88,6 +88,7 @@ const QString plugin_dir = QString(FOREST_LIB_DIR) + "/settings";
 const int PageIdRole = Qt::UserRole;
 const int SearchTextRole = Qt::UserRole + 1; // title, category, keywords, row labels
 const int BaseSearchTextRole = Qt::UserRole + 2; // without row labels
+const int PageHiddenRole = Qt::UserRole + 3;
 
 QStringList query_words(const QString &query){
     return query.toLower().split(' ', Qt::SkipEmptyParts);
@@ -165,10 +166,16 @@ public:
         words = query_words(query);
         endFilterChange(QSortFilterProxyModel::Direction::Rows);
     }
+    void refresh(){
+        beginFilterChange();
+        endFilterChange(QSortFilterProxyModel::Direction::Rows);
+    }
 protected:
     bool filterAcceptsRow(int row, const QModelIndex &parent) const override {
+        const QModelIndex idx = sourceModel()->index(row, 0, parent);
+        if (idx.data(PageHiddenRole).toBool()) return false;
         if (words.isEmpty()) return true;
-        QString text = sourceModel()->index(row, 0, parent).data(SearchTextRole).toString();
+        QString text = idx.data(SearchTextRole).toString();
         if (text.isEmpty()) return false;
         foreach (const QString &word, words)
             if (!text.contains(word)) return false;
@@ -347,6 +354,7 @@ void SettingsManager::load_plugins(){
                 search_field->clear(); // a filtered-out target has no proxy index
                 open_path(path);
             });
+            connect(page, &settings_page::child_visibility_changed, this, &SettingsManager::set_page_visible);
         }
     }
 }
@@ -415,6 +423,24 @@ void SettingsManager::build_tree(){
         QStandardItem *item = path_items.value(page->path());
         if (item && item->data(PageIdRole).toUuid() == page->id())
             set_search_text(item, page);
+        const auto &vis = page->child_visibility();
+        for (auto it = vis.cbegin(); it != vis.cend(); ++it) {
+            if (QStandardItem *child = path_items.value(it.key()))
+                child->setData(!it.value(), PageHiddenRole);
+        }
+    }
+    proxy->refresh();
+}
+
+void SettingsManager::set_page_visible(const QString &path, bool visible){
+    QStandardItem *item = path_items.value(path);
+    if (!item || item->data(PageHiddenRole).toBool() == !visible)
+        return;
+    item->setData(!visible, PageHiddenRole);
+    proxy->refresh();
+    if (!visible && shown_index.isValid() && model->itemFromIndex(shown_index) == item) {
+        QStandardItem *fallback = item->parent() ? item->parent() : model->item(0);
+        if (fallback) open_index(proxy->mapFromSource(fallback->index()));
     }
 }
 
@@ -431,6 +457,8 @@ void SettingsManager::set_search_text(QStandardItem *item, settings_page *page){
 void SettingsManager::open_path(QString path){
     while (path.endsWith('/')) path.chop(1);
     QStandardItem *item = path_items.value(path);
+    if (item && item->data(PageHiddenRole).toBool())
+        item = nullptr;
     if (!item && !path.isEmpty())
         qWarning() << "Unknown settings page:" << path;
     if (!item)

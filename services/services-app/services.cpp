@@ -36,4 +36,7 @@ void services::setupPlug(){
 
     fvolume = new VolumeService;
     fvolume->setup();
+
+    fclipboard = new ClipboardService;
+    fclipboard->setup();
 }

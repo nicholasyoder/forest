@@ -3,6 +3,8 @@ Changelog
 ============
 
 * Unreleased
+  - Add a clipboard manager service and Clipboard Manager panel applet with searchable text/image/file history, pinning, pause/clear controls, `Meta+V` hotkey, persistence after apps exit, and Clipboard settings
+  - Hide disabled panel applets' settings pages from Forest Settings (and their gear buttons in Panel Settings), and rename the Devices panel applet to Mounts Manager
   - Ship Forest's own portal configuration (`forest-portals.conf`) routing screen sharing and screenshots to `xdg-desktop-portal-wlr`, plus a native Qt screen/window share picker (`forest-share-picker`) with live previews
   - Fix global hotkeys failing to rebind after `xdg-desktop-portal` restarts
   - Add popups to the CPU and Memory monitors with overall, per-core, and RAM/swap graphs, and add per-sensor temperature graphs to the Sensors popup (#28)

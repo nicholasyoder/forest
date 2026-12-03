@@ -6,6 +6,7 @@
 #include "../../library/pluginutills/settings_plugin_interface.h"
 #include "hotkeys/hotkeysettings.h"
 #include "notifications/notificationssettings.h"
+#include "clipboard/clipboardservicesettings.h"
 
 class ServicesSettings : public QObject, settings_plugin_interface
 {
@@ -22,6 +23,7 @@ public:
 private:
     HotkeySettings* hotkey_settings = nullptr;
     NotificationsSettings *notfications_settings = nullptr;
+    ClipboardServiceSettings *clipboard_settings = nullptr;
 };
 
 #endif // SERVICESSETTINGS_H

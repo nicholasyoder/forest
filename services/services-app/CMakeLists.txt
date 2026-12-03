@@ -22,6 +22,8 @@ add_library(services-app MODULE
     volume/audioengine.cpp
     volume/pulseaudioengine.cpp
     volume/volumeservice.cpp
+    clipboard/datacontrolclient.cpp
+    clipboard/clipboardservice.cpp
     services.h
     hotkeys/foresthotkeys.h
     hotkeys/hotkey.h
@@ -47,10 +49,16 @@ add_library(services-app MODULE
     volume/audioengine.h
     volume/pulseaudioengine.h
     volume/volumeservice.h
+    clipboard/datacontrolclient.h
+    clipboard/clipboardservice.h
 )
 
 forest_generate_wayland_protocol_client(services-app
     ${CMAKE_SOURCE_DIR}/protocol/wlr-gamma-control-unstable-v1.xml)
+forest_generate_wayland_protocol_client(services-app
+    ${CMAKE_SOURCE_DIR}/protocol/ext-data-control-v1.xml)
+forest_generate_wayland_protocol_client(services-app
+    ${CMAKE_SOURCE_DIR}/protocol/wlr-data-control-unstable-v1.xml)
 
 target_compile_definitions(services-app PRIVATE PLUG_LIBRARY QT_DEPRECATED_WARNINGS FOREST_VERSION="${PROJECT_VERSION}")
 
@@ -65,6 +73,7 @@ target_link_libraries(services-app PRIVATE
     PkgConfig::GIO
     PkgConfig::PULSEAUDIO
     PkgConfig::UDEV
+    PkgConfig::WAYLAND_CLIENT
     Qt6Xdg
 )
 
@@ -76,5 +85,6 @@ forest_link_hotkeyconfig(services-app)
 forest_link_activation(services-app)
 forest_link_mounts(services-app)
 forest_link_volume(services-app)
+forest_link_clipboard(services-app)
 
 install(TARGETS services-app LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/forest)

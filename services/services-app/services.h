@@ -18,6 +18,7 @@
 #include "nightlight/nightlight.h"
 #include "mounts/mountsservice.h"
 #include "volume/volumeservice.h"
+#include "clipboard/clipboardservice.h"
 
 class services : public QObject, app_plugin_interface
 {
@@ -43,6 +44,7 @@ private:
     NightLight *fnightlight;
     MountsService *fmounts;
     VolumeService *fvolume;
+    ClipboardService *fclipboard;
 };
 
 #endif // SERVICES_H
