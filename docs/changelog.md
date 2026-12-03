@@ -4,6 +4,7 @@ Changelog
 
 * Unreleased
   - Fix screen and window captures on rotated or flipped monitors, fractional-scale region crops, and mid-capture resizes; screenshots now save atomically with private (`0600`) permissions and show a thumbnail with an Open action in their notification
+  - Paint a contrasting blurred shadow behind the login and lock screen clock so it stays legible over any wallpaper in both light and dark themes
 
 * Release 0.13.0 - 2026-12-02
   - Tighten the `org.forest` D-Bus API to export only intentional methods on named interfaces and make internal shell/settings calls asynchronous

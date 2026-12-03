@@ -14,10 +14,6 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 
 ## 0.14.0 — fixes, hardening & testing (with Biome 0.6.0)
 
-- **Login & lockscreen clock legibility.** Paint a blurred copy of the clock
-  text behind `#loginClock` in the opposite colour (matching the `shadowof()`
-  approach in `desktop/desktop-app/desktopview.cpp`) so the clock stays
-  readable against any wallpaper regardless of light/dark theme polarity.
 - **Session & lockscreen hardening.** Switch `forest-session` from
   `QApplication` to `QCoreApplication` (immune to Wayland disconnects); start
   `forest-session.target` after `WAYLAND_DISPLAY` exists and import `DISPLAY`

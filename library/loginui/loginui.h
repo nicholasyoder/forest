@@ -3,9 +3,13 @@
 #ifndef LOGINUI_H
 #define LOGINUI_H
 
+#include <QColor>
+#include <QFont>
 #include <QFrame>
 #include <QLabel>
 #include <QPixmap>
+#include <QRect>
+#include <QSize>
 #include <QString>
 
 struct passwd;
@@ -36,8 +40,21 @@ class Clock : public QLabel {
 public:
     explicit Clock(QWidget *parent = nullptr);
 
+protected:
+    void paintEvent(QPaintEvent *event) override;
+
 private:
     void tick();
+    void updateCache();
+
+    QPixmap m_cache;
+    QString m_cachedText;
+    QSize m_cachedSize;
+    QRect m_cachedTextRect;
+    Qt::Alignment m_cachedAlignment;
+    qreal m_cachedDpr = 0.0;
+    QFont m_cachedFont;
+    QColor m_cachedColor;
 };
 
 } // namespace loginui
