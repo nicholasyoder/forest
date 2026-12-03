@@ -2,10 +2,10 @@
 Changelog
 ============
 
-* Unreleased
+* Release 0.13.0 - 2026-12-02
   - Tighten the `org.forest` D-Bus API to export only intentional methods on named interfaces and make internal shell/settings calls asynchronous
   - Add a clipboard manager service and Clipboard Manager panel applet with searchable text/image/file history, pinning, pause/clear controls, `Meta+V` hotkey, persistence after apps exit, and Clipboard settings
-  - Hide disabled panel applets' settings pages from Forest Settings (and their gear buttons in Panel Settings), and rename the Devices panel applet to Mounts Manager
+  - Hide disabled panel applets' settings pages from Forest Settings (and their gear buttons in Panel Settings)
   - Ship Forest's own portal configuration (`forest-portals.conf`) routing screen sharing and screenshots to `xdg-desktop-portal-wlr`, plus a native Qt screen/window share picker (`forest-share-picker`) with live previews
   - Fix global hotkeys failing to rebind after `xdg-desktop-portal` restarts
   - Add popups to the CPU and Memory monitors with overall, per-core, and RAM/swap graphs, and add per-sensor temperature graphs to the Sensors popup (#28)
@@ -14,8 +14,8 @@ Changelog
   - Add native backlight brightness control via logind with built-in brightness hotkeys and a brightness slider on Displays → Display Configuration (replacing `brightnessctl`)
   - Replace the volume control's ALSA backend with libpulse (working through PipeWire), adding HDMI/Bluetooth output and microphone input controls, default device switching, percentage steps, and a services-app volume backend so volume keys work without the panel applet
   - Replace the battery monitor's sysfs poller with an event-driven UPower backend, add a redesigned popup with optional peripheral battery display (mice, keyboards, headsets, etc.), and add Battery Monitor settings for low/critical thresholds and suspend/hibernate actions (#38)
-  - Add a Devices panel plugin and mounts service to mount, unlock, open, unmount and safely remove removable drives, encrypted volumes, MTP devices and active GVfs network mounts
-  - Add System → Mounts settings to configure drive mount points and remount-at-login rules and manage saved GVfs network shares (SMB, SFTP, WebDAV, FTP, NFS) with one-click connect/disconnect in the Devices popup, plus a Panel → Devices settings page
+  - Add a Mounts Manager panel plugin and mounts service to mount, unlock, open, unmount and safely remove removable drives, encrypted volumes, MTP devices and active GVfs network mounts
+  - Add System → Mounts settings to configure drive mount points and remount-at-login rules and manage saved GVfs network shares (SMB, SFTP, WebDAV, FTP, NFS) with one-click connect/disconnect in the Mounts Manager popup, plus a Panel → Mounts Manager settings page
   - Add a native SSHFS mount provider to track active SSHFS mounts and configure saved SSHFS entries with local mount points and mount-at-login in System → Mounts
 
 * Release 0.12.0 - 2026-11-29

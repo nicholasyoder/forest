@@ -71,7 +71,7 @@ or, without the spec:
 sudo dnf install gcc-c++ cmake pkgconf-pkg-config qt6-qtbase-devel qt6-qtbase-private-devel \
   qt6-qtsvg-devel layer-shell-qt-devel libdbusmenu-lxqt-devel polkit-qt6-1-devel \
   libqtxdg-devel libXcursor-devel pulseaudio-libs-devel lm_sensors-devel pam-devel \
-  libxkbcommon-devel wayland-devel wayland-protocols-devel systemd-devel
+  libxkbcommon-devel wayland-devel wayland-protocols-devel systemd-devel glib2-devel
 ```
 
 Other distros aren't tested; Debian 13 (Trixie) built Forest through 0.10.0.
@@ -90,7 +90,7 @@ sudo cmake --install build
 sudo dnf install rpm-build rpmdevtools           # once
 sudo dnf builddep packaging/forest.spec          # once: installs the spec's BuildRequires
 mkdir -p rpmbuild/SOURCES
-git archive --prefix=forest-0.12.0/ -o rpmbuild/SOURCES/forest-0.12.0.tar.gz HEAD   # stands in for the release tarball the spec expects
+git archive --prefix=forest-0.13.0/ -o rpmbuild/SOURCES/forest-0.13.0.tar.gz HEAD   # stands in for the release tarball the spec expects
 rpmbuild -ba --define "_topdir $PWD/rpmbuild" packaging/forest.spec
 ```
 

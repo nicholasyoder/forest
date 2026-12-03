@@ -92,8 +92,8 @@ rather than designing it here ahead of time. Small fixes don't need a plan doc.
   [detail](review-2026-11.md#services-process)).
 - **Forest Settings portal backend.** Implement `org.freedesktop.impl.portal.Settings`
   exposing `org.freedesktop.appearance` (`color-scheme`, arbitrary RGB `accent-color`,
-  `contrast`) from `Forest.conf`, wired via `Settings=forest` in `forest-portals.conf`
-  (0.13.0). `xdg-desktop-portal-gtk` only mirrors `color-scheme` and `contrast` — it
+  `contrast`) from `Forest.conf`, wired via `Settings=forest` in `forest-portals.conf`.
+  `xdg-desktop-portal-gtk` only mirrors `color-scheme` and `contrast` — it
   omits `accent-color`, so GTK 4 / libadwaita / Flatpak apps and browsers ignore the
   accent colour until Forest supplies it directly.
 - **Fingerprint unlock** (low priority). The lockscreen runs one PAM stack;

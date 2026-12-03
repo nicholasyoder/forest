@@ -1,5 +1,5 @@
 Name:           forest
-Version:        0.12.0
+Version:        0.13.0
 Release:        1%{?dist}
 Summary:        Lightweight Qt-based desktop environment
 
@@ -109,6 +109,7 @@ install -pm 0644 man/*.1 %{buildroot}%{_mandir}/man1/
 %config(noreplace) %{_sysconfdir}/forest/Quicklaunch.conf
 %config(noreplace) %{_sysconfdir}/pam.d/forest-locker
 %config(noreplace) %{_sysconfdir}/biome/conf.d/50-forest.conf
+%dir %{_sysconfdir}/xdg/xdg-desktop-portal-wlr
 %config(noreplace) %{_sysconfdir}/xdg/xdg-desktop-portal-wlr/Forest
 %{_datadir}/wayland-sessions/Forest.desktop
 %{_datadir}/xdg-desktop-portal/forest-portals.conf
@@ -147,6 +148,22 @@ install -pm 0644 man/*.1 %{buildroot}%{_mandir}/man1/
 %{_mandir}/man1/forest-greeter.1*
 
 %changelog
+* Wed Dec 02 2026 Nicholas Yoder <nicholasyoder@proton.me> - 0.13.0-1
+- Tighten the `org.forest` D-Bus API to export only intentional methods on named interfaces and make internal shell/settings calls asynchronous
+- Add a clipboard manager service and Clipboard Manager panel applet with searchable text/image/file history, pinning, pause/clear controls, `Meta+V` hotkey, persistence after apps exit, and Clipboard settings
+- Hide disabled panel applets' settings pages from Forest Settings (and their gear buttons in Panel Settings)
+- Ship Forest's own portal configuration (`forest-portals.conf`) routing screen sharing and screenshots to `xdg-desktop-portal-wlr`, plus a native Qt screen/window share picker (`forest-share-picker`) with live previews
+- Fix global hotkeys failing to rebind after `xdg-desktop-portal` restarts
+- Add popups to the CPU and Memory monitors with overall, per-core, and RAM/swap graphs, and add per-sensor temperature graphs to the Sensors popup (#28)
+- Store panel monitor colours uniformly as `#AARRGGBB` (reading legacy colour formats safely) and keep CPU/Memory graph history when changing settings
+- Support opt-in hotkeys on the lock screen (enabled by default for volume and brightness keys, configurable per hotkey in Hotkeys settings)
+- Add native backlight brightness control via logind with built-in brightness hotkeys and a brightness slider on Displays → Display Configuration (replacing `brightnessctl`)
+- Replace the volume control's ALSA backend with libpulse (working through PipeWire), adding HDMI/Bluetooth output and microphone input controls, default device switching, percentage steps, and a services-app volume backend so volume keys work without the panel applet
+- Replace the battery monitor's sysfs poller with an event-driven UPower backend, add a redesigned popup with optional peripheral battery display (mice, keyboards, headsets, etc.), and add Battery Monitor settings for low/critical thresholds and suspend/hibernate actions (#38)
+- Add a Mounts Manager panel plugin and mounts service to mount, unlock, open, unmount and safely remove removable drives, encrypted volumes, MTP devices and active GVfs network mounts
+- Add System → Mounts settings to configure drive mount points and remount-at-login rules and manage saved GVfs network shares (SMB, SFTP, WebDAV, FTP, NFS) with one-click connect/disconnect in the Mounts Manager popup, plus a Panel → Mounts Manager settings page
+- Add a native SSHFS mount provider to track active SSHFS mounts and configure saved SSHFS entries with local mount points and mount-at-login in System → Mounts
+
 * Sun Nov 29 2026 Nicholas Yoder <nicholasyoder@proton.me> - 0.12.0-1
 - Add custom accent colour selection (presets, colour picker and reset to theme default) on Appearance → Theme, syncing live across Forest, Qt 6 apps, Biome's Alt-Tab/snap highlights, and GSettings
 - Window list icon lookup now falls back to `StartupWMClass` and prefers visible desktop entries over `NoDisplay=true` ones
