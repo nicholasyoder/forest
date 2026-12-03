@@ -14,13 +14,6 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 
 ## 0.14.0 — fixes, hardening & testing (with Biome 0.6.0)
 
-- **Session & lockscreen hardening.** Switch `forest-session` from
-  `QApplication` to `QCoreApplication` (immune to Wayland disconnects); start
-  `forest-session.target` after `WAYLAND_DISPLAY` exists and import `DISPLAY`
-  with a VT-conflict guard; disable core dumps and ptrace in
-  `forest-lockscreen` (`RLIMIT_CORE=0`, `/proc/self/coredump_filter=0`, and
-  `prctl(PR_SET_DUMPABLE, 0)` called **after** the initial Wayland registry
-  roundtrip so Biome's fail-closed sandbox check still trusts it).
 - **Atomic fileops replacement & eject safety.** Stage every copy via
   `mkostemp`/`mkdtemp` with `fdatasync`/`syncfs` and swap type-replacing
   directories atomically via `renameat2(..., RENAME_EXCHANGE)` instead of

@@ -7,8 +7,11 @@
 #include <QDebug>
 #include <QTimer>
 
+#include <cerrno>
 #include <cstdio>
+#include <cstring>
 #include <pwd.h>
+#include <sys/prctl.h>
 #include <unistd.h>
 
 #include "loginui.h"
@@ -78,6 +81,11 @@ bool LockScreen::start()
 {
     if (!sessionlock::Lock::instance()->lock())
         return false;
+    // Drop dumpable only after the Wayland registry/lock roundtrip so Biome's
+    // fail-closed /proc sandbox check classifies us as trusted first.
+    if (prctl(PR_SET_DUMPABLE, 0) != 0)
+        qWarning() << "lockscreen: prctl(PR_SET_DUMPABLE, 0) failed:" << strerror(errno);
+
     // Tells forest-locker the compositor has the request, so it never abandons a held lock.
     fputs("locking\n", stdout);
     fflush(stdout);

@@ -2,13 +2,44 @@
 
 #include <QApplication>
 
+#include <cerrno>
+#include <cstdio>
+#include <cstring>
+#include <fcntl.h>
+#include <sys/resource.h>
+#include <unistd.h>
+
 #include "flogger.h"
 #include "fstyleloader.h"
 #include "lockscreen.h"
 #include "miscutills.h"
 
+namespace {
+
+// Disable core dumps before QApplication/PAM allocate anything. PR_SET_DUMPABLE is
+// dropped later in LockScreen::start() after the Wayland registry roundtrip.
+void disableCoreDumps()
+{
+    const rlimit zero{0, 0};
+    if (setrlimit(RLIMIT_CORE, &zero) != 0)
+        fprintf(stderr, "lockscreen: setrlimit(RLIMIT_CORE, 0) failed: %s\n", strerror(errno));
+
+    const int fd = open("/proc/self/coredump_filter", O_WRONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        if (write(fd, "0", 1) != 1)
+            fprintf(stderr, "lockscreen: writing /proc/self/coredump_filter failed: %s\n", strerror(errno));
+        close(fd);
+    } else if (errno != ENOENT) {
+        fprintf(stderr, "lockscreen: open(/proc/self/coredump_filter) failed: %s\n", strerror(errno));
+    }
+}
+
+} // namespace
+
 int main(int argc, char *argv[])
 {
+    disableCoreDumps();
+
     // SIGUSR1 unlocks (as in swaylock).
     const sigset_t unlockMask = block_signals({SIGUSR1});
 
