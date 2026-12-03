@@ -53,6 +53,7 @@ struct layeroverlay::Impl : public QtWayland::zwlr_layer_surface_v1{
     layeroverlay *owner = nullptr;
     QColor color;
     bool passInput = false;
+    bool mappedEmitted = false;
     ::wl_surface *surface = nullptr;
     QtWayland::wp_viewport viewport;
 
@@ -95,6 +96,12 @@ struct layeroverlay::Impl : public QtWayland::zwlr_layer_surface_v1{
         }
         wl_surface_commit(surface);
         wl_buffer_destroy(buffer); // After the commit: destroying a pending buffer is an unspecified null attach.
+        if (!mappedEmitted){
+            mappedEmitted = true;
+            if (auto *wayland_app = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>())
+                wl_display_flush(wayland_app->display());
+            emit owner->mapped();
+        }
     }
 
     void zwlr_layer_surface_v1_closed() override{
@@ -129,6 +136,8 @@ layeroverlay::layeroverlay(const QColor &color, Layer layer, const QString &scop
     wl_surface_commit(d->surface); // No buffer yet: the compositor answers with configure.
 
     connect(screen, &QObject::destroyed, this, &layeroverlay::close);
+    // ~QGuiApplication destroys QScreens after wl_display_disconnect(); close first while the connection is live.
+    connect(qGuiApp, &QCoreApplication::aboutToQuit, this, &layeroverlay::close);
 }
 
 layeroverlay::~layeroverlay() = default;
@@ -141,6 +150,8 @@ QList<QPointer<layeroverlay>> layeroverlay::showOnAllScreens(const QColor &color
 }
 
 void layeroverlay::close(){
+    if (!d->surface && !d->isInitialized())
+        return;
     d->teardown();
     // Flush now: callers may quit right after.
     if (auto *wayland_app = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>())

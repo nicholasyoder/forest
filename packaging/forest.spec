@@ -118,6 +118,7 @@ install -pm 0644 man/*.1 %{buildroot}%{_mandir}/man1/
 %{_datadir}/applications/org.forest.Forest.desktop
 %{_datadir}/forest/
 %exclude %{_datadir}/forest/forest-greeter-xsession
+%exclude %{_datadir}/forest/startforest-greeter
 %{_datadir}/wallpapers/forest/
 %{_datadir}/themes/Forest/
 %{_datadir}/polkit-1/actions/org.forest.login.policy
@@ -142,6 +143,7 @@ install -pm 0644 man/*.1 %{buildroot}%{_mandir}/man1/
 %license LICENSE
 %{_bindir}/forest-greeter
 %{_datadir}/forest/forest-greeter-xsession
+%{_datadir}/forest/startforest-greeter
 %config(noreplace) %{_sysconfdir}/forest/greetd.toml
 %dir %{_unitdir}/greetd.service.d
 %{_unitdir}/greetd.service.d/50-forest.conf

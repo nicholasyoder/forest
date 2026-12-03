@@ -21,6 +21,9 @@ class Greeter : public QObject {
 public:
     explicit Greeter(QObject *parent = nullptr);
 
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 private slots:
     void onAuthMessage(const QString &type, const QString &message);
     void onAuthSucceeded();
@@ -54,6 +57,7 @@ private:
     bool m_sessionActive = false;
     bool m_isManualEntry = false;
     bool m_autoSubmitPending = false;
+    bool m_finishing = false;
     QString m_pendingPassword;
     QString m_currentUsername;
 };

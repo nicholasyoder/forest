@@ -76,9 +76,15 @@ ScreenSet::ScreenSet(QWidget *card, std::function<void(QWindow *)> setupSurface,
 
 ScreenSet::~ScreenSet()
 {
-    // Not owned by a window while detached.
-    if (!m_card->parent())
-        delete m_card;
+    disconnect(qGuiApp, nullptr, this, nullptr);
+    // Destroy unparented windows before child m_wallpaper is freed.
+    const auto windows = std::move(m_windows);
+    for (ScreenWindow *window : windows) {
+        if (window->card())
+            window->setCard(nullptr);
+        delete window;
+    }
+    delete m_card;
 }
 
 void ScreenSet::showOnAllScreens()

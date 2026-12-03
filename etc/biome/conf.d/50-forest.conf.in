@@ -2,7 +2,7 @@
 # ~/.config/Biome/Biome.conf override these.
 [LayerShell]
 fadingNamespaces=forest-logout
-scanoutFadingNamespaces=forest-logout-dim,forest-locker-dim,forest-startup
+scanoutFadingNamespaces=forest-logout-dim,forest-locker-dim,forest-startup,forest-greeter-fade
 
 # Decorations/switcher are styled from Forest's themes (biome.css per layer).
 # Forest writes Theme/name to ~/.config/Biome/Biome.conf when the theme changes.
