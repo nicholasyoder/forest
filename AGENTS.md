@@ -95,7 +95,7 @@ virtual void reloadSettings() {}
 
 Applet info is JSON metadata (`Q_PLUGIN_METADATA(... FILE "clock.json")`: `name`, optional `settings` page path and `stretch`), read with `QPluginLoader::metaData()` so panel-settings never instantiates applets. The `QAction` list is panel-provided context-menu items, added first: "Panel Settings", then (when `settings` is set) a separator and "<Applet> Settings", which the applet's own items follow without a separator.
 
-Applet settings pages are a separate `<applet>-settings` module (`forest_add_applet_settings()` in `cmake/ForestDeps.cmake`) sharing keys with the applet through `<applet>config.h`. After saving, the page calls `forest/panel/reloadappletsettings` with its path, which runs `reloadSettings()` on that applet only.
+Applet settings pages are a separate `<applet>-settings` module (`forest_add_applet_settings()` in `cmake/ForestDeps.cmake`) sharing keys with the applet through `<applet>config.h`. After saving, the page calls `org.forest.panel.reloadappletsettings` on `/org/forest/panel` with its path, which runs `reloadSettings()` on that applet only.
 
 ### Menus
 
@@ -125,15 +125,16 @@ Themes are selected from user-visible themes (those without `hidden=True`): `Cir
 
 ### DBus
 
-`forest` owns `org.forest` on the session bus. `forest` and its plugins register objects under it: `/org/forest` (`loadstylesheet`), `/org/forest/panel` (+ `/mainmenu`, `/quicklaunch`, `/clipboard` from applets), `/org/forest/desktop`, `/org/forest/hotkeys`, `/org/forest/showdesktop`, `/org/forest/displays` (interface `org.forest.displays`), `/org/forest/brightness` (interface `org.forest.brightness`), `/org/forest/nightlight` (interface `org.forest.nightlight`), `/org/forest/mounts` (interface `org.forest.mounts`), `/org/forest/volume` (interface `org.forest.volume`), `/org/forest/clipboard` (interface `org.forest.clipboard`). Most use `ExportAllSlots`, so inherited `QWidget` slots are exported too; treat only the slots callers use as API. Settings pages call them via `miscutills::call_dbus("forest/panel/reloadplugins")` (object `/org/forest/panel`, slot `reloadplugins`; blocking).
+`forest` owns `org.forest` on the session bus. Every Forest D-Bus object registers with `ExportScriptableSlots` (plus `ExportScriptableSignals` where signals exist) and an explicit `Q_CLASSINFO("D-Bus Interface", ...)`, marking only intentional API slots/signals `Q_SCRIPTABLE`. All endpoints (service, path, interface) live in `library/forestbus/forestbus.h` (`forestbus::*`): `/org/forest` (`org.forest`), `/org/forest/desktop` (`org.forest.desktop`), `/org/forest/panel` (`org.forest.panel`, plus `/mainmenu`, `/quicklaunch`, `/clipboard` on `org.forest.panel.*`), `/org/forest/hotkeys` (`org.forest.hotkeys`), `/org/forest/showdesktop` (`org.forest.showdesktop`), `/org/forest/displays` (`org.forest.displays`), `/org/forest/brightness` (`org.forest.brightness`), `/org/forest/nightlight` (`org.forest.nightlight`), `/org/forest/mounts` (`org.forest.mounts`), `/org/forest/volume` (`org.forest.volume`), and `/org/forest/clipboard` (`org.forest.clipboard`), alongside standalone services `org.forest.Settings` and `org.forest.DisplayPower`. Callers use `forestbus::callAsync()` / `forestbus::methodCall()` / `forestbus::connectSignal()` (no `QDBusInterface`, avoiding synchronous introspection).
 
 ### Shared Libraries (static, built first)
 
 All in `library/` (except `panel-library`). They're linked into each plugin module separately, so a "singleton" in one is one per module, not per process:
 - **`forest-theme`** — header-only theme format parser, installed for Biome (see Theming System)
+- **`forestbus`** — header-only Forest session D-Bus endpoint constants and async call/signal helpers (`forestbus.h`)
 - **`fstyleloader`** — theme CSS loading (header-only implementation in `.h`)
 - **`flogger`** — logging setup; call `FLogger::install("appname")` at startup
-- **`miscutills`** — DBus helpers, color utilities, `RunOnce`, `ScreenTracker` (screen-change tracking + `primary()` screen)
+- **`miscutills`** — color utilities, signal helpers, `RunOnce`, `ScreenTracker` (screen-change tracking + `primary()` screen)
 - **`wallpaper`** — shared wallpaper config, rendering, slideshow `WallpaperSource`, and `WallpaperView` widget (used by desktop, greeter, lockscreen, and settings)
 - **`pluginutills`** — app plugin path resolution, settings plugin interface
 - **`menuanchor`** — xdg_positioner placement for `QMenu`s (see Menus above)
@@ -145,9 +146,9 @@ All in `library/` (except `panel-library`). They're linked into each plugin modu
 - **`sessionlock`** — ext-session-lock-v1 shell integration (lockscreen)
 - **`loginui`** — greeter/lockscreen widgets (`PasswordForm`, `ScreenSet`, wallpaper, avatar)
 - **`fileops`** — threaded copy/move/delete/trash with conflict dialogs (desktop)
-- **`mounts`** — `MountItem` / `MountsConfig` (`Mounts.conf`) JSON codecs, URI helpers, and `/org/forest/mounts` D-Bus constants (shared by `services-app`, the `devices` panel plugin, and `system-settings`)
-- **`volume`** (`volume_shared`) — `VolumeState` JSON codec, config keys, and `/org/forest/volume` D-Bus constants (shared by `services-app`, the `volume` panel plugin, and `volume-settings`)
-- **`clipboard`** (`clipboard_shared`) — `ClipboardItem` JSON codec, config keys, and `/org/forest/clipboard` D-Bus constants (shared by `services-app`, the `clipboard` panel plugin, and `clipboard-settings`)
+- **`mounts`** — `MountItem` / `MountsConfig` (`Mounts.conf`) JSON codecs and URI helpers (shared by `services-app`, the `devices` panel plugin, and `system-settings`)
+- **`volume`** (`volume_shared`) — `VolumeState` JSON codec and config keys (shared by `services-app`, the `volume` panel plugin, and `volume-settings`)
+- **`clipboard`** (`clipboard_shared`) — `ClipboardItem` JSON codec and config keys (shared by `services-app`, the `clipboard` panel plugin, and `clipboard-settings`)
 - **`panel-library`** (`panel/panel-library`) — shared widgets and interfaces for panel plugins (`panelpluginterface`, `panelbutton`, `popup`, `panelanchor`, `graphwidget`, `graphmonitor`)
 
 Helper CMake functions in `cmake/ForestDeps.cmake` (e.g. `forest_link_flogger(target)`) link these static libs.

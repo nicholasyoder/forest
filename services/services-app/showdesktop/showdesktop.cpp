@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "showdesktop.h"
+#include "forestbus.h"
 
 #include <QDBusConnection>
 #include <QDBusError>
@@ -10,8 +11,8 @@ ShowDesktop::ShowDesktop(QObject *parent) : QObject(parent){
 }
 
 void ShowDesktop::setup(){
-    if (!QDBusConnection::sessionBus().registerObject("/org/forest/showdesktop", this, QDBusConnection::ExportAllSlots))
-        qCritical() << "Failed to register /org/forest/showdesktop on DBus:" << QDBusConnection::sessionBus().lastError().message();
+    if (!QDBusConnection::sessionBus().registerObject(QLatin1String(forestbus::showdesktop.path), this, QDBusConnection::ExportScriptableSlots))
+        qCritical() << "Failed to register" << forestbus::showdesktop.path << "on DBus:" << QDBusConnection::sessionBus().lastError().message();
 
     tracker = new ToplevelTracker(this);
     connect(tracker, &ToplevelTracker::toplevelAdded, this, &ShowDesktop::onToplevelAdded);

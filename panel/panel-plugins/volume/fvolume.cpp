@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "fvolume.h"
+#include "forestbus.h"
 #include "panelanchor.h"
 #include "volumeconfig.h"
 #include "volumepopup.h"
@@ -63,14 +64,10 @@ void fvolume::setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) {
     connect(this, &fvolume::mouseReleased, this, &fvolume::handleMouseReleased);
 
     QDBusConnection bus = QDBusConnection::sessionBus();
-    bus.connect(QLatin1String(volumeconfig::dbus_service),
-                QLatin1String(volumeconfig::dbus_path),
-                QLatin1String(volumeconfig::dbus_interface),
-                QStringLiteral("stateChanged"),
-                this, SLOT(refresh()));
+    forestbus::connectSignal(forestbus::volume, QStringLiteral("stateChanged"), this, SLOT(refresh()));
 
     m_watcher = new QDBusServiceWatcher(
-        QLatin1String(volumeconfig::dbus_service), bus,
+        QLatin1String(forestbus::service), bus,
         QDBusServiceWatcher::WatchForOwnerChange, this);
     connect(m_watcher, &QDBusServiceWatcher::serviceOwnerChanged, this, &fvolume::refresh);
 
@@ -98,12 +95,8 @@ void fvolume::loadPopupSettings() {
 
 void fvolume::refresh() {
     const quint64 seq = ++m_refreshSeq;
-    QDBusMessage msg = QDBusMessage::createMethodCall(
-        QLatin1String(volumeconfig::dbus_service),
-        QLatin1String(volumeconfig::dbus_path),
-        QLatin1String(volumeconfig::dbus_interface),
-        QStringLiteral("getState"));
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg), this);
+    auto *watcher = new QDBusPendingCallWatcher(
+        forestbus::callAsync(forestbus::volume, QStringLiteral("getState")), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, seq](QDBusPendingCallWatcher *w) {
         QDBusPendingReply<QString> reply = *w;
         w->deleteLater();
@@ -140,14 +133,7 @@ void fvolume::updateButton() {
 }
 
 void fvolume::callService(const QString &method, const QVariantList &args) {
-    QDBusMessage msg = QDBusMessage::createMethodCall(
-        QLatin1String(volumeconfig::dbus_service),
-        QLatin1String(volumeconfig::dbus_path),
-        QLatin1String(volumeconfig::dbus_interface),
-        method);
-    if (!args.isEmpty())
-        msg.setArguments(args);
-    QDBusConnection::sessionBus().asyncCall(msg);
+    forestbus::callAsync(forestbus::volume, method, args);
 }
 
 void fvolume::wheelEvent(QWheelEvent *event) {

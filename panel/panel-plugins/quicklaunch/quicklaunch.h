@@ -16,6 +16,7 @@
 
 class quicklaunch : public QWidget, panelpluginterface {
     Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.forest.panel.quicklaunch")
     Q_PLUGIN_METADATA(IID "forest.panel.quicklaunch.plugin" FILE "quicklaunch.json")
     Q_INTERFACES(panelpluginterface)
 
@@ -29,8 +30,8 @@ public:
     //end plugininterface
 
 public slots:
+    Q_SCRIPTABLE void addlauncher(QString desktopfilepath);
     void reloadlaunchers();
-    void addlauncher(QString desktopfilepath);
     void movelauncher(launcher *l, bool up);
     void savelaunchermove();
 

@@ -4,6 +4,7 @@
 #include "ui_edithotkeywidget.h"
 
 #include "displayprofiles.h"
+#include "forestbus.h"
 #include "hotkeyconfig.h"
 
 #include <QApplication>
@@ -199,8 +200,8 @@ void edithotkeywidget::handle_capture_release(QKeyEvent *event){
 void edithotkeywidget::set_hotkeys_paused(bool pause){
     if (pause == hotkeys_paused) return;
     hotkeys_paused = pause;
-    miscutills::call_dbus(pause ? "forest/hotkeys/pauseHotkeys"
-                                : "forest/hotkeys/resumeHotkeys");
+    forestbus::callAsync(forestbus::hotkeys,
+                         pause ? QStringLiteral("pauseHotkeys") : QStringLiteral("resumeHotkeys"));
 }
 
 void edithotkeywidget::accept_data(){

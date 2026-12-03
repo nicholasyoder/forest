@@ -3,6 +3,7 @@ Changelog
 ============
 
 * Unreleased
+  - Tighten the `org.forest` D-Bus API to export only intentional methods on named interfaces and make internal shell/settings calls asynchronous
   - Add a clipboard manager service and Clipboard Manager panel applet with searchable text/image/file history, pinning, pause/clear controls, `Meta+V` hotkey, persistence after apps exit, and Clipboard settings
   - Hide disabled panel applets' settings pages from Forest Settings (and their gear buttons in Panel Settings), and rename the Devices panel applet to Mounts Manager
   - Ship Forest's own portal configuration (`forest-portals.conf`) routing screen sharing and screenshots to `xdg-desktop-portal-wlr`, plus a native Qt screen/window share picker (`forest-share-picker`) with live previews

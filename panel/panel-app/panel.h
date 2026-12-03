@@ -31,6 +31,7 @@ protected:
 class panel : public QWidget, app_plugin_interface
 {
     Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.forest.panel")
     Q_PLUGIN_METADATA(IID "forest.app.panel.plugin")
     Q_INTERFACES(app_plugin_interface)
 
@@ -43,19 +44,19 @@ public:
     //end pluginterface
 
 public slots:
-    void reloadsettings(){settings->sync(); loadsettings();}
-    void reloadplugins();
+    Q_SCRIPTABLE void reloadsettings(){settings->sync(); loadsettings();}
+    Q_SCRIPTABLE void reloadplugins();
     // settings_path is the applet's "settings" metadata, e.g. "desktop/panel/clock".
-    void reloadappletsettings(const QString &settings_path);
-    void addplugin(QString path);
-    void update_panel_size();
+    Q_SCRIPTABLE void reloadappletsettings(const QString &settings_path);
 
 private slots:
     void showsettings();
+    void update_panel_size();
 
 private:
     void loadsettings();
     void loadplugins();
+    void addplugin(QString path);
 
     //put zeroes before single digit numbers
     QString pnum(int number) {if(number<10) return "0"+QString::number(number); else return QString::number(number);}

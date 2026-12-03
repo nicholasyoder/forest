@@ -17,6 +17,7 @@
 
 class forest : public QObject{
     Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.forest")
 
 public:
     forest();
@@ -25,7 +26,7 @@ public:
     void setup();
 
 public slots:
-    void loadstylesheet();
+    Q_SCRIPTABLE void loadstylesheet();
 
 private:
     void loadplugins();

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "forest.h"
+#include "forestbus.h"
 #include "layeroverlay.h"
 #include "menuanchor.h"
 #include "pluginutills.h"
@@ -20,8 +21,8 @@ forest::~forest(){}
 
 void forest::setup(){
     // Claimed first so a second instance exits before touching settings or the screen.
-    if (!QDBusConnection::sessionBus().registerService("org.forest")){
-        qWarning() << "org.forest is already owned (" << QDBusConnection::sessionBus().lastError().message() << "), exiting";
+    if (!QDBusConnection::sessionBus().registerService(QLatin1String(forestbus::service))){
+        qWarning() << forestbus::service << "is already owned (" << QDBusConnection::sessionBus().lastError().message() << "), exiting";
         ::exit(0);
     }
 
@@ -36,8 +37,8 @@ void forest::setup(){
     loadstylesheet();
     loadplugins();
 
-    if (!QDBusConnection::sessionBus().registerObject("/org/forest", this, QDBusConnection::ExportAllSlots))
-        qCritical() << "Failed to register /org/forest object on DBus:" << QDBusConnection::sessionBus().lastError().message();
+    if (!QDBusConnection::sessionBus().registerObject(QLatin1String(forestbus::shell.path), this, QDBusConnection::ExportScriptableSlots))
+        qCritical() << "Failed to register" << forestbus::shell.path << "on DBus:" << QDBusConnection::sessionBus().lastError().message();
 
     // The compositor fades the "forest-startup" namespace out on close,
     // revealing the already-rendered desktop at once.

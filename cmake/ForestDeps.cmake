@@ -1,5 +1,11 @@
 # ForestDeps.cmake - Helper functions replacing the qmake .pri include pattern
 
+# forest_link_forestbus(target)
+# Links the header-only forestbus target (Forest session D-Bus constants and helpers)
+function(forest_link_forestbus target)
+    target_link_libraries(${target} PRIVATE forestbus)
+endfunction()
+
 # forest_link_miscutills(target)
 # Adds include paths and links the miscutills static library
 function(forest_link_miscutills target)

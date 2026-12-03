@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "mainmenu.h"
+#include "forestbus.h"
 
 #include <QDBusConnection>
+#include <QDBusError>
 #include <QTimer>
 #include <QDir>
 
@@ -13,6 +15,7 @@ mainmenu::mainmenu() : panelbutton(Icon) {
 }
 
 mainmenu::~mainmenu(){
+    QDBusConnection::sessionBus().unregisterObject(QLatin1String(forestbus::mainmenu.path));
     // appLdr first: its watcher would otherwise keep rescanning into a dead menu.
     delete appLdr;
     delete itemHandler;
@@ -54,7 +57,8 @@ void mainmenu::setupPlug(QBoxLayout *layout, QList<QAction*> itemlist){
     connect(this, &mainmenu::leftclicked, this, [this]{ showmenu(); });
     connect(this, &mainmenu::rightclicked, this, [this]{ popupMenuOnLauncher(pMenu, this, CenteredOnWidget); });
 
-    QDBusConnection::sessionBus().registerObject("/org/forest/panel/mainmenu", this, QDBusConnection::ExportAllSlots);
+    if (!QDBusConnection::sessionBus().registerObject(QLatin1String(forestbus::mainmenu.path), this, QDBusConnection::ExportScriptableSlots))
+        qCritical() << "Failed to register" << forestbus::mainmenu.path << "on DBus:" << QDBusConnection::sessionBus().lastError().message();
 }
 
 void mainmenu::togglemenu(const QString &activationToken){

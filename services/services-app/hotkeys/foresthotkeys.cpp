@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "foresthotkeys.h"
+#include "forestbus.h"
 
 namespace {
 constexpr int kMinRetryMs = 1000;
@@ -15,8 +16,8 @@ foresthotkeys::~foresthotkeys(){
 }
 
 void foresthotkeys::setup(){
-    if (!QDBusConnection::sessionBus().registerObject("/org/forest/hotkeys", this, QDBusConnection::ExportAllSlots))
-        qCritical() << "Failed to register /org/forest/hotkeys on DBus:" << QDBusConnection::sessionBus().lastError().message();
+    if (!QDBusConnection::sessionBus().registerObject(QLatin1String(forestbus::hotkeys.path), this, QDBusConnection::ExportScriptableSlots))
+        qCritical() << "Failed to register" << forestbus::hotkeys.path << "on DBus:" << QDBusConnection::sessionBus().lastError().message();
 
     retryDelayMs = kMinRetryMs;
     retryTimer.setSingleShot(true);

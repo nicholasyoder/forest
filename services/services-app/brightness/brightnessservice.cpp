@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "brightnessservice.h"
+#include "forestbus.h"
 
 #include <QDBusConnection>
 #include <QDBusError>
@@ -85,9 +86,9 @@ BrightnessService::~BrightnessService() {
 
 void BrightnessService::setup() {
     QDBusConnection bus = QDBusConnection::sessionBus();
-    if (!bus.registerObject(QLatin1String(brightnessconfig::dbus_path), this,
+    if (!bus.registerObject(QLatin1String(forestbus::brightness.path), this,
                             QDBusConnection::ExportScriptableSlots | QDBusConnection::ExportScriptableSignals)) {
-        qCritical() << "Failed to register" << brightnessconfig::dbus_path
+        qCritical() << "Failed to register" << forestbus::brightness.path
                     << "on DBus:" << bus.lastError().message();
     }
 

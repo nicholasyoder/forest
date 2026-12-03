@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "volumeservice.h"
+#include "forestbus.h"
 #include "audiodevice.h"
 #include "audioengine.h"
 #include "pulseaudioengine.h"
@@ -40,9 +41,9 @@ VolumeService::VolumeService(QObject *parent)
 
 void VolumeService::setup() {
     QDBusConnection bus = QDBusConnection::sessionBus();
-    if (!bus.registerObject(QLatin1String(volumeconfig::dbus_path), this,
+    if (!bus.registerObject(QLatin1String(forestbus::volume.path), this,
                             QDBusConnection::ExportScriptableSlots | QDBusConnection::ExportScriptableSignals)) {
-        qCritical() << "Failed to register" << volumeconfig::dbus_path
+        qCritical() << "Failed to register" << forestbus::volume.path
                     << "on DBus:" << bus.lastError().message();
     }
 

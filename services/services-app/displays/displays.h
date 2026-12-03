@@ -30,32 +30,32 @@ public:
 
 public slots:
     // Ignored (logged) if the profile doesn't match the connected outputs.
-    void applyProfile(const QString &id);
+    Q_SCRIPTABLE void applyProfile(const QString &id);
     // Cycles the matching profiles, by name.
-    void nextProfile();
+    Q_SCRIPTABLE void nextProfile();
     // Applies a layout (layoutToJson), after confirmation if it can leave a
     // screen dark. Saves nothing. False if refused.
-    bool applyLayout(const QString &json);
-    void keepLayout();
-    void revertLayout();
+    Q_SCRIPTABLE bool applyLayout(const QString &json);
+    Q_SCRIPTABLE void keepLayout();
+    Q_SCRIPTABLE void revertLayout();
     // Neither applies anything. False / empty if refused.
-    bool saveProfile(const QString &id, const QString &json);
-    QString saveProfileAs(const QString &name, const QString &json);
-    bool renameProfile(const QString &id, const QString &name);
-    void deleteProfile(const QString &id);
+    Q_SCRIPTABLE bool saveProfile(const QString &id, const QString &json);
+    Q_SCRIPTABLE QString saveProfileAs(const QString &name, const QString &json);
+    Q_SCRIPTABLE bool renameProfile(const QString &id, const QString &name);
+    Q_SCRIPTABLE void deleteProfile(const QString &id);
     // Shows each enabled output's name on its screen for a few seconds.
-    void identify();
+    Q_SCRIPTABLE void identify();
 
 signals:
-    void profilesChanged();
-    void activeProfileChanged(const QString &id);
-    void primaryChanged(const QString &name);
-    void confirmPending();
-    void layoutKept();
-    void layoutReverted();
-    void applyFailed();
+    Q_SCRIPTABLE void profilesChanged();
+    Q_SCRIPTABLE void activeProfileChanged(const QString &id);
+    Q_SCRIPTABLE void primaryChanged(const QString &name);
+    Q_SCRIPTABLE void confirmPending();
+    Q_SCRIPTABLE void layoutKept();
+    Q_SCRIPTABLE void layoutReverted();
+    Q_SCRIPTABLE void applyFailed();
     // Forest.conf [hotkeys] changed (profile renamed or deleted).
-    void hotkeysChanged();
+    Q_SCRIPTABLE void hotkeysChanged();
 
 private slots:
     // From forest-locker's org.forest.DisplayPower; absent = on.

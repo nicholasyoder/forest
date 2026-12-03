@@ -3,6 +3,7 @@
 #include "devicesplugin.h"
 #include "devicesconfig.h"
 #include "devicespopup.h"
+#include "forestbus.h"
 #include "panelanchor.h"
 #include "xdgactivation.h"
 
@@ -86,14 +87,10 @@ void DevicesPlugin::setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) {
     applyItems();
 
     QDBusConnection bus = QDBusConnection::sessionBus();
-    bus.connect(QLatin1String(mounts::dbus_service),
-                QLatin1String(mounts::dbus_path),
-                QLatin1String(mounts::dbus_interface),
-                QStringLiteral("itemsChanged"),
-                this, SLOT(refresh()));
+    forestbus::connectSignal(forestbus::mounts, QStringLiteral("itemsChanged"), this, SLOT(refresh()));
 
     m_watcher = new QDBusServiceWatcher(
-        QLatin1String(mounts::dbus_service), bus,
+        QLatin1String(forestbus::service), bus,
         QDBusServiceWatcher::WatchForOwnerChange, this);
     connect(m_watcher, &QDBusServiceWatcher::serviceOwnerChanged, this, &DevicesPlugin::refresh);
 
@@ -143,13 +140,8 @@ void DevicesPlugin::updateIcon() {
 }
 
 void DevicesPlugin::refresh() {
-    QDBusMessage msg = QDBusMessage::createMethodCall(
-        QLatin1String(mounts::dbus_service),
-        QLatin1String(mounts::dbus_path),
-        QLatin1String(mounts::dbus_interface),
-        QStringLiteral("listItems"));
-
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg), this);
+    auto *watcher = new QDBusPendingCallWatcher(
+        forestbus::callAsync(forestbus::mounts, QStringLiteral("listItems")), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
         QDBusPendingReply<QString> reply = *w;
         w->deleteLater();
@@ -232,21 +224,9 @@ void DevicesPlugin::onEjectRequested(const QString &id) {
 }
 
 void DevicesPlugin::callAction(const QString &method, const QString &id) {
-    QDBusMessage msg = QDBusMessage::createMethodCall(
-        QLatin1String(mounts::dbus_service),
-        QLatin1String(mounts::dbus_path),
-        QLatin1String(mounts::dbus_interface),
-        method);
-    msg << id;
-    QDBusConnection::sessionBus().asyncCall(msg);
+    forestbus::callAsync(forestbus::mounts, method, {id});
 }
 
 void DevicesPlugin::callOpen(const QString &id, const QString &token) {
-    QDBusMessage msg = QDBusMessage::createMethodCall(
-        QLatin1String(mounts::dbus_service),
-        QLatin1String(mounts::dbus_path),
-        QLatin1String(mounts::dbus_interface),
-        QStringLiteral("open"));
-    msg << id << token;
-    QDBusConnection::sessionBus().asyncCall(msg);
+    forestbus::callAsync(forestbus::mounts, QStringLiteral("open"), {id, token});
 }
