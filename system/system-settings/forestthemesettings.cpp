@@ -9,7 +9,7 @@
 #include <QSettings>
 #include <QSignalBlocker>
 
-#include "miscutills.h"
+#include "forestbus.h"
 #include "../../library/fstyleloader/fstyleloader.h"
 #include "../../library/fstyleloader/toolkitsync.h"
 
@@ -199,7 +199,7 @@ void ForestThemeSettings::apply_theme_and_accent(){
 
     toolkitsync::applyTheme(theme, accent);
 
-    miscutills::call_dbus("forest/loadstylesheet");
+    forestbus::callAsync(forestbus::shell, QStringLiteral("loadstylesheet"));
     fstyleloader::apply("settings"); // this page runs inside forest-settings
     sync_accent_ui();
 }

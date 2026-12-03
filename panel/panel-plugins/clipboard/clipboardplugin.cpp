@@ -2,12 +2,13 @@
 
 #include "clipboardplugin.h"
 #include "clipboardpopup.h"
+#include "forestbus.h"
 #include "panelanchor.h"
 #include "xdgactivation.h"
 
 #include <QAction>
 #include <QDBusConnection>
-#include <QDBusMessage>
+#include <QDBusError>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
 #include <QDBusServiceWatcher>
@@ -20,25 +21,10 @@
 
 #include <algorithm>
 
-namespace {
-
-QDBusMessage serviceCall(const QString &method, const QVariantList &args = {}) {
-    QDBusMessage msg = QDBusMessage::createMethodCall(
-        QLatin1String(clipboardconfig::dbus_service),
-        QLatin1String(clipboardconfig::dbus_path),
-        QLatin1String(clipboardconfig::dbus_interface),
-        method);
-    if (!args.isEmpty())
-        msg.setArguments(args);
-    return msg;
-}
-
-} // namespace
-
 ClipboardPlugin::ClipboardPlugin() : panelbutton(Icon) {}
 
 ClipboardPlugin::~ClipboardPlugin() {
-    QDBusConnection::sessionBus().unregisterObject(QLatin1String(clipboardconfig::panel_dbus_path));
+    QDBusConnection::sessionBus().unregisterObject(QLatin1String(forestbus::panel_clipboard.path));
     delete m_menu;
     delete m_popup;
 }
@@ -111,26 +97,20 @@ void ClipboardPlugin::setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) {
     });
 
     QDBusConnection bus = QDBusConnection::sessionBus();
-    bus.registerObject(QLatin1String(clipboardconfig::panel_dbus_path), this,
-                       QDBusConnection::ExportScriptableSlots);
-    bus.connect(QLatin1String(clipboardconfig::dbus_service),
-                QLatin1String(clipboardconfig::dbus_path),
-                QLatin1String(clipboardconfig::dbus_interface),
-                QStringLiteral("historyChanged"),
-                this, SLOT(refresh()));
-    bus.connect(QLatin1String(clipboardconfig::dbus_service),
-                QLatin1String(clipboardconfig::dbus_path),
-                QLatin1String(clipboardconfig::dbus_interface),
-                QStringLiteral("pausedChanged"),
-                this, SLOT(onPausedChanged(bool)));
-    bus.connect(QLatin1String(clipboardconfig::dbus_service),
-                QLatin1String(clipboardconfig::dbus_path),
-                QLatin1String(clipboardconfig::dbus_interface),
-                QStringLiteral("availabilityChanged"),
-                this, SLOT(onAvailabilityChanged(bool)));
+    if (!bus.registerObject(QLatin1String(forestbus::panel_clipboard.path), this,
+                            QDBusConnection::ExportScriptableSlots)) {
+        qCritical() << "Failed to register" << forestbus::panel_clipboard.path
+                    << "on DBus:" << bus.lastError().message();
+    }
+    forestbus::connectSignal(forestbus::clipboard, QStringLiteral("historyChanged"),
+                             this, SLOT(refresh()));
+    forestbus::connectSignal(forestbus::clipboard, QStringLiteral("pausedChanged"),
+                             this, SLOT(onPausedChanged(bool)));
+    forestbus::connectSignal(forestbus::clipboard, QStringLiteral("availabilityChanged"),
+                             this, SLOT(onAvailabilityChanged(bool)));
 
     m_watcher = new QDBusServiceWatcher(
-        QLatin1String(clipboardconfig::dbus_service), bus,
+        QLatin1String(forestbus::service), bus,
         QDBusServiceWatcher::WatchForOwnerChange, this);
     connect(m_watcher, &QDBusServiceWatcher::serviceOwnerChanged, this, [this] {
         refresh();
@@ -255,11 +235,10 @@ void ClipboardPlugin::refresh() {
     const bool filtered = !query.isEmpty();
     const quint64 seq = ++m_refreshSeq;
 
-    const QDBusMessage msg = filtered
-        ? serviceCall(QStringLiteral("searchItems"), {query})
-        : serviceCall(QStringLiteral("listItems"));
-
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg), this);
+    auto *watcher = new QDBusPendingCallWatcher(
+        filtered ? forestbus::callAsync(forestbus::clipboard, QStringLiteral("searchItems"), {query})
+                 : forestbus::callAsync(forestbus::clipboard, QStringLiteral("listItems")),
+        this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this,
             [this, seq, filtered](QDBusPendingCallWatcher *w) {
         QDBusPendingReply<QString> reply = *w;
@@ -283,7 +262,7 @@ void ClipboardPlugin::refresh() {
 
 void ClipboardPlugin::refreshStatus() {
     auto *pausedWatcher = new QDBusPendingCallWatcher(
-        QDBusConnection::sessionBus().asyncCall(serviceCall(QStringLiteral("isPaused"))), this);
+        forestbus::callAsync(forestbus::clipboard, QStringLiteral("isPaused")), this);
     connect(pausedWatcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
         QDBusPendingReply<bool> reply = *w;
         w->deleteLater();
@@ -292,7 +271,7 @@ void ClipboardPlugin::refreshStatus() {
     });
 
     auto *availWatcher = new QDBusPendingCallWatcher(
-        QDBusConnection::sessionBus().asyncCall(serviceCall(QStringLiteral("isAvailable"))), this);
+        forestbus::callAsync(forestbus::clipboard, QStringLiteral("isAvailable")), this);
     connect(availWatcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
         QDBusPendingReply<bool> reply = *w;
         w->deleteLater();
@@ -318,5 +297,5 @@ void ClipboardPlugin::onPausedChanged(bool paused) {
 }
 
 void ClipboardPlugin::callService(const QString &method, const QVariantList &args) {
-    QDBusConnection::sessionBus().asyncCall(serviceCall(method, args));
+    forestbus::callAsync(forestbus::clipboard, method, args);
 }

@@ -11,13 +11,13 @@ showicons=true
 wallpaper=/usr/share/wallpapers/forest/forest.jpg
 
 [hotkeys]
-item-0001\action="DBUS:bus=Session,service=org.forest,path=/org/forest/panel/mainmenu,method=showmenu"
+item-0001\action="DBUS:bus=Session,service=org.forest,path=/org/forest/panel/mainmenu,interface=org.forest.panel.mainmenu,method=showmenu"
 item-0001\description=Show menu
 item-0001\trigger=CTRL+escape
 item-0002\action=loginctl lock-session
 item-0002\description=Lock screen
 item-0002\trigger=LOGO+l
-item-0003\action="DBUS:bus=Session,service=org.forest,path=/org/forest/showdesktop,method=toggle"
+item-0003\action="DBUS:bus=Session,service=org.forest,path=/org/forest/showdesktop,interface=org.forest.showdesktop,method=toggle"
 item-0003\description=Show Desktop
 item-0003\trigger=LOGO+d
 item-0004\action=pcmanfm-qt
@@ -56,7 +56,7 @@ item-0011\trigger=LOGO+s
 item-0012\action=forest-screenshot --region
 item-0012\description=screenshot region
 item-0012\trigger=CTRL+LOGO+s
-item-0013\action="DBUS:bus=Session,service=org.forest,path=/org/forest/panel/mainmenu,method=togglemenu"
+item-0013\action="DBUS:bus=Session,service=org.forest,path=/org/forest/panel/mainmenu,interface=org.forest.panel.mainmenu,method=togglemenu"
 item-0013\description=Show menu - Meta key
 item-0013\trigger=LOGO
 item-0014\action="DBUS:bus=Session,service=org.forest,path=/org/forest/panel/clipboard,interface=org.forest.panel.clipboard,method=toggle"

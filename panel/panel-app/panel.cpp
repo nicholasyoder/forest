@@ -4,6 +4,7 @@
 
 #include <QJsonObject>
 
+#include "forestbus.h"
 #include "panelconfig.h"
 #include "xdgactivation.h"
 
@@ -32,8 +33,8 @@ void panel::setupPlug(){
     loadsettings();
     loadplugins();
 
-    if (!QDBusConnection::sessionBus().registerObject("/org/forest/panel", this, QDBusConnection::ExportAllSlots))
-        qCritical() << "Failed to register /org/forest/panel on DBus:" << QDBusConnection::sessionBus().lastError().message();
+    if (!QDBusConnection::sessionBus().registerObject(QLatin1String(forestbus::panel.path), this, QDBusConnection::ExportScriptableSlots))
+        qCritical() << "Failed to register" << forestbus::panel.path << "on DBus:" << QDBusConnection::sessionBus().lastError().message();
 
     show();
 }

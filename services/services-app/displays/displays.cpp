@@ -3,6 +3,7 @@
 #include "displays.h"
 
 #include "confirmcards.h"
+#include "forestbus.h"
 #include "hotkeyconfig.h"
 #include "layoutedit.h"
 
@@ -18,9 +19,9 @@
 #include <algorithm>
 
 void Displays::setup(){
-    if (!QDBusConnection::sessionBus().registerObject("/org/forest/displays", this,
-            QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllSignals))
-        qCritical() << "Failed to register /org/forest/displays on DBus:" << QDBusConnection::sessionBus().lastError().message();
+    if (!QDBusConnection::sessionBus().registerObject(QLatin1String(forestbus::displays.path), this,
+            QDBusConnection::ExportScriptableSlots | QDBusConnection::ExportScriptableSignals))
+        qCritical() << "Failed to register" << forestbus::displays.path << "on DBus:" << QDBusConnection::sessionBus().lastError().message();
 
     profiles.load();
 
@@ -84,15 +85,14 @@ void Displays::onHotplugSettled(){
 }
 
 void Displays::watchDisplayPower(){
-    static const QString service = QStringLiteral("org.forest.DisplayPower");
-    static const QString path = QStringLiteral("/org/forest/DisplayPower");
     QDBusConnection bus = QDBusConnection::sessionBus();
     // Subscribe before querying so a change in between isn't missed.
-    bus.connect(service, path, service, QStringLiteral("DisplaysOffChanged"), this, SLOT(setDisplaysOff(bool)));
+    forestbus::connectSignal(forestbus::display_power, QStringLiteral("DisplaysOffChanged"),
+                             this, SLOT(setDisplaysOff(bool)));
 
-    auto query = [this, bus](){
-        const QDBusMessage call = QDBusMessage::createMethodCall(service, path, service, QStringLiteral("DisplaysOff"));
-        auto *watcher = new QDBusPendingCallWatcher(bus.asyncCall(call), this);
+    auto query = [this](){
+        auto *watcher = new QDBusPendingCallWatcher(
+            forestbus::callAsync(forestbus::display_power, QStringLiteral("DisplaysOff")), this);
         connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *watcher){
             const QDBusPendingReply<bool> reply = *watcher;
             if (reply.isValid())
@@ -101,7 +101,7 @@ void Displays::watchDisplayPower(){
         });
     };
     displayPowerWatcher.setConnection(bus);
-    displayPowerWatcher.addWatchedService(service);
+    displayPowerWatcher.addWatchedService(QLatin1String(forestbus::display_power.service));
     connect(&displayPowerWatcher, &QDBusServiceWatcher::serviceRegistered, this, query);
     connect(&displayPowerWatcher, &QDBusServiceWatcher::serviceUnregistered, this, [this](){ setDisplaysOff(false); });
     query();

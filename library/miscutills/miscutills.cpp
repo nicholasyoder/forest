@@ -6,11 +6,9 @@
 
 #include <sys/signalfd.h>
 #include <unistd.h>
+#include "forestbus.h"
 #include "outputtypes.h"
 
-#include <QDBusConnection>
-#include <QDBusInterface>
-#include <QDBusMessage>
 #include <QDebug>
 #include <QGuiApplication>
 #include <QProcess>
@@ -20,30 +18,6 @@
 #include <QIcon>
 
 namespace miscutills {
-    void call_dbus(QString path, const QVariantList &args){
-        QString slot = path.split("/").last();
-        path = path.remove("/" + slot);
-
-        if (QDBusConnection::sessionBus().isConnected()){
-            QDBusInterface iface("org.forest", "/org/" + path, "", QDBusConnection::sessionBus());
-            if (iface.isValid()) iface.callWithArgumentList(QDBus::Block, slot, args);
-            else qWarning() << "DBus call failed:" << QDBusConnection::sessionBus().lastError().message();
-        }
-        else {
-            qCritical() << "Cannot connect to the D-Bus session bus";
-        }
-    }
-
-    void call_dbus_async(QString path, const QVariantList &args){
-        QString slot = path.split("/").last();
-        path = path.remove("/" + slot);
-
-        // No QDBusInterface: its constructor introspects the target synchronously.
-        QDBusMessage message = QDBusMessage::createMethodCall("org.forest", "/org/" + path, QString(), slot);
-        message.setArguments(args);
-        QDBusConnection::sessionBus().asyncCall(message);
-    }
-
     QString run_shell_command(QString command){
         QProcess process;
         process.start("bash", QStringList() << "-c" << command);
@@ -147,8 +121,8 @@ ScreenTracker::ScreenTracker(QObject *parent) : QObject(parent){
     connect(&runner, &RunOnce::activated, this, &ScreenTracker::handle_change);
 
     last_primary = primary_name();
-    QDBusConnection::sessionBus().connect("org.forest", "/org/forest/displays", "org.forest.displays",
-                                          "primaryChanged", this, SLOT(handle_primary_setting()));
+    forestbus::connectSignal(forestbus::displays, QStringLiteral("primaryChanged"),
+                             this, SLOT(handle_primary_setting()));
 }
 
 QString ScreenTracker::primary_name() const{

@@ -15,6 +15,7 @@
 // without org.biome.Workspaces every window counts as on the active workspace.
 class ShowDesktop : public QObject {
     Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.forest.showdesktop")
 
 public:
     explicit ShowDesktop(QObject *parent = nullptr);
@@ -22,8 +23,7 @@ public:
     void setup();
 
 public slots:
-    // Called by D-Bus.
-    void toggle();
+    Q_SCRIPTABLE void toggle();
 
 private:
     struct Entry {

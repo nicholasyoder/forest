@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "clipboardservice.h"
+#include "forestbus.h"
 #include "datacontrolclient.h"
 
 #include <QBuffer>
@@ -151,9 +152,9 @@ ClipboardService::~ClipboardService() {
 
 void ClipboardService::setup() {
     QDBusConnection bus = QDBusConnection::sessionBus();
-    if (!bus.registerObject(QLatin1String(clipboardconfig::dbus_path), this,
+    if (!bus.registerObject(QLatin1String(forestbus::clipboard.path), this,
                             QDBusConnection::ExportScriptableSlots | QDBusConnection::ExportScriptableSignals)) {
-        qCritical() << "Failed to register" << clipboardconfig::dbus_path
+        qCritical() << "Failed to register" << forestbus::clipboard.path
                     << "on DBus:" << bus.lastError().message();
     }
 

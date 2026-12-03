@@ -34,14 +34,14 @@ public:
 public slots:
     // service: bus name (default /StatusNotifierItem path) or an object path on
     // the caller. The bus name always comes from the message, never the argument.
-    void RegisterStatusNotifierItem(const QString &service);
-    void RegisterStatusNotifierHost(const QString &service);
+    Q_SCRIPTABLE void RegisterStatusNotifierItem(const QString &service);
+    Q_SCRIPTABLE void RegisterStatusNotifierHost(const QString &service);
 
 signals:
     // Identifier is "busName/path", e.g. "org.example.Notifier/StatusNotifierItem".
-    void StatusNotifierItemRegistered(const QString &service);
-    void StatusNotifierItemUnregistered(const QString &service);
-    void StatusNotifierHostRegistered();
+    Q_SCRIPTABLE void StatusNotifierItemRegistered(const QString &service);
+    Q_SCRIPTABLE void StatusNotifierItemUnregistered(const QString &service);
+    Q_SCRIPTABLE void StatusNotifierHostRegistered();
 
 private slots:
     // Cleans up after a crashed/exited app that never explicitly

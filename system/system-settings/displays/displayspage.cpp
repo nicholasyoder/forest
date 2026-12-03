@@ -21,13 +21,10 @@
 
 #include "arrangementcanvas.h"
 #include "brightnessconfig.h"
+#include "forestbus.h"
 #include "layoutedit.h"
 
 namespace {
-
-const char *kService = "org.forest";
-const char *kPath = "/org/forest/displays";
-const char *kInterface = "org.forest.displays";
 
 // Combo entries that aren't profile ids.
 const QString kCurrent = "#current";
@@ -224,18 +221,18 @@ DisplaysPage::DisplaysPage(){
     connect(&testDebounce, &QTimer::timeout, this, &DisplaysPage::runTest);
 
     QDBusConnection bus = QDBusConnection::sessionBus();
-    bus.connect(kService, kPath, kInterface, "layoutKept", this, SLOT(onKept()));
-    bus.connect(kService, kPath, kInterface, "layoutReverted", this, SLOT(onReverted()));
-    bus.connect(kService, kPath, kInterface, "confirmPending", this, SLOT(onConfirmPending()));
-    bus.connect(kService, kPath, kInterface, "applyFailed", this, SLOT(onApplyFailed()));
-    bus.connect(kService, kPath, kInterface, "profilesChanged", this, SLOT(onProfilesChanged()));
-    bus.connect(kService, kPath, kInterface, "activeProfileChanged", this, SLOT(onActiveProfileChanged()));
-    bus.connect(QLatin1String(brightnessconfig::dbus_service), QLatin1String(brightnessconfig::dbus_path),
-                QLatin1String(brightnessconfig::dbus_interface), QStringLiteral("brightnessChanged"),
-                this, SLOT(onBrightnessChanged(int,bool)));
+    forestbus::connectSignal(forestbus::displays, QStringLiteral("layoutKept"), this, SLOT(onKept()));
+    forestbus::connectSignal(forestbus::displays, QStringLiteral("layoutReverted"), this, SLOT(onReverted()));
+    forestbus::connectSignal(forestbus::displays, QStringLiteral("confirmPending"), this, SLOT(onConfirmPending()));
+    forestbus::connectSignal(forestbus::displays, QStringLiteral("applyFailed"), this, SLOT(onApplyFailed()));
+    forestbus::connectSignal(forestbus::displays, QStringLiteral("profilesChanged"), this, SLOT(onProfilesChanged()));
+    forestbus::connectSignal(forestbus::displays, QStringLiteral("activeProfileChanged"), this, SLOT(onActiveProfileChanged()));
+    forestbus::connectSignal(forestbus::brightness, QStringLiteral("brightnessChanged"),
+                             this, SLOT(onBrightnessChanged(int,bool)));
 
     // A restarted daemon forgets an unconfirmed apply (it reverts with the old process).
-    auto *serviceWatcher = new QDBusServiceWatcher(kService, bus, QDBusServiceWatcher::WatchForRegistration, this);
+    auto *serviceWatcher = new QDBusServiceWatcher(
+        QLatin1String(forestbus::service), bus, QDBusServiceWatcher::WatchForRegistration, this);
     connect(serviceWatcher, &QDBusServiceWatcher::serviceRegistered, this, [this]{
         pending = false;
         reload(true);
@@ -586,9 +583,7 @@ void DisplaysPage::setError(const QString &error){
 
 void DisplaysPage::call(const QString &method, const QVariantList &args,
                         const std::function<void(const QDBusMessage &, const QString &)> &done){
-    QDBusMessage message = QDBusMessage::createMethodCall(kService, kPath, kInterface, method);
-    message.setArguments(args);
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(message), this);
+    auto *watcher = new QDBusPendingCallWatcher(forestbus::callAsync(forestbus::displays, method, args), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [done](QDBusPendingCallWatcher *watcher){
         watcher->deleteLater();
         const QDBusMessage reply = watcher->reply();
@@ -866,10 +861,8 @@ void DisplaysPage::setTransform(int index){
 }
 
 void DisplaysPage::refreshBrightness(){
-    QDBusMessage msg = QDBusMessage::createMethodCall(
-        QLatin1String(brightnessconfig::dbus_service), QLatin1String(brightnessconfig::dbus_path),
-        QLatin1String(brightnessconfig::dbus_interface), QStringLiteral("available"));
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg), this);
+    auto *watcher = new QDBusPendingCallWatcher(
+        forestbus::callAsync(forestbus::brightness, QStringLiteral("available")), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
         w->deleteLater();
         QDBusPendingReply<bool> reply = *w;
@@ -877,10 +870,8 @@ void DisplaysPage::refreshBrightness(){
             onBrightnessChanged(0, false);
             return;
         }
-        QDBusMessage bmsg = QDBusMessage::createMethodCall(
-            QLatin1String(brightnessconfig::dbus_service), QLatin1String(brightnessconfig::dbus_path),
-            QLatin1String(brightnessconfig::dbus_interface), QStringLiteral("brightness"));
-        auto *bw = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(bmsg), this);
+        auto *bw = new QDBusPendingCallWatcher(
+            forestbus::callAsync(forestbus::brightness, QStringLiteral("brightness")), this);
         connect(bw, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w2) {
             w2->deleteLater();
             QDBusPendingReply<int> breply = *w2;
@@ -891,11 +882,7 @@ void DisplaysPage::refreshBrightness(){
 }
 
 void DisplaysPage::sendBrightness(int percent){
-    QDBusMessage msg = QDBusMessage::createMethodCall(
-        QLatin1String(brightnessconfig::dbus_service), QLatin1String(brightnessconfig::dbus_path),
-        QLatin1String(brightnessconfig::dbus_interface), QStringLiteral("setBrightness"));
-    msg << percent;
-    QDBusConnection::sessionBus().asyncCall(msg);
+    forestbus::callAsync(forestbus::brightness, QStringLiteral("setBrightness"), {percent});
 }
 
 void DisplaysPage::onBrightnessChanged(int percent, bool available){

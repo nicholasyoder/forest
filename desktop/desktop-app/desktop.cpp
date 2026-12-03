@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "desktop.h"
+#include "forestbus.h"
 #include "miscutills.h"
 #include "xdgactivation.h"
 #include "../desktopconfig.h"
@@ -37,7 +38,8 @@ void desktop::setupPlug(){
     if (GS::SHOW_ICONS)
         createview();
 
-    QDBusConnection::sessionBus().registerObject("/org/forest/desktop", this, QDBusConnection::ExportScriptableSlots);
+    if (!QDBusConnection::sessionBus().registerObject(QLatin1String(forestbus::desktop.path), this, QDBusConnection::ExportScriptableSlots))
+        qCritical() << "Failed to register" << forestbus::desktop.path << "on DBus:" << QDBusConnection::sessionBus().lastError().message();
 
     ScreenTracker *tracker = new ScreenTracker(this);
     connect(tracker, &ScreenTracker::screens_replaced, this, &desktop::handleScreenChange);

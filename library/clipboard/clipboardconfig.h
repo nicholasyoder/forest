@@ -3,20 +3,13 @@
 #ifndef CLIPBOARDCONFIG_H
 #define CLIPBOARDCONFIG_H
 
-// QSettings("Forest", "Clipboard") keys, defaults, and D-Bus constants shared by
+// QSettings("Forest", "Clipboard") keys and defaults shared by
 // ClipboardService, the clipboard panel applet, and its settings page.
 namespace clipboardconfig {
 
 inline constexpr char service_settings_path[] = "desktop/clipboard";
 inline constexpr char applet_settings_path[] = "desktop/panel/clipboard"; // must match clipboard.json's "settings"
 inline constexpr char settings_app[] = "Clipboard";
-
-inline constexpr char dbus_service[] = "org.forest";
-inline constexpr char dbus_path[] = "/org/forest/clipboard";
-inline constexpr char dbus_interface[] = "org.forest.clipboard";
-
-inline constexpr char panel_dbus_path[] = "/org/forest/panel/clipboard";
-inline constexpr char panel_dbus_interface[] = "org.forest.panel.clipboard";
 
 inline constexpr char max_items[] = "max_items";
 inline constexpr int max_items_default = 50;

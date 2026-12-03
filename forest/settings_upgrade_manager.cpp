@@ -2,6 +2,7 @@
 
 #include "settings_upgrade_manager.h"
 
+#include "forestbus.h"
 #include "hotkeyconfig.h"
 
 #include <QDir>
@@ -174,7 +175,8 @@ void SettingsUpgradeManager::upgrade_0_12_0(){
 
 void SettingsUpgradeManager::upgrade_0_13_0(){
     // Volume hotkeys moved from the volume panel applet to services-app (/org/forest/volume);
-    // shipped brightnessctl shell commands moved to /org/forest/brightness.
+    // shipped brightnessctl shell commands moved to /org/forest/brightness;
+    // mainmenu and showdesktop gained explicit D-Bus interface names.
     static const QHash<QString, QString> methodMap = {
         {QStringLiteral("volumeup"), QStringLiteral("volumeUp")},
         {QStringLiteral("volumedown"), QStringLiteral("volumeDown")},
@@ -183,6 +185,10 @@ void SettingsUpgradeManager::upgrade_0_13_0(){
     static const QHash<QString, QString> brightnessShellMap = {
         {QStringLiteral("bash -c \"brightnessctl set $((`brightnessctl get`-100))\""), QStringLiteral("brightnessDown")},
         {QStringLiteral("bash -c \"brightnessctl set $((`brightnessctl get`+100))\""), QStringLiteral("brightnessUp")},
+    };
+    static const QHash<QString, QString> interfaceBackfill = {
+        {QLatin1String(forestbus::mainmenu.path), QLatin1String(forestbus::mainmenu.interface)},
+        {QLatin1String(forestbus::showdesktop.path), QLatin1String(forestbus::showdesktop.interface)},
     };
     auto enableOnLockscreen = [&](const QString &child) {
         const QString key = child + "/" + hotkeyconfig::kAllowOnLockscreenKey;
@@ -195,21 +201,30 @@ void SettingsUpgradeManager::upgrade_0_13_0(){
         const QString brightnessMethod = brightnessShellMap.value(action);
         if (!brightnessMethod.isEmpty()) {
             DBusHotkeyAction updated;
-            updated.service = QStringLiteral("org.forest");
-            updated.path = QStringLiteral("/org/forest/brightness");
-            updated.interface = QStringLiteral("org.forest.brightness");
+            updated.service = QLatin1String(forestbus::brightness.service);
+            updated.path = QLatin1String(forestbus::brightness.path);
+            updated.interface = QLatin1String(forestbus::brightness.interface);
             updated.method = brightnessMethod;
             settings->setValue(child + "/action", hotkeyconfig::formatDBusAction(updated));
             enableOnLockscreen(child);
             continue;
         }
         const auto parsed = hotkeyconfig::parseDBusAction(action);
-        if (!parsed || parsed->systemBus || parsed->service != QLatin1String("org.forest"))
+        if (!parsed || parsed->systemBus || parsed->service != QLatin1String(forestbus::service))
             continue;
-        if (parsed->path == QLatin1String("/org/forest/volume")
-            || parsed->path == QLatin1String("/org/forest/brightness")) {
+        if (parsed->path == QLatin1String(forestbus::volume.path)
+            || parsed->path == QLatin1String(forestbus::brightness.path)) {
             enableOnLockscreen(child);
             continue;
+        }
+        if (parsed->interface.isEmpty()) {
+            const QString iface = interfaceBackfill.value(parsed->path);
+            if (!iface.isEmpty()) {
+                DBusHotkeyAction updated = *parsed;
+                updated.interface = iface;
+                settings->setValue(child + "/action", hotkeyconfig::formatDBusAction(updated));
+                continue;
+            }
         }
         if (parsed->path != QLatin1String("/org/forest/panel/volume"))
             continue;
@@ -217,8 +232,8 @@ void SettingsUpgradeManager::upgrade_0_13_0(){
         if (newMethod.isEmpty())
             continue;
         DBusHotkeyAction updated = *parsed;
-        updated.path = QStringLiteral("/org/forest/volume");
-        updated.interface = QStringLiteral("org.forest.volume");
+        updated.path = QLatin1String(forestbus::volume.path);
+        updated.interface = QLatin1String(forestbus::volume.interface);
         updated.method = newMethod;
         settings->setValue(child + "/action", hotkeyconfig::formatDBusAction(updated));
         enableOnLockscreen(child);

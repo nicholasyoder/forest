@@ -2,6 +2,7 @@
 
 #include "settingsbinder.h"
 #include "colorbutton.h"
+#include "forestbus.h"
 #include "miscutills.h"
 #include "settingsrow.h"
 
@@ -39,7 +40,7 @@ SettingsBinder *SettingsBinder::for_applet(const QString &application, const QSt
                                            QObject *parent, const QString &group){
     auto *binder = new SettingsBinder(QStringLiteral("Forest"), application, group, parent);
     binder->set_callback([applet_path]{
-        miscutills::call_dbus_async(QStringLiteral("forest/panel/reloadappletsettings"), {applet_path});
+        forestbus::callAsync(forestbus::panel, QStringLiteral("reloadappletsettings"), {applet_path});
     });
     return binder;
 }

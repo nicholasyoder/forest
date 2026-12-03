@@ -3,16 +3,12 @@
 #ifndef VOLUMECONFIG_H
 #define VOLUMECONFIG_H
 
-// QSettings("Forest", "Volume Manager") keys, defaults, and D-Bus constants
+// QSettings("Forest", "Volume Manager") keys and defaults
 // shared by VolumeService, the volume panel applet, and its settings page.
 namespace volumeconfig {
 
 inline constexpr char path[] = "desktop/panel/volume"; // must match volume.json's "settings"
 inline constexpr char settings_app[] = "Volume Manager";
-
-inline constexpr char dbus_service[] = "org.forest";
-inline constexpr char dbus_path[] = "/org/forest/volume";
-inline constexpr char dbus_interface[] = "org.forest.volume";
 
 inline constexpr char step[] = "step";
 inline constexpr int step_default = 5;

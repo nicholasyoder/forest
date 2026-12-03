@@ -21,7 +21,7 @@ void StatusNotifierWatcher::setup()
 {
     QDBusConnection connection = QDBusConnection::sessionBus();
     if (!connection.registerObject("/StatusNotifierWatcher", this,
-            QDBusConnection::ExportAllSlots | QDBusConnection::ExportAllSignals | QDBusConnection::ExportAllProperties))
+            QDBusConnection::ExportScriptableSlots | QDBusConnection::ExportScriptableSignals | QDBusConnection::ExportScriptableProperties))
         qCritical() << "Failed to register /StatusNotifierWatcher on DBus:" << connection.lastError().message();
 
     // Real items/hosts are split between the two namespaces in practice -

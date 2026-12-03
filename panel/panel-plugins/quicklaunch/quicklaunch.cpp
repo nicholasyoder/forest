@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "quicklaunch.h"
+#include "forestbus.h"
 #include "xdgactivation.h"
 
 quicklaunch::quicklaunch(QWidget *parent) : QWidget(parent){}
-quicklaunch::~quicklaunch(){ delete pmenu; }
+quicklaunch::~quicklaunch(){
+    QDBusConnection::sessionBus().unregisterObject(QLatin1String(forestbus::quicklaunch.path));
+    delete pmenu;
+}
 
 void quicklaunch::setupPlug(QBoxLayout *layout, QList<QAction*> itemlist){
     XdgActivation::instance(); // binds asynchronously; must be ready by the first launch
@@ -28,7 +32,8 @@ void quicklaunch::setupPlug(QBoxLayout *layout, QList<QAction*> itemlist){
 
     loadlaunchers();
 
-    QDBusConnection::sessionBus().registerObject("/org/forest/panel/quicklaunch", this, QDBusConnection::ExportAllSlots);
+    if (!QDBusConnection::sessionBus().registerObject(QLatin1String(forestbus::quicklaunch.path), this, QDBusConnection::ExportScriptableSlots))
+        qCritical() << "Failed to register" << forestbus::quicklaunch.path << "on DBus:" << QDBusConnection::sessionBus().lastError().message();
 }
 
 void quicklaunch::dragEnterEvent(QDragEnterEvent *event){

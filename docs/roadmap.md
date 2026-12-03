@@ -12,11 +12,6 @@ Kept at bullet-list altitude deliberately: when a feature is actually picked
 up, draft a real implementation plan for it then (a new `docs/<item>-plan.md`),
 rather than designing it here ahead of time. Small fixes don't need a plan doc.
 
-## 0.13.0 — hardware & system
-
-- **Deliberate `org.forest` API** ([detail](review-2026-11.md#forest-dbus)). Scriptable
-  slots only, interface names, shared constants, async calls.
-
 ## 0.14.0 — panel
 
 - **Multi-instance applet API** ([detail](review-2026-11.md#applet-api-v4)). Applet factory,

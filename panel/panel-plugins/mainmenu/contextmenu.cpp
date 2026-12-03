@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "contextmenu.h"
+#include "forestbus.h"
 #include "propertieswidget.h"
 #include "menuanchor.h"
 
 #include <QMenu>
-#include <QtDBus>
 #include <qt6xdg/XdgIcon>
 #include <qt6xdg/XdgDirs>
 #include <QFile>
@@ -33,16 +33,7 @@ void contextmenu::show(XdgDesktopFile deskfile, QWidget *anchor, QPoint pos){
 }
 
 void contextmenu::add2Quicklaunch(){
-    if (QDBusConnection::sessionBus().isConnected()){
-        QDBusInterface iface("org.forest", "/org/forest/panel/quicklaunch", "", QDBusConnection::sessionBus());
-        if (iface.isValid())
-            iface.call("addlauncher", currentDeskFile.fileName());
-        else
-            fprintf(stderr, "%s\n", qPrintable(QDBusConnection::sessionBus().lastError().message()));
-    }
-    else{
-        fprintf(stderr, "Cannot connect to the D-Bus session bus.\nTo start it, run:\n\teval `dbus-launch --auto-syntax`\n");
-    }
+    forestbus::callAsync(forestbus::quicklaunch, QStringLiteral("addlauncher"), {currentDeskFile.fileName()});
 }
 
 void contextmenu::showOnDesktop(){

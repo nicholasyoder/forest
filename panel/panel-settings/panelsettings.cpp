@@ -17,6 +17,7 @@
 #include <QHelpEvent>
 #include <QStyleOptionToolButton>
 
+#include "forestbus.h"
 #include "panelconfig.h"
 #include "settingsbinder.h"
 #include "settingsrow.h"
@@ -123,7 +124,7 @@ QList<settings_page*> PanelSettings::pages(){
     panel_page->set_keywords({"taskbar", "applets", "plugins", "widgets", "position", "autohide", "top", "bottom"});
 
     SettingsBinder *binder = new SettingsBinder("Forest", "Panel", QString(), this);
-    binder->set_callback([]{ miscutills::call_dbus("forest/panel/reloadsettings"); });
+    binder->set_callback([]{ forestbus::callAsync(forestbus::panel, QStringLiteral("reloadsettings")); });
     connect(panel_page, &settings_category::opened, binder, &SettingsBinder::load);
     connect(panel_page, &settings_category::opened, this, &PanelSettings::load_applets);
 
@@ -253,7 +254,7 @@ void PanelSettings::set_applets(){
     bool ok = settings.status() == QSettings::NoError;
     settingsrow::flash(settingsrow::row_of(applet_list_w), "saved", ok ? "true" : "error", ok ? 1000 : 3000);
 
-    miscutills::call_dbus("forest/panel/reloadplugins");
+    forestbus::callAsync(forestbus::panel, QStringLiteral("reloadplugins"));
 }
 
 QString PanelSettings::padwithzeros(int number){

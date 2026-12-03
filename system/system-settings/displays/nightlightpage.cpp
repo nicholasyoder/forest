@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "nightlightpage.h"
+#include "forestbus.h"
 #include "nightlightmath.h"
 #include "settingsbinder.h"
 
@@ -253,11 +254,10 @@ NightLightPage::NightLightPage() {
     });
 
     QDBusConnection bus = QDBusConnection::sessionBus();
-    bus.connect(QLatin1String(nightlightconfig::dbus_service), QLatin1String(nightlightconfig::dbus_path),
-                QLatin1String(nightlightconfig::dbus_interface), QStringLiteral("stateChanged"),
-                this, SLOT(onServiceStateChanged(int, bool, bool)));
+    forestbus::connectSignal(forestbus::nightlight, QStringLiteral("stateChanged"),
+                             this, SLOT(onServiceStateChanged(int, bool, bool)));
 
-    auto *watcher = new QDBusServiceWatcher(QLatin1String(nightlightconfig::dbus_service), bus,
+    auto *watcher = new QDBusServiceWatcher(QLatin1String(forestbus::service), bus,
                                             QDBusServiceWatcher::WatchForOwnerChange, this);
     connect(watcher, &QDBusServiceWatcher::serviceRegistered, this, &NightLightPage::queryServiceState);
     connect(watcher, &QDBusServiceWatcher::serviceUnregistered, this, [this] {
@@ -420,12 +420,7 @@ void NightLightPage::onServiceStateChanged(int temperature, bool enabled, bool s
 
 void NightLightPage::queryServiceState() {
     auto query = [this](const QString &method, auto onReply) {
-        QDBusMessage msg = QDBusMessage::createMethodCall(
-            QLatin1String(nightlightconfig::dbus_service),
-            QLatin1String(nightlightconfig::dbus_path),
-            QLatin1String(nightlightconfig::dbus_interface),
-            method);
-        auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg), this);
+        auto *watcher = new QDBusPendingCallWatcher(forestbus::callAsync(forestbus::nightlight, method), this);
         connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, onReply](QDBusPendingCallWatcher *w) {
             w->deleteLater();
             const QDBusMessage reply = w->reply();
@@ -449,13 +444,7 @@ void NightLightPage::queryServiceState() {
 }
 
 void NightLightPage::callService(const QString &method, const QVariantList &args) {
-    QDBusMessage msg = QDBusMessage::createMethodCall(
-        QLatin1String(nightlightconfig::dbus_service),
-        QLatin1String(nightlightconfig::dbus_path),
-        QLatin1String(nightlightconfig::dbus_interface),
-        method);
-    msg.setArguments(args);
-    QDBusConnection::sessionBus().asyncCall(msg);
+    forestbus::callAsync(forestbus::nightlight, method, args);
 }
 
 #include "nightlightpage.moc"

@@ -2,6 +2,7 @@
 
 #include "settingsmanager.h"
 #include "flogger.h"
+#include "forestbus.h"
 
 #include <QApplication>
 #include <QDBusConnection>
@@ -18,11 +19,11 @@ int main(int argc, char *argv[])
 
     QString path = a.arguments().value(1);
     QDBusConnection bus = QDBusConnection::sessionBus();
-    if (bus.interface()->registerService("org.forest.Settings", QDBusConnectionInterface::DontQueueService,
+    if (bus.interface()->registerService(QLatin1String(forestbus::settings.service),
+                                         QDBusConnectionInterface::DontQueueService,
                                          QDBusConnectionInterface::DontAllowReplacement) != QDBusConnectionInterface::ServiceRegistered) {
-        QDBusMessage call = QDBusMessage::createMethodCall("org.forest.Settings", "/org/forest/Settings",
-                                                           "org.forest.Settings", "OpenPage");
-        call << path << qEnvironmentVariable("XDG_ACTIVATION_TOKEN");
+        QDBusMessage call = forestbus::methodCall(forestbus::settings, QStringLiteral("OpenPage"),
+                                                  {path, qEnvironmentVariable("XDG_ACTIVATION_TOKEN")});
         QDBusMessage reply = bus.call(call);
         if (reply.type() != QDBusMessage::ErrorMessage)
             return 0;
@@ -33,8 +34,8 @@ int main(int argc, char *argv[])
 
     SettingsManager w;
     w.set_initial_path(path);
-    if (!bus.registerObject("/org/forest/Settings", &w, QDBusConnection::ExportScriptableSlots))
-        qCritical() << "Failed to register /org/forest/Settings on DBus:" << bus.lastError().message();
+    if (!bus.registerObject(QLatin1String(forestbus::settings.path), &w, QDBusConnection::ExportScriptableSlots))
+        qCritical() << "Failed to register" << forestbus::settings.path << "on DBus:" << bus.lastError().message();
     w.show_window();
 
     return a.exec();

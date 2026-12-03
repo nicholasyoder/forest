@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "mountsservice.h"
+#include "forestbus.h"
 #include "giomountprovider.h"
 #include "mountprovider.h"
 #include "sshfsmountprovider.h"
@@ -74,9 +75,9 @@ MountsService::~MountsService() {
 
 void MountsService::setup() {
     QDBusConnection bus = QDBusConnection::sessionBus();
-    if (!bus.registerObject(QLatin1String(mounts::dbus_path), this,
+    if (!bus.registerObject(QLatin1String(forestbus::mounts.path), this,
             QDBusConnection::ExportScriptableSlots | QDBusConnection::ExportScriptableSignals)) {
-        qCritical() << "Failed to register" << mounts::dbus_path
+        qCritical() << "Failed to register" << forestbus::mounts.path
                     << "on DBus:" << bus.lastError().message();
     }
 

@@ -2,6 +2,7 @@
 
 #include "mountspage.h"
 #include "drivedialog.h"
+#include "forestbus.h"
 #include "sharedialog.h"
 
 #include "settingsrow.h"
@@ -148,19 +149,11 @@ MountsPage::MountsPage() {
     XdgActivation::instance();
 
     QDBusConnection bus = QDBusConnection::sessionBus();
-    bus.connect(QLatin1String(mounts::dbus_service),
-                QLatin1String(mounts::dbus_path),
-                QLatin1String(mounts::dbus_interface),
-                QStringLiteral("itemsChanged"),
-                this, SLOT(refreshItems()));
-    bus.connect(QLatin1String(mounts::dbus_service),
-                QLatin1String(mounts::dbus_path),
-                QLatin1String(mounts::dbus_interface),
-                QStringLiteral("configChanged"),
-                this, SLOT(refreshConfig()));
+    forestbus::connectSignal(forestbus::mounts, QStringLiteral("itemsChanged"), this, SLOT(refreshItems()));
+    forestbus::connectSignal(forestbus::mounts, QStringLiteral("configChanged"), this, SLOT(refreshConfig()));
 
     auto *watcher = new QDBusServiceWatcher(
-        QLatin1String(mounts::dbus_service), bus,
+        QLatin1String(forestbus::service), bus,
         QDBusServiceWatcher::WatchForOwnerChange, this);
     connect(watcher, &QDBusServiceWatcher::serviceOwnerChanged, this, &MountsPage::refreshAll);
 
@@ -176,15 +169,10 @@ void MountsPage::refreshAll() {
 }
 
 void MountsPage::refreshItems() {
-    QDBusMessage msg = QDBusMessage::createMethodCall(
-        QLatin1String(mounts::dbus_service),
-        QLatin1String(mounts::dbus_path),
-        QLatin1String(mounts::dbus_interface),
-        QStringLiteral("listItems"));
-
     ++m_inFlightRefreshes;
     const quint64 seq = ++m_itemsSeq;
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg), this);
+    auto *watcher = new QDBusPendingCallWatcher(
+        forestbus::callAsync(forestbus::mounts, QStringLiteral("listItems")), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, seq](QDBusPendingCallWatcher *w) {
         QDBusPendingReply<QString> reply = *w;
         w->deleteLater();
@@ -203,15 +191,10 @@ void MountsPage::refreshItems() {
 }
 
 void MountsPage::refreshConfig() {
-    QDBusMessage msg = QDBusMessage::createMethodCall(
-        QLatin1String(mounts::dbus_service),
-        QLatin1String(mounts::dbus_path),
-        QLatin1String(mounts::dbus_interface),
-        QStringLiteral("getConfig"));
-
     ++m_inFlightRefreshes;
     const quint64 seq = ++m_configSeq;
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg), this);
+    auto *watcher = new QDBusPendingCallWatcher(
+        forestbus::callAsync(forestbus::mounts, QStringLiteral("getConfig")), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, seq](QDBusPendingCallWatcher *w) {
         QDBusPendingReply<QString> reply = *w;
         w->deleteLater();
@@ -672,14 +655,9 @@ void MountsPage::onConfigureDrive(const mounts::MountItem &item) {
 
 void MountsPage::onSetDriveRemount(const QString &uuid, bool enabled,
                                    const QString &name, const QString &icon) {
-    QDBusMessage msg = QDBusMessage::createMethodCall(
-        QLatin1String(mounts::dbus_service),
-        QLatin1String(mounts::dbus_path),
-        QLatin1String(mounts::dbus_interface),
-        QStringLiteral("setDriveRemount"));
-    msg << uuid << enabled << name << icon;
-
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg), this);
+    auto *watcher = new QDBusPendingCallWatcher(
+        forestbus::callAsync(forestbus::mounts, QStringLiteral("setDriveRemount"),
+                             {uuid, enabled, name, icon}), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this, uuid](QDBusPendingCallWatcher *w) {
         QDBusPendingReply<bool> reply = *w;
         w->deleteLater();
@@ -691,12 +669,8 @@ void MountsPage::onSetDriveRemount(const QString &uuid, bool enabled,
 }
 
 void MountsPage::onSetDriveMountPoint(const QString &id, const QString &uuid, const QString &mountPoint) {
-    QDBusMessage msg = QDBusMessage::createMethodCall(
-        QLatin1String(mounts::dbus_service),
-        QLatin1String(mounts::dbus_path),
-        QLatin1String(mounts::dbus_interface),
-        QStringLiteral("setDriveMountPoint"));
-    msg << id << mountPoint;
+    QDBusMessage msg = forestbus::methodCall(forestbus::mounts, QStringLiteral("setDriveMountPoint"),
+                                             {id, mountPoint});
 
     auto *watcher = new QDBusPendingCallWatcher(
         QDBusConnection::sessionBus().asyncCall(msg, kMountPointCallTimeoutMs), this);
@@ -788,14 +762,9 @@ void MountsPage::onEditSshfs(const mounts::SavedSshfs &entry) {
 void MountsPage::onSaveShare(const QString &id, const QString &name,
                              const QString &uri, bool mountAtLogin,
                              const QString &removeSshfsId) {
-    QDBusMessage msg = QDBusMessage::createMethodCall(
-        QLatin1String(mounts::dbus_service),
-        QLatin1String(mounts::dbus_path),
-        QLatin1String(mounts::dbus_interface),
-        QStringLiteral("saveShare"));
-    msg << id << name << uri << mountAtLogin;
-
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg), this);
+    auto *watcher = new QDBusPendingCallWatcher(
+        forestbus::callAsync(forestbus::mounts, QStringLiteral("saveShare"),
+                             {id, name, uri, mountAtLogin}), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this,
             [this, id, removeSshfsId](QDBusPendingCallWatcher *w) {
         QDBusPendingReply<QString> reply = *w;
@@ -820,15 +789,10 @@ void MountsPage::onSaveShare(const QString &id, const QString &name,
 
 void MountsPage::onSaveSshfs(const QString &id, const mounts::SavedSshfs &entry,
                              const QString &removeShareId) {
-    QDBusMessage msg = QDBusMessage::createMethodCall(
-        QLatin1String(mounts::dbus_service),
-        QLatin1String(mounts::dbus_path),
-        QLatin1String(mounts::dbus_interface),
-        QStringLiteral("saveSshfsMount"));
-    msg << id << entry.name << entry.host << entry.port << entry.user
-        << entry.remotePath << entry.mountPoint << entry.mountAtLogin;
-
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg), this);
+    auto *watcher = new QDBusPendingCallWatcher(
+        forestbus::callAsync(forestbus::mounts, QStringLiteral("saveSshfsMount"),
+                             {id, entry.name, entry.host, entry.port, entry.user,
+                              entry.remotePath, entry.mountPoint, entry.mountAtLogin}), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this,
             [this, id, removeShareId](QDBusPendingCallWatcher *w) {
         QDBusPendingReply<QString> reply = *w;
@@ -880,14 +844,7 @@ void MountsPage::onRemoveSshfs(const mounts::SavedSshfs &entry) {
 }
 
 void MountsPage::removeEntrySilently(const QString &method, const QString &id) {
-    QDBusMessage msg = QDBusMessage::createMethodCall(
-        QLatin1String(mounts::dbus_service),
-        QLatin1String(mounts::dbus_path),
-        QLatin1String(mounts::dbus_interface),
-        method);
-    msg << id;
-
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg), this);
+    auto *watcher = new QDBusPendingCallWatcher(forestbus::callAsync(forestbus::mounts, method, {id}), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
         w->deleteLater();
         refreshAll();
@@ -897,22 +854,10 @@ void MountsPage::removeEntrySilently(const QString &method, const QString &id) {
 void MountsPage::onOpenItem(const QString &id) {
     QWidget *source = m_drivesContainer ? m_drivesContainer->window() : nullptr;
     XdgActivation::instance()->requestToken(source, [id](const QString &token) {
-        QDBusMessage msg = QDBusMessage::createMethodCall(
-            QLatin1String(mounts::dbus_service),
-            QLatin1String(mounts::dbus_path),
-            QLatin1String(mounts::dbus_interface),
-            QStringLiteral("open"));
-        msg << id << token;
-        QDBusConnection::sessionBus().asyncCall(msg);
+        forestbus::callAsync(forestbus::mounts, QStringLiteral("open"), {id, token});
     });
 }
 
 void MountsPage::callMountAction(const QString &method, const QString &id) {
-    QDBusMessage msg = QDBusMessage::createMethodCall(
-        QLatin1String(mounts::dbus_service),
-        QLatin1String(mounts::dbus_path),
-        QLatin1String(mounts::dbus_interface),
-        method);
-    msg << id;
-    QDBusConnection::sessionBus().asyncCall(msg);
+    forestbus::callAsync(forestbus::mounts, method, {id});
 }

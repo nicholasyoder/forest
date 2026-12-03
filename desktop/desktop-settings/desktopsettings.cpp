@@ -14,7 +14,7 @@
 #include <QStandardPaths>
 #include <QTextStream>
 
-#include "miscutills.h"
+#include "forestbus.h"
 #include "settingsbinder.h"
 #include "settingsrow.h"
 #include "wallpapereditor.h"
@@ -83,7 +83,7 @@ settings_page *DesktopSettings::make_wallpaper_page(){
     WallpaperEditor *editor = new WallpaperEditor(wallpaper_page, opts, this);
 
     SettingsBinder *binder = new SettingsBinder("Forest", "Forest", desktopconfig::group, this);
-    binder->set_callback([]{ miscutills::call_dbus_async("forest/desktop/reloadwallpaper"); });
+    binder->set_callback([]{ forestbus::callAsync(forestbus::desktop, QStringLiteral("reloadwallpaper")); });
 
     connect(editor, &WallpaperEditor::changed, this, [binder, editor](QWidget *control, bool immediate){
         const wallpaper::Config cfg = editor->config();
@@ -108,7 +108,7 @@ settings_page *DesktopSettings::make_icons_page(){
                         "hidden", "single", "click", "home", "trash", "computer"});
 
     SettingsBinder *binder = new SettingsBinder("Forest", "Forest", desktopconfig::group, this);
-    binder->set_callback([]{ miscutills::call_dbus_async("forest/desktop/reloadicons"); });
+    binder->set_callback([]{ forestbus::callAsync(forestbus::desktop, QStringLiteral("reloadicons")); });
     connect(page, &settings_category::opened, binder, &SettingsBinder::load);
 
     QCheckBox *show_icons = new QCheckBox;
@@ -161,7 +161,7 @@ settings_page *DesktopSettings::make_icons_page(){
     QPushButton *arrange_now = new QPushButton("Arrange");
     connect(arrange_now, &QPushButton::clicked, this, [binder, arrange_now]{
         binder->flush();
-        miscutills::call_dbus_async("forest/desktop/arrangeicons");
+        forestbus::callAsync(forestbus::desktop, QStringLiteral("arrangeicons"));
         settingsrow::flash(settingsrow::row_of(arrange_now), "saved", "true", 1000);
     });
     arrange_group->add_child(new settings_widget("Arrange icons now",

@@ -19,11 +19,6 @@ class QSettings;
 
 namespace miscutills {
 
-    // Call forest dbus method, path should start with 'forest/'
-    void call_dbus(QString path, const QVariantList &args = {});
-    // Same, without waiting for the reply
-    void call_dbus_async(QString path, const QVariantList &args = {});
-
     // Run bash command, wait for finished, and return output
     QString run_shell_command(QString command);
 

@@ -11,8 +11,8 @@
 #include <QSignalBlocker>
 #include <QSpinBox>
 
+#include "forestbus.h"
 #include "listwidget.h"
-#include "miscutills.h"
 #include "settingsbinder.h"
 #include "volumeconfig.h"
 #include "volumestate.h"
@@ -74,14 +74,9 @@ QList<settings_page *> VolumeSettings::pages() {
     auto *binder = new SettingsBinder(QStringLiteral("Forest"), QLatin1String(volumeconfig::settings_app),
                                       QString(), this);
     binder->set_callback([] {
-        QDBusMessage reloadSvc = QDBusMessage::createMethodCall(
-            QLatin1String(volumeconfig::dbus_service),
-            QLatin1String(volumeconfig::dbus_path),
-            QLatin1String(volumeconfig::dbus_interface),
-            QStringLiteral("reloadSettings"));
-        QDBusConnection::sessionBus().asyncCall(reloadSvc);
-        miscutills::call_dbus(QStringLiteral("forest/panel/reloadappletsettings"),
-                              {QString::fromLatin1(volumeconfig::path)});
+        forestbus::callAsync(forestbus::volume, QStringLiteral("reloadSettings"));
+        forestbus::callAsync(forestbus::panel, QStringLiteral("reloadappletsettings"),
+                             {QString::fromLatin1(volumeconfig::path)});
     });
 
     auto *behavior = new settings_widget_group(tr("Behavior"));
@@ -142,12 +137,8 @@ QList<settings_page *> VolumeSettings::pages() {
         binder->load();
         syncInputsVisible();
 
-        QDBusMessage msg = QDBusMessage::createMethodCall(
-            QLatin1String(volumeconfig::dbus_service),
-            QLatin1String(volumeconfig::dbus_path),
-            QLatin1String(volumeconfig::dbus_interface),
-            QStringLiteral("getState"));
-        auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg), this);
+        auto *watcher = new QDBusPendingCallWatcher(
+            forestbus::callAsync(forestbus::volume, QStringLiteral("getState")), this);
         connect(watcher, &QDBusPendingCallWatcher::finished, sinkList,
                 [sinkList, sourceList, binder, syncInputsVisible](QDBusPendingCallWatcher *w) {
             QDBusPendingReply<QString> reply = *w;

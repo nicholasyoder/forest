@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "displaypower.h"
+#include "forestbus.h"
 
 #include <QDBusConnection>
 #include <QDBusError>
@@ -49,10 +50,11 @@ DisplayPower::DisplayPower(QObject *parent)
         return;
     }
     QDBusConnection bus = QDBusConnection::sessionBus();
-    bus.registerObject(QStringLiteral("/org/forest/DisplayPower"), this,
-                       QDBusConnection::ExportScriptableSlots | QDBusConnection::ExportScriptableSignals);
-    if (!bus.registerService(QStringLiteral("org.forest.DisplayPower")))
-        qWarning() << "Couldn't own org.forest.DisplayPower:" << bus.lastError().message();
+    if (!bus.registerObject(QLatin1String(forestbus::display_power.path), this,
+                            QDBusConnection::ExportScriptableSlots | QDBusConnection::ExportScriptableSignals))
+        qCritical() << "Failed to register" << forestbus::display_power.path << "on DBus:" << bus.lastError().message();
+    if (!bus.registerService(QLatin1String(forestbus::display_power.service)))
+        qWarning() << "Couldn't own" << forestbus::display_power.service << ":" << bus.lastError().message();
     connect(qGuiApp, &QGuiApplication::screenAdded, this, &DisplayPower::addScreen);
     connect(qGuiApp, &QGuiApplication::screenRemoved, this, &DisplayPower::removeScreen);
     for (QScreen *screen : QGuiApplication::screens())

@@ -20,6 +20,7 @@
 class mainmenu : public panelbutton, panelpluginterface
 {
     Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.forest.panel.mainmenu")
     Q_PLUGIN_METADATA(IID "forest.panel.mainmenu.plugin" FILE "mainmenu.json")
     Q_INTERFACES(panelpluginterface)
 
@@ -32,9 +33,9 @@ public:
 
 public slots:
     // D-Bus (hotkeys) passes an xdg-activation token for keyboard focus.
-    void togglemenu(const QString &activationToken = QString());
-    void showmenu(const QString &activationToken = QString());
-    void closemenu();
+    Q_SCRIPTABLE void togglemenu(const QString &activationToken = QString());
+    Q_SCRIPTABLE void showmenu(const QString &activationToken = QString());
+    Q_SCRIPTABLE void closemenu();
 
 private slots:
     void loadSettings();

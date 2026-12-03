@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "hotkeyconfig.h"
+#include "forestbus.h"
 
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -54,59 +55,31 @@ QString formatDBusAction(const DBusHotkeyAction &a){
     return kPrefix + parts.join(',');
 }
 
-// No interface: the panel plugins export Qt's generated local.* names.
-static DBusHotkeyAction forestAction(const QString &path, const QString &method, bool activationToken = false){
+static DBusHotkeyAction endpointAction(const forestbus::Endpoint &ep, const QString &method,
+                                       const QString &arg = QString(), bool activationToken = false){
     DBusHotkeyAction a;
-    a.service = "org.forest";
-    a.path = path;
+    a.service = QLatin1String(ep.service);
+    a.path = QLatin1String(ep.path);
+    a.interface = QLatin1String(ep.interface);
     a.method = method;
+    a.arg = arg;
     a.activationToken = activationToken;
     return a;
 }
 
 QList<BuiltinHotkeyAction> builtinActions(){
-    const QString menu = "/org/forest/panel/mainmenu";
-    auto volumeAction = [](const QString &method){
-        DBusHotkeyAction a;
-        a.service = "org.forest";
-        a.path = "/org/forest/volume";
-        a.interface = "org.forest.volume";
-        a.method = method;
-        return a;
-    };
-    auto brightnessAction = [](const QString &method){
-        DBusHotkeyAction a;
-        a.service = "org.forest";
-        a.path = "/org/forest/brightness";
-        a.interface = "org.forest.brightness";
-        a.method = method;
-        return a;
-    };
-    DBusHotkeyAction toggleNightLight;
-    toggleNightLight.service = "org.forest";
-    toggleNightLight.path = "/org/forest/nightlight";
-    toggleNightLight.interface = "org.forest.nightlight";
-    toggleNightLight.method = "toggle";
-
-    DBusHotkeyAction toggleClipboard;
-    toggleClipboard.service = "org.forest";
-    toggleClipboard.path = "/org/forest/panel/clipboard";
-    toggleClipboard.interface = "org.forest.panel.clipboard";
-    toggleClipboard.method = "toggle";
-    toggleClipboard.activationToken = true;
-
     return {
-        {"Toggle main menu", forestAction(menu, "togglemenu", true), {}},
-        {"Show main menu", forestAction(menu, "showmenu", true), {}},
-        {"Toggle clipboard history", toggleClipboard, {}},
-        {"Show desktop", forestAction("/org/forest/showdesktop", "toggle"), {}},
-        {"Toggle Night Light", toggleNightLight, {}},
-        {"Volume up", volumeAction("volumeUp"), {}},
-        {"Volume down", volumeAction("volumeDown"), {}},
-        {"Toggle mute", volumeAction("toggleMute"), {}},
-        {"Toggle microphone mute", volumeAction("toggleMicMute"), {}},
-        {"Brightness up", brightnessAction("brightnessUp"), {}},
-        {"Brightness down", brightnessAction("brightnessDown"), {}},
+        {"Toggle main menu", endpointAction(forestbus::mainmenu, QStringLiteral("togglemenu"), {}, true), {}},
+        {"Show main menu", endpointAction(forestbus::mainmenu, QStringLiteral("showmenu"), {}, true), {}},
+        {"Toggle clipboard history", endpointAction(forestbus::panel_clipboard, QStringLiteral("toggle"), {}, true), {}},
+        {"Show desktop", endpointAction(forestbus::showdesktop, QStringLiteral("toggle")), {}},
+        {"Toggle Night Light", endpointAction(forestbus::nightlight, QStringLiteral("toggle")), {}},
+        {"Volume up", endpointAction(forestbus::volume, QStringLiteral("volumeUp")), {}},
+        {"Volume down", endpointAction(forestbus::volume, QStringLiteral("volumeDown")), {}},
+        {"Toggle mute", endpointAction(forestbus::volume, QStringLiteral("toggleMute")), {}},
+        {"Toggle microphone mute", endpointAction(forestbus::volume, QStringLiteral("toggleMicMute")), {}},
+        {"Brightness up", endpointAction(forestbus::brightness, QStringLiteral("brightnessUp")), {}},
+        {"Brightness down", endpointAction(forestbus::brightness, QStringLiteral("brightnessDown")), {}},
     };
 }
 
@@ -117,22 +90,12 @@ bool takesActivationToken(const DBusHotkeyAction &action){
     return false;
 }
 
-static DBusHotkeyAction displaysAction(const QString &method, const QString &arg = QString()){
-    DBusHotkeyAction a;
-    a.service = "org.forest";
-    a.path = "/org/forest/displays";
-    a.interface = "org.forest.displays";
-    a.method = method;
-    a.arg = arg;
-    return a;
-}
-
 DBusHotkeyAction displayProfileAction(const QString &profileId){
-    return displaysAction("applyProfile", profileId);
+    return endpointAction(forestbus::displays, QStringLiteral("applyProfile"), profileId);
 }
 
 DBusHotkeyAction nextDisplayProfileAction(){
-    return displaysAction("nextProfile");
+    return endpointAction(forestbus::displays, QStringLiteral("nextProfile"));
 }
 
 QString displayProfileDescription(const QString &profileName){

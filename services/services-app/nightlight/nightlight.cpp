@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "nightlight.h"
+#include "forestbus.h"
 #include "nightlightmath.h"
 
 #include <QDBusConnection>
@@ -139,9 +140,9 @@ NightLight::~NightLight() {
 
 void NightLight::setup() {
     QDBusConnection bus = QDBusConnection::sessionBus();
-    if (!bus.registerObject(QLatin1String(nightlightconfig::dbus_path), this,
+    if (!bus.registerObject(QLatin1String(forestbus::nightlight.path), this,
             QDBusConnection::ExportScriptableSlots | QDBusConnection::ExportScriptableSignals)) {
-        qCritical() << "Failed to register" << nightlightconfig::dbus_path
+        qCritical() << "Failed to register" << forestbus::nightlight.path
                     << "on DBus:" << bus.lastError().message();
     }
 
@@ -152,9 +153,8 @@ void NightLight::setup() {
     connect(qGuiApp, &QGuiApplication::screenAdded, this, &NightLight::onScreenAdded);
     connect(qGuiApp, &QGuiApplication::screenRemoved, this, &NightLight::onScreenRemoved);
 
-    bus.connect(QStringLiteral("org.forest.DisplayPower"), QStringLiteral("/org/forest/DisplayPower"),
-        QStringLiteral("org.forest.DisplayPower"), QStringLiteral("DisplaysOffChanged"),
-        this, SLOT(onDisplaysOffChanged(bool)));
+    forestbus::connectSignal(forestbus::display_power, QStringLiteral("DisplaysOffChanged"),
+                             this, SLOT(onDisplaysOffChanged(bool)));
     QDBusConnection::systemBus().connect(QStringLiteral("org.freedesktop.login1"),
         QStringLiteral("/org/freedesktop/login1"), QStringLiteral("org.freedesktop.login1.Manager"),
         QStringLiteral("PrepareForSleep"), this, SLOT(onPrepareForSleep(bool)));

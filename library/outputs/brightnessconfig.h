@@ -3,12 +3,8 @@
 #ifndef BRIGHTNESSCONFIG_H
 #define BRIGHTNESSCONFIG_H
 
-// D-Bus constants and bounds shared by BrightnessService and DisplaysPage.
+// Bounds shared by BrightnessService and DisplaysPage.
 namespace brightnessconfig {
-
-inline constexpr char dbus_service[] = "org.forest";
-inline constexpr char dbus_path[] = "/org/forest/brightness";
-inline constexpr char dbus_interface[] = "org.forest.brightness";
 
 inline constexpr int step_percent = 5;
 inline constexpr int min_percent = 1;

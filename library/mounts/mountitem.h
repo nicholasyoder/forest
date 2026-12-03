@@ -8,9 +8,6 @@
 
 namespace mounts {
 
-inline constexpr const char *dbus_service = "org.forest";
-inline constexpr const char *dbus_path = "/org/forest/mounts";
-inline constexpr const char *dbus_interface = "org.forest.mounts";
 inline constexpr const char *settings_path = "system/mounts";
 
 struct MountItem {

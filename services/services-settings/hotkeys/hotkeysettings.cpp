@@ -11,6 +11,7 @@
 #include <QLabel>
 #include <QPushButton>
 
+#include "forestbus.h"
 #include "hotkeyconfig.h"
 #include "miscutills.h"
 
@@ -70,7 +71,7 @@ void HotkeySettings::load_hotkeys(){
 
 // Ids the shell couldn't bind a trigger for; empty if it isn't running.
 QStringList HotkeySettings::unbound_ids() const{
-    QDBusMessage call = QDBusMessage::createMethodCall("org.forest", "/org/forest/hotkeys", QString(), "unboundHotkeys");
+    QDBusMessage call = forestbus::methodCall(forestbus::hotkeys, QStringLiteral("unboundHotkeys"));
     const QDBusMessage reply = QDBusConnection::sessionBus().call(call, QDBus::Block, 500);
     return reply.type() == QDBusMessage::ReplyMessage && !reply.arguments().isEmpty()
         ? reply.arguments().first().toStringList() : QStringList();
@@ -87,7 +88,7 @@ void HotkeySettings::refresh(){
 
 void HotkeySettings::reload_hotkeys(){
     refresh();
-    miscutills::call_dbus("forest/hotkeys/reloadhotkeys");
+    forestbus::callAsync(forestbus::hotkeys, QStringLiteral("reloadhotkeys"));
     // The rebind is async; show what it left unbound once it's done.
     QTimer::singleShot(1500, this, &HotkeySettings::refresh);
 }

@@ -40,10 +40,6 @@ constexpr char transition_minutes[] = "transition_minutes";
 constexpr int transition_minutes_default = 30;
 constexpr int max_transition_minutes = 120;
 
-constexpr char dbus_service[] = "org.forest";
-constexpr char dbus_path[] = "/org/forest/nightlight";
-constexpr char dbus_interface[] = "org.forest.nightlight";
-
 } // namespace nightlightconfig
 
 struct NightLightConfig {

@@ -16,6 +16,7 @@
 class foresthotkeys : public QObject, protected QDBusContext
 {
     Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.forest.hotkeys")
 
 public:
     foresthotkeys();
@@ -24,12 +25,11 @@ public:
     void setup();
 
 public slots:
-    //called by dbus
-    void reloadhotkeys();
-    void pauseHotkeys();
-    void resumeHotkeys();
+    Q_SCRIPTABLE void reloadhotkeys();
+    Q_SCRIPTABLE void pauseHotkeys();
+    Q_SCRIPTABLE void resumeHotkeys();
     // Ids (Forest.conf groups) the last bind left without a trigger.
-    QStringList unboundHotkeys();
+    Q_SCRIPTABLE QStringList unboundHotkeys();
 
 private slots:
     // A Deactivated can be lost with the session or a lock, so stop repeats explicitly.

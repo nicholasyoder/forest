@@ -2,7 +2,8 @@
 
 #include "notificationssettings.h"
 #include <QDBusConnection>
-#include <QDBusInterface>
+#include <QDBusMessage>
+#include <QDBusPendingCall>
 #include <QPushButton>
 #include <QComboBox>
 #include <QSpinBox>
@@ -68,12 +69,14 @@ NotificationsSettings::NotificationsSettings(){
 }
 
 void NotificationsSettings::send_test_notification(){
-    if (QDBusConnection::sessionBus().isConnected()){
-        QDBusInterface iface("org.freedesktop.Notifications", "/org/freedesktop/Notifications");
-        if (iface.isValid())
-            iface.call("Notify", "Forest Settings", uint(0),
-                       "preferences-desktop-notifications",
-                       "Test Notification", "This is a sample notification.",
-                       QStringList(), QVariantMap(), -1);
-    }
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QStringLiteral("org.freedesktop.Notifications"),
+        QStringLiteral("/org/freedesktop/Notifications"),
+        QStringLiteral("org.freedesktop.Notifications"),
+        QStringLiteral("Notify"));
+    msg << QStringLiteral("Forest Settings") << uint(0)
+        << QStringLiteral("preferences-desktop-notifications")
+        << QStringLiteral("Test Notification") << QStringLiteral("This is a sample notification.")
+        << QStringList() << QVariantMap() << -1;
+    QDBusConnection::sessionBus().asyncCall(msg);
 }

@@ -2,27 +2,12 @@
 
 #include "clipboardservicesettings.h"
 #include "clipboardconfig.h"
+#include "forestbus.h"
 #include "settingsbinder.h"
 
 #include <QCheckBox>
-#include <QDBusConnection>
-#include <QDBusMessage>
-#include <QDBusPendingCall>
 #include <QPushButton>
 #include <QSpinBox>
-
-namespace {
-
-void callClipboardService(const QString &method) {
-    QDBusMessage msg = QDBusMessage::createMethodCall(
-        QLatin1String(clipboardconfig::dbus_service),
-        QLatin1String(clipboardconfig::dbus_path),
-        QLatin1String(clipboardconfig::dbus_interface),
-        method);
-    QDBusConnection::sessionBus().asyncCall(msg);
-}
-
-} // namespace
 
 ClipboardServiceSettings::ClipboardServiceSettings(QObject *parent) : QObject(parent) {
     m_page = new settings_page(QLatin1String(clipboardconfig::service_settings_path),
@@ -37,7 +22,7 @@ ClipboardServiceSettings::ClipboardServiceSettings(QObject *parent) : QObject(pa
     auto *binder = new SettingsBinder(QStringLiteral("Forest"),
                                       QLatin1String(clipboardconfig::settings_app),
                                       QString(), this);
-    binder->set_callback([] { callClipboardService(QStringLiteral("reloadSettings")); });
+    binder->set_callback([] { forestbus::callAsync(forestbus::clipboard, QStringLiteral("reloadSettings")); });
     connect(m_page, &settings_page::opened, binder, &SettingsBinder::load);
 
     auto *historyGroup = new settings_widget_group(tr("History"));
@@ -91,7 +76,7 @@ ClipboardServiceSettings::ClipboardServiceSettings(QObject *parent) : QObject(pa
 
     auto *clearBtn = new QPushButton(tr("Clear History"));
     connect(clearBtn, &QPushButton::clicked, this, [] {
-        callClipboardService(QStringLiteral("clear"));
+        forestbus::callAsync(forestbus::clipboard, QStringLiteral("clear"));
     });
     actionsGroup->add_child(new settings_widget(
         tr("Clear clipboard history"),
