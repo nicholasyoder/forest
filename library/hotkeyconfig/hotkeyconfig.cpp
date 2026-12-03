@@ -88,9 +88,17 @@ QList<BuiltinHotkeyAction> builtinActions(){
     toggleNightLight.interface = "org.forest.nightlight";
     toggleNightLight.method = "toggle";
 
+    DBusHotkeyAction toggleClipboard;
+    toggleClipboard.service = "org.forest";
+    toggleClipboard.path = "/org/forest/panel/clipboard";
+    toggleClipboard.interface = "org.forest.panel.clipboard";
+    toggleClipboard.method = "toggle";
+    toggleClipboard.activationToken = true;
+
     return {
         {"Toggle main menu", forestAction(menu, "togglemenu", true), {}},
         {"Show main menu", forestAction(menu, "showmenu", true), {}},
+        {"Toggle clipboard history", toggleClipboard, {}},
         {"Show desktop", forestAction("/org/forest/showdesktop", "toggle"), {}},
         {"Toggle Night Light", toggleNightLight, {}},
         {"Volume up", volumeAction("volumeUp"), {}},

@@ -130,6 +130,12 @@ function(forest_link_volume target)
     target_link_libraries(${target} PRIVATE volume_shared)
 endfunction()
 
+# forest_link_clipboard(target)
+# Links the clipboard_shared static library (ClipboardItem JSON codec and D-Bus constants)
+function(forest_link_clipboard target)
+    target_link_libraries(${target} PRIVATE clipboard_shared)
+endfunction()
+
 # forest_add_applet_settings(applet SOURCES...)
 # Adds the <applet>-settings module: the applet's settings page, installed
 # beside the other settings plugins

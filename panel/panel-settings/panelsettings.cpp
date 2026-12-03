@@ -36,6 +36,11 @@ AppletDelegate::AppletDelegate(QAbstractItemView *view) : QStyledItemDelegate(vi
 }
 
 // Right-aligned; the size includes the QSS box model (padding, border, margin).
+bool AppletDelegate::show_gear(const QModelIndex &index) {
+    return !index.data(SettingsPathRole).toString().isEmpty()
+        && index.data(Qt::CheckStateRole).toInt() == Qt::Checked;
+}
+
 QRect AppletDelegate::gear_rect(const QRect &row) const {
     style_source->ensurePolished();
     const QSize size = style_source->sizeHint();
@@ -58,7 +63,7 @@ bool AppletDelegate::eventFilter(QObject *object, QEvent *event){
             if (type != QEvent::Leave) {
                 const QPoint pos = static_cast<QMouseEvent*>(event)->position().toPoint();
                 const QModelIndex index = view->indexAt(pos);
-                if (index.isValid() && !index.data(SettingsPathRole).toString().isEmpty()
+                if (index.isValid() && show_gear(index)
                         && gear_rect(view->visualRect(index)).contains(pos))
                     over = index;
             }
@@ -77,7 +82,7 @@ bool AppletDelegate::eventFilter(QObject *object, QEvent *event){
 
 void AppletDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const {
     QStyledItemDelegate::paint(painter, option, index);
-    if (index.data(SettingsPathRole).toString().isEmpty()) return;
+    if (!show_gear(index)) return;
 
     QStyleOptionToolButton opt;
     opt.initFrom(style_source);
@@ -94,7 +99,7 @@ void AppletDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option
 
 bool AppletDelegate::editorEvent(QEvent *event, QAbstractItemModel *model, const QStyleOptionViewItem &option, const QModelIndex &index){
     const QString path = index.data(SettingsPathRole).toString();
-    if (!path.isEmpty() && (event->type() == QEvent::MouseButtonRelease || event->type() == QEvent::MouseButtonPress)) {
+    if (show_gear(index) && (event->type() == QEvent::MouseButtonRelease || event->type() == QEvent::MouseButtonPress)) {
         QMouseEvent *me = static_cast<QMouseEvent*>(event);
         if (me->button() == Qt::LeftButton && gear_rect(option.rect).contains(me->position().toPoint())) {
             if (event->type() == QEvent::MouseButtonRelease) emit gearClicked(path);
@@ -105,7 +110,7 @@ bool AppletDelegate::editorEvent(QEvent *event, QAbstractItemModel *model, const
 }
 
 bool AppletDelegate::helpEvent(QHelpEvent *event, QAbstractItemView *view, const QStyleOptionViewItem &option, const QModelIndex &index){
-    if (event->type() == QEvent::ToolTip && !index.data(SettingsPathRole).toString().isEmpty()
+    if (event->type() == QEvent::ToolTip && show_gear(index)
             && gear_rect(option.rect).contains(event->pos())) {
         QToolTip::showText(event->globalPos(), index.data(Qt::DisplayRole).toString() + " Settings", view);
         return true;
@@ -114,7 +119,7 @@ bool AppletDelegate::helpEvent(QHelpEvent *event, QAbstractItemView *view, const
 }
 
 QList<settings_page*> PanelSettings::pages(){
-    panel_page = new settings_page("desktop/panel", "Panel", "preferences-desktop");
+    panel_page = new settings_page("desktop/panel", "Panel", "preferences-desktop", 20);
     panel_page->set_keywords({"taskbar", "applets", "plugins", "widgets", "position", "autohide", "top", "bottom"});
 
     SettingsBinder *binder = new SettingsBinder("Forest", "Panel", QString(), this);
@@ -157,6 +162,7 @@ QList<settings_page*> PanelSettings::pages(){
     applet_list_w->installEventFilter(rl);
     applets_group->add_child(new settings_widget("", "", applet_list_w));
 
+    load_applets();
     return {panel_page};
 }
 
@@ -209,6 +215,23 @@ void PanelSettings::load_applets(){
         item->setData(AppletDelegate::ConfigPathRole, path);
         applet_list_w->addItem(item);
     }
+    sync_applet_visibility();
+}
+
+void PanelSettings::sync_applet_visibility(){
+    if (!panel_page || !applet_list_w)
+        return;
+    QHash<QString, bool> enabledBySettingsPath;
+    for (int i = 0; i < applet_list_w->count(); ++i) {
+        const QListWidgetItem *item = applet_list_w->item(i);
+        const QString settingsPath = item->data(AppletDelegate::SettingsPathRole).toString();
+        if (settingsPath.isEmpty())
+            continue;
+        const bool enabled = (item->checkState() == Qt::Checked);
+        enabledBySettingsPath[settingsPath] = enabledBySettingsPath.value(settingsPath, false) || enabled;
+    }
+    for (auto it = enabledBySettingsPath.cbegin(); it != enabledBySettingsPath.cend(); ++it)
+        panel_page->set_child_visible(it.key(), it.value());
 }
 
 void PanelSettings::set_applets(){
@@ -226,6 +249,7 @@ void PanelSettings::set_applets(){
         settings.endGroup();
     }
     settings.sync();
+    sync_applet_visibility();
     bool ok = settings.status() == QSettings::NoError;
     settingsrow::flash(settingsrow::row_of(applet_list_w), "saved", ok ? "true" : "error", ok ? 1000 : 3000);
 

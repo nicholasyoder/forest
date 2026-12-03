@@ -44,6 +44,7 @@ private slots:
     void collapse_others(const QModelIndex &index);
     void update_widgets(QUuid parent_id, QList<settings_item*> items);
     void search_changed(const QString &text);
+    void set_page_visible(const QString &path, bool visible);
 
 private:
     void load_plugins();

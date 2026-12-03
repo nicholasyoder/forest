@@ -10,7 +10,7 @@
 #include <QPushButton>
 
 QList<settings_page *> DevicesSettings::pages() {
-    auto *page = new settings_page(devicesconfig::path, tr("Devices"),
+    auto *page = new settings_page(devicesconfig::path, tr("Mounts Manager"),
                                    QStringLiteral("drive-removable-media"));
     page->set_keywords({
         QStringLiteral("devices"), QStringLiteral("drives"), QStringLiteral("mounts"),
@@ -30,7 +30,7 @@ QList<settings_page *> DevicesSettings::pages() {
                  devicesconfig::hide_when_empty_default);
     popupGroup->add_child(new settings_widget(
         tr("Hide icon when empty"),
-        tr("Only show the Devices icon in the panel when drives or saved shares are available"),
+        tr("Only show the Mounts Manager icon in the panel when drives or saved shares are available"),
         hideEmptyCheck));
 
     auto *showInternalCheck = new QCheckBox;

@@ -3,6 +3,7 @@
 #ifndef SETTINGS_PLUGIN_INTERFACE_H
 #define SETTINGS_PLUGIN_INTERFACE_H
 
+#include <QHash>
 #include <QObject>
 #include <QPointer>
 #include <QWidget>
@@ -94,13 +95,23 @@ public:
     int order(){ return page_order; }
     QStringList keywords(){ return page_keywords; }
     void set_keywords(QStringList keywords){ page_keywords = keywords; }
+    const QHash<QString, bool> &child_visibility() const { return child_vis; }
+    void set_child_visible(const QString &path, bool visible){
+        if (child_vis.value(path, true) == visible && child_vis.contains(path))
+            return;
+        child_vis[path] = visible;
+        emit child_visibility_changed(path, visible);
+    }
 signals:
     // Asks the settings app to show another page.
     void open_requested(QString path);
+    // Shows or hides a child page in the tree (e.g. disabled panel applets).
+    void child_visibility_changed(QString path, bool visible);
 private:
     QString page_path;
     int page_order;
     QStringList page_keywords;
+    QHash<QString, bool> child_vis;
 };
 
 class settings_plugin_interface {

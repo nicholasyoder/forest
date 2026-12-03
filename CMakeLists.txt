@@ -36,6 +36,7 @@ pkg_check_modules(QT6XDG REQUIRED IMPORTED_TARGET Qt6Xdg)
 pkg_check_modules(XKBCOMMON REQUIRED IMPORTED_TARGET xkbcommon)
 pkg_check_modules(UDEV REQUIRED IMPORTED_TARGET libudev)
 pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0)
+pkg_check_modules(WAYLAND_CLIENT REQUIRED IMPORTED_TARGET wayland-client)
 
 find_package(LayerShellQt REQUIRED)
 find_package(dbusmenu-lxqt REQUIRED)

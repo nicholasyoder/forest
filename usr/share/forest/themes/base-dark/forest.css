@@ -15,8 +15,17 @@
     background: rgba(75,75,75, 70%);
 }
 
-#deviceRow:hover {
+#deviceRow:hover, #clipboardRow:hover, #clipboardRow[selected="true"] {
     border-color: palette(light);
+}
+
+#clipboardRow[active="true"] {
+    border-color: palette(highlight);
+}
+
+#clipboardHeaderButton:checked {
+    background: rgba(255,255,255, 12%);
+    border-color: palette(highlight);
 }
 
 #deviceUsageBar, #batteryBar {

@@ -59,6 +59,9 @@ item-0012\trigger=CTRL+LOGO+s
 item-0013\action="DBUS:bus=Session,service=org.forest,path=/org/forest/panel/mainmenu,method=togglemenu"
 item-0013\description=Show menu - Meta key
 item-0013\trigger=LOGO
+item-0014\action="DBUS:bus=Session,service=org.forest,path=/org/forest/panel/clipboard,interface=org.forest.panel.clipboard,method=toggle"
+item-0014\description=Clipboard history
+item-0014\trigger=LOGO+v
 
 [plugins]
 plug-0000\enabled=true
