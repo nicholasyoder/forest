@@ -41,6 +41,7 @@ public slots:
 signals:
     Q_SCRIPTABLE void historyChanged();
     Q_SCRIPTABLE void pausedChanged(bool paused);
+    Q_SCRIPTABLE void availabilityChanged(bool available);
 
 private slots:
     void onAvailabilityChanged(bool available);
@@ -69,8 +70,13 @@ private:
     void pruneOrphanFiles();
     void migrateStorageDir(const QString &oldDir, const QString &newDir);
     void deleteEntryFiles(const Entry &entry, const QString &baseDir);
+    void clearEntries(bool includePinned);
     void enforceLimit();
     void clearActiveFlags();
+    void resetActiveSelection();
+    bool captureFiles(const QMap<QString, QByteArray> &mimeData, Entry &entry) const;
+    bool captureText(const QMap<QString, QByteArray> &mimeData, const QString &base, Entry &entry, bool &ignored) const;
+    bool captureImage(const QMap<QString, QByteArray> &mimeData, const QString &base, Entry &entry) const;
     int findIndexById(const QString &id) const;
     int findIndexByHash(const QString &hash) const;
     QString entryFullText(const Entry &entry) const;

@@ -18,6 +18,23 @@
 #include <QTimer>
 #include <QVBoxLayout>
 
+#include <algorithm>
+
+namespace {
+
+QDBusMessage serviceCall(const QString &method, const QVariantList &args = {}) {
+    QDBusMessage msg = QDBusMessage::createMethodCall(
+        QLatin1String(clipboardconfig::dbus_service),
+        QLatin1String(clipboardconfig::dbus_path),
+        QLatin1String(clipboardconfig::dbus_interface),
+        method);
+    if (!args.isEmpty())
+        msg.setArguments(args);
+    return msg;
+}
+
+} // namespace
+
 ClipboardPlugin::ClipboardPlugin() : panelbutton(Icon) {}
 
 ClipboardPlugin::~ClipboardPlugin() {
@@ -45,20 +62,35 @@ void ClipboardPlugin::setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) {
 
     m_pauseAction = m_menu->addAction(tr("Pause recording"));
     m_pauseAction->setCheckable(true);
-    connect(m_pauseAction, &QAction::toggled, this, &ClipboardPlugin::onPauseToggled);
+    connect(m_pauseAction, &QAction::toggled, this, [this](bool paused) {
+        callService(QStringLiteral("setPaused"), {paused});
+    });
 
     m_clearAction = m_menu->addAction(
         QIcon::fromTheme(QStringLiteral("edit-clear-history"), QIcon::fromTheme(QStringLiteral("edit-clear"))),
         tr("Clear history"));
-    connect(m_clearAction, &QAction::triggered, this, &ClipboardPlugin::onClearRequested);
+    connect(m_clearAction, &QAction::triggered, this, [this] {
+        callService(QStringLiteral("clear"));
+    });
 
     m_content = new ClipboardPopup;
-    connect(m_content, &ClipboardPopup::searchChanged, this, &ClipboardPlugin::onSearchChanged);
-    connect(m_content, &ClipboardPopup::selectRequested, this, &ClipboardPlugin::onSelectRequested);
-    connect(m_content, &ClipboardPopup::pinRequested, this, &ClipboardPlugin::onPinRequested);
-    connect(m_content, &ClipboardPopup::removeRequested, this, &ClipboardPlugin::onRemoveRequested);
-    connect(m_content, &ClipboardPopup::clearRequested, this, &ClipboardPlugin::onClearRequested);
-    connect(m_content, &ClipboardPopup::pauseToggled, this, &ClipboardPlugin::onPauseToggled);
+    connect(m_content, &ClipboardPopup::searchChanged, this, &ClipboardPlugin::refresh);
+    connect(m_content, &ClipboardPopup::selectRequested, this, [this](const QString &id) {
+        callService(QStringLiteral("selectItem"), {id});
+        hide();
+    });
+    connect(m_content, &ClipboardPopup::pinRequested, this, [this](const QString &id, bool pinned) {
+        callService(QStringLiteral("setPinned"), {id, pinned});
+    });
+    connect(m_content, &ClipboardPopup::removeRequested, this, [this](const QString &id) {
+        callService(QStringLiteral("removeItem"), {id});
+    });
+    connect(m_content, &ClipboardPopup::clearRequested, this, [this] {
+        callService(QStringLiteral("clear"));
+    });
+    connect(m_content, &ClipboardPopup::pauseToggled, this, [this](bool paused) {
+        callService(QStringLiteral("setPaused"), {paused});
+    });
     connect(m_content, &ClipboardPopup::closeRequested, this, &ClipboardPlugin::hide);
 
     auto *popupLayout = new QVBoxLayout;
@@ -67,11 +99,10 @@ void ClipboardPlugin::setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) {
     m_popup = new popup(popupLayout, this, CenteredOnWidget);
     m_popup->installEventFilter(this);
     connect(m_popup, &popup::keypressed, this, [this](QKeyEvent *ev) {
-        if (ev->key() == Qt::Key_Escape) {
+        if (ev->key() == Qt::Key_Escape)
             hide();
-        } else if (m_content) {
+        else
             m_content->focusSearch();
-        }
     });
 
     connect(this, &panelbutton::leftclicked, this, [this] { toggle(); });
@@ -92,20 +123,25 @@ void ClipboardPlugin::setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) {
                 QLatin1String(clipboardconfig::dbus_interface),
                 QStringLiteral("pausedChanged"),
                 this, SLOT(onPausedChanged(bool)));
+    bus.connect(QLatin1String(clipboardconfig::dbus_service),
+                QLatin1String(clipboardconfig::dbus_path),
+                QLatin1String(clipboardconfig::dbus_interface),
+                QStringLiteral("availabilityChanged"),
+                this, SLOT(onAvailabilityChanged(bool)));
 
     m_watcher = new QDBusServiceWatcher(
         QLatin1String(clipboardconfig::dbus_service), bus,
         QDBusServiceWatcher::WatchForOwnerChange, this);
     connect(m_watcher, &QDBusServiceWatcher::serviceOwnerChanged, this, [this] {
         refresh();
-        refreshPaused();
+        refreshStatus();
     });
 
     XdgActivation::instance();
     updateIcon();
     updateButtonState();
     refresh();
-    refreshPaused();
+    refreshStatus();
 }
 
 void ClipboardPlugin::reloadSettings() {
@@ -122,10 +158,9 @@ void ClipboardPlugin::loadAppletSettings() {
 
 void ClipboardPlugin::changeEvent(QEvent *event) {
     if (event->type() == QEvent::ThemeChange) {
-        XdgActivation::instance();
-    updateIcon();
+        updateIcon();
         if (m_content)
-            m_content->setItems(m_items, m_serviceAvailable);
+            m_content->setItems(m_items, isAvailable());
     }
     panelbutton::changeEvent(event);
 }
@@ -153,23 +188,19 @@ void ClipboardPlugin::updateIcon() {
 }
 
 void ClipboardPlugin::updateButtonState() {
+    const bool available = isAvailable();
     if (m_pauseAction) {
         const QSignalBlocker blocker(m_pauseAction);
         m_pauseAction->setChecked(m_paused);
-        m_pauseAction->setEnabled(m_serviceAvailable);
+        m_pauseAction->setEnabled(available);
     }
 
-    bool hasUnpinned = false;
-    for (const clipboard::ClipboardItem &it : std::as_const(m_items)) {
-        if (!it.pinned) {
-            hasUnpinned = true;
-            break;
-        }
-    }
+    const bool hasUnpinned = std::any_of(m_items.cbegin(), m_items.cend(),
+                                         [](const clipboard::ClipboardItem &it) { return !it.pinned; });
     if (m_clearAction)
-        m_clearAction->setEnabled(m_serviceAvailable && hasUnpinned);
+        m_clearAction->setEnabled(available && hasUnpinned);
 
-    if (!m_serviceAvailable) {
+    if (!available) {
         setToolTip(tr("Clipboard service unavailable"));
     } else if (m_paused) {
         setToolTip(tr("Clipboard (Paused)"));
@@ -181,6 +212,15 @@ void ClipboardPlugin::updateButtonState() {
     }
 
     setVisible(!m_hideWhenEmpty || m_totalItemCount > 0 || (m_popup && m_popup->isVisible()));
+}
+
+void ClipboardPlugin::applyItems() {
+    if (m_content) {
+        m_content->setItems(m_items, isAvailable());
+        if (m_popup && m_popup->isVisible())
+            m_popup->adjustSize();
+    }
+    updateButtonState();
 }
 
 void ClipboardPlugin::toggle(const QString &activationToken) {
@@ -199,7 +239,7 @@ void ClipboardPlugin::show(const QString &activationToken) {
         setVisible(true);
     m_content->resetForShow();
     refresh();
-    refreshPaused();
+    refreshStatus();
     m_popup->showpopupActivated(activationToken);
     QTimer::singleShot(0, m_content, &ClipboardPopup::focusSearch);
 }
@@ -207,7 +247,6 @@ void ClipboardPlugin::show(const QString &activationToken) {
 void ClipboardPlugin::hide() {
     if (m_popup)
         m_popup->closepopup();
-    updateButtonState();
 }
 
 void ClipboardPlugin::refresh() {
@@ -216,13 +255,9 @@ void ClipboardPlugin::refresh() {
     const bool filtered = !query.isEmpty();
     const quint64 seq = ++m_refreshSeq;
 
-    QDBusMessage msg = QDBusMessage::createMethodCall(
-        QLatin1String(clipboardconfig::dbus_service),
-        QLatin1String(clipboardconfig::dbus_path),
-        QLatin1String(clipboardconfig::dbus_interface),
-        filtered ? QStringLiteral("searchItems") : QStringLiteral("listItems"));
-    if (filtered)
-        msg << query;
+    const QDBusMessage msg = filtered
+        ? serviceCall(QStringLiteral("searchItems"), {query})
+        : serviceCall(QStringLiteral("listItems"));
 
     auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg), this);
     connect(watcher, &QDBusPendingCallWatcher::finished, this,
@@ -233,38 +268,43 @@ void ClipboardPlugin::refresh() {
             return;
 
         if (reply.isValid()) {
-            m_serviceAvailable = true;
+            m_dbusReachable = true;
             m_items = clipboard::fromJson(reply.value());
             if (!filtered)
                 m_totalItemCount = m_items.size();
         } else {
-            m_serviceAvailable = false;
+            m_dbusReachable = false;
             m_items.clear();
             m_totalItemCount = 0;
         }
-
-        if (m_content) {
-            m_content->setItems(m_items, m_serviceAvailable);
-            if (m_popup && m_popup->isVisible())
-                m_popup->adjustSize();
-        }
-        updateButtonState();
+        applyItems();
     });
 }
 
-void ClipboardPlugin::refreshPaused() {
-    QDBusMessage msg = QDBusMessage::createMethodCall(
-        QLatin1String(clipboardconfig::dbus_service),
-        QLatin1String(clipboardconfig::dbus_path),
-        QLatin1String(clipboardconfig::dbus_interface),
-        QStringLiteral("isPaused"));
-    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
+void ClipboardPlugin::refreshStatus() {
+    auto *pausedWatcher = new QDBusPendingCallWatcher(
+        QDBusConnection::sessionBus().asyncCall(serviceCall(QStringLiteral("isPaused"))), this);
+    connect(pausedWatcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
         QDBusPendingReply<bool> reply = *w;
         w->deleteLater();
         if (reply.isValid())
             onPausedChanged(reply.value());
     });
+
+    auto *availWatcher = new QDBusPendingCallWatcher(
+        QDBusConnection::sessionBus().asyncCall(serviceCall(QStringLiteral("isAvailable"))), this);
+    connect(availWatcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
+        QDBusPendingReply<bool> reply = *w;
+        w->deleteLater();
+        onAvailabilityChanged(reply.isValid() && reply.value());
+    });
+}
+
+void ClipboardPlugin::onAvailabilityChanged(bool available) {
+    if (m_protocolAvailable == available)
+        return;
+    m_protocolAvailable = available;
+    applyItems();
 }
 
 void ClipboardPlugin::onPausedChanged(bool paused) {
@@ -277,38 +317,6 @@ void ClipboardPlugin::onPausedChanged(bool paused) {
     updateButtonState();
 }
 
-void ClipboardPlugin::onSearchChanged(const QString &) {
-    refresh();
-}
-
-void ClipboardPlugin::onSelectRequested(const QString &id) {
-    callService(QStringLiteral("selectItem"), {id});
-    hide();
-}
-
-void ClipboardPlugin::onPinRequested(const QString &id, bool pinned) {
-    callService(QStringLiteral("setPinned"), {id, pinned});
-}
-
-void ClipboardPlugin::onRemoveRequested(const QString &id) {
-    callService(QStringLiteral("removeItem"), {id});
-}
-
-void ClipboardPlugin::onClearRequested() {
-    callService(QStringLiteral("clear"));
-}
-
-void ClipboardPlugin::onPauseToggled(bool paused) {
-    callService(QStringLiteral("setPaused"), {paused});
-}
-
 void ClipboardPlugin::callService(const QString &method, const QVariantList &args) {
-    QDBusMessage msg = QDBusMessage::createMethodCall(
-        QLatin1String(clipboardconfig::dbus_service),
-        QLatin1String(clipboardconfig::dbus_path),
-        QLatin1String(clipboardconfig::dbus_interface),
-        method);
-    if (!args.isEmpty())
-        msg.setArguments(args);
-    QDBusConnection::sessionBus().asyncCall(msg);
+    QDBusConnection::sessionBus().asyncCall(serviceCall(method, args));
 }
