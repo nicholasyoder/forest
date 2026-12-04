@@ -127,6 +127,10 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 - **Keyboard settings page.** Layouts, variants, XKB options (Caps/Compose),
   repeat rate/delay, and an interactive `libxkbcommon` keycap preview widget,
   backed by Biome's `[Keyboard]` live reload.
+- **Mouse & touchpad settings page.** Tap-to-click, tap-and-drag, click method,
+  two-finger/edge and natural scrolling, disable-while-typing, pointer speed
+  and acceleration profile, backed by Biome's `[Touchpad]` (and future mouse)
+  live reload.
 - **Do Not Disturb & screen-sharing indicator.** Composable
   `userDnd || autoDndWhileSharing` toggle in notifications, plus a panel
   indicator detecting portal screen sharing (Firefox/Discord/OBS) via PipeWire
