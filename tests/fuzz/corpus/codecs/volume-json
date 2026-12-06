@@ -1,0 +1,1 @@
+{"connected":true,"defaultSink":"s1","maxVolume":150,"step":5,"sinks":[{"name":"s1","volume":50,"muted":false,"isDefault":true}]}

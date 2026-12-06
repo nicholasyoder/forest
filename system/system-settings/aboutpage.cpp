@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "aboutpage.h"
+#include "diagnosticreport.h"
 #include "hardwareinfo.h"
 
 #include <QFrame>
@@ -69,6 +70,15 @@ AboutPage::AboutPage(){
         "More Hardware Information",
         "Machine, motherboard, firmware, storage drives, network, and connected devices",
         details_btn));
+
+    QPushButton *report_btn = new QPushButton("Save Report...");
+    connect(report_btn, &QPushButton::clicked, report_btn, [report_btn]{
+        diagnosticreport::saveBundle(report_btn->window(), report_btn);
+    });
+    more_wg->add_child(new settings_widget(
+        "Diagnostic Report",
+        "Collect redacted Forest and Biome logs, configs, and system details into a zip archive",
+        report_btn));
 }
 
 QLabel *AboutPage::make_info_label(){

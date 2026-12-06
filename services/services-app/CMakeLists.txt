@@ -5,6 +5,7 @@ add_library(services-app MODULE
     hotkeys/globalshortcutsportal.cpp
     notifications/notify.cpp
     notifications/notifyadapter.cpp
+    notifications/notifyhelpers.cpp
     notifications/notifypopup.cpp
     polkit/polkitagent.cpp
     polkit/polkitdialog.cpp
@@ -30,6 +31,7 @@ add_library(services-app MODULE
     hotkeys/globalshortcutsportal.h
     notifications/notify.h
     notifications/notifyadapter.h
+    notifications/notifyhelpers.h
     notifications/notifypopup.h
     polkit/polkitagent.h
     polkit/polkitdialog.h

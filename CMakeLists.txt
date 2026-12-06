@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.16)
+cmake_minimum_required(VERSION 3.18)
 project(forest VERSION 0.13.0 LANGUAGES CXX C)
 
 # Default to /usr: plugin paths are baked in at compile time, so /usr/local would be wrong.
@@ -12,9 +12,17 @@ add_compile_definitions(FOREST_LIB_DIR="${FOREST_LIB_DIR}")
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTOUIC ON)
 set(CMAKE_AUTORCC ON)
+
+# Match distro full-RELRO / immediate binding in local builds too.
+include(CheckLinkerFlag)
+check_linker_flag(CXX "LINKER:-z,relro,-z,now" FOREST_LINKER_FULL_RELRO)
+if(FOREST_LINKER_FULL_RELRO)
+    add_link_options("LINKER:-z,relro,-z,now")
+endif()
 
 # Plugins are dlopen'd; an undefined symbol only fails at load (silently skipped) on distros that link with -z now.
 string(APPEND CMAKE_MODULE_LINKER_FLAGS " -Wl,--no-undefined")
@@ -74,7 +82,14 @@ add_subdirectory(screenshot)
 add_subdirectory(sharepicker)
 add_subdirectory(platformtheme)
 
+option(FOREST_BUILD_TESTS "Build unit tests, replayable fuzzers, and invariant checks" ON)
+if(FOREST_BUILD_TESTS)
+    enable_testing()
+    add_subdirectory(tests)
+endif()
+
 # Install config and data files
+install(PROGRAMS tools/forest-report DESTINATION ${CMAKE_INSTALL_BINDIR})
 install(DIRECTORY usr/share/wayland-sessions/ DESTINATION share/wayland-sessions)
 install(DIRECTORY usr/share/applications/ DESTINATION share/applications)
 install(DIRECTORY usr/share/forest/ DESTINATION share/forest USE_SOURCE_PERMISSIONS)

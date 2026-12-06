@@ -82,6 +82,11 @@ fi
 LOG_DIR="$XDG_DATA_HOME/forest/logs"
 mkdir -p "$LOG_DIR"
 [ -f "$LOG_DIR/biome.log" ] && mv -f "$LOG_DIR/biome.log" "$LOG_DIR/biome.log.1"
+{
+	printf 'forest-session-start: %s\n' "$(date -u '+%Y-%m-%dT%H:%M:%SZ')"
+	printf 'boot-id: %s\n' "$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || echo unknown)"
+	printf 'packages: %s\n' "$(rpm -q biome forest 2>/dev/null | tr '\n' ' ' || echo unknown)"
+} >"$LOG_DIR/biome.log"
 
 TARGET_MARKER=""
 if [ -n "$XDG_RUNTIME_DIR" ] && [ -d "$XDG_RUNTIME_DIR" ]; then
@@ -91,7 +96,7 @@ fi
 
 # Biome forks forest-session (-s) once its Wayland socket (and DISPLAY) are live;
 # forest-session exports the activation environment and starts forest-session.target.
-FOREST_SESSION_TARGET_MARKER="$TARGET_MARKER" /usr/bin/biome -s /usr/bin/forest-session >"$LOG_DIR/biome.log" 2>&1
+FOREST_SESSION_TARGET_MARKER="$TARGET_MARKER" /usr/bin/biome -s /usr/bin/forest-session >>"$LOG_DIR/biome.log" 2>&1
 status=$?
 
 # Fallback if forest-session was killed before stopping its own session target.

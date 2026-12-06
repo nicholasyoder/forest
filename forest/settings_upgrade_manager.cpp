@@ -25,13 +25,14 @@ static QString next_free_key(QSettings *settings, const QString &group, const QS
     return group + "/" + prefix + QString("%1").arg(last + 1, 4, 10, QChar('0'));
 }
 
-SettingsUpgradeManager::SettingsUpgradeManager(QObject *parent) : QObject{parent}{
-    settings = new QSettings("Forest","Forest");
+SettingsUpgradeManager::SettingsUpgradeManager(QObject *parent, const QString &defaultsDir)
+    : QObject{parent}, defaults_dir_path(defaultsDir){
+    settings = new QSettings("Forest", "Forest", this);
 }
 
 void SettingsUpgradeManager::perform_upgrades(){
     QString version = settings->value("version").toString();
-    QSettings default_settings("/etc/forest/Forest.conf", QSettings::IniFormat);
+    QSettings default_settings(QDir(defaults_dir_path).filePath("Forest.conf"), QSettings::IniFormat);
     QString current_version = default_settings.value("version").toString();
 
     // Load defaults and return if unable to find existing settings
@@ -75,7 +76,6 @@ void SettingsUpgradeManager::perform_upgrades(){
 void SettingsUpgradeManager::load_defaults(){
     qDebug() << "Loading default settings...";
 
-    QString defaults_dir_path = "/etc/forest";
     QDir defaults_dir(defaults_dir_path);
     if (!defaults_dir.exists()) {
         qDebug() << "Failed to load default settings. " << defaults_dir_path << " does not exist.";
@@ -83,7 +83,7 @@ void SettingsUpgradeManager::load_defaults(){
     }
 
     // Only fill in what's missing: a config without `version` may still hold the user's settings.
-    QString dest_dir_path = QDir::homePath() + "/.config/Forest";
+    QString dest_dir_path = QStandardPaths::writableLocation(QStandardPaths::GenericConfigLocation) + "/Forest";
     QDir().mkpath(dest_dir_path);
 
     foreach(QString conf_file, defaults_dir.entryList({"*.conf"}, QDir::Files)){

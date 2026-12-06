@@ -1,0 +1,443 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: LGPL-3.0-or-later
+"""Collect redacted Forest + Biome diagnostic logs, configs, and system info into a zip bundle."""
+
+import argparse
+import datetime as dt
+import getpass
+import os
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import zipfile
+from pathlib import Path
+
+MAX_FILE_BYTES = 2 * 1024 * 1024
+MAX_CMD_BYTES = 512 * 1024
+DEFAULT_TIMEOUT = 5.0
+
+PACKAGES = [
+    "forest",
+    "forest-greeter",
+    "forest-theme-devel",
+    "biome",
+    "wlroots",
+    "qt6-qtbase",
+    "qt6-qtsvg",
+    "layer-shell-qt",
+    "mesa-dri-drivers",
+    "mesa-vulkan-drivers",
+    "xdg-desktop-portal",
+    "xdg-desktop-portal-gtk",
+    "xdg-desktop-portal-wlr",
+    "pipewire",
+    "wireplumber",
+]
+
+SAFE_ENV_KEYS = (
+    "XDG_CURRENT_DESKTOP",
+    "XDG_SESSION_DESKTOP",
+    "XDG_SESSION_TYPE",
+    "QT_QPA_PLATFORMTHEME",
+    "QT_QPA_PLATFORM",
+    "XCURSOR_THEME",
+    "XCURSOR_SIZE",
+    "XDPW_PERSIST_MODE",
+)
+
+MAC_RE = re.compile(r"\b(?:[0-9a-fA-F]{2}[:-]){5}[0-9a-fA-F]{2}\b")
+UUID_RE = re.compile(
+    r"\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\b"
+)
+URL_CRED_RE = re.compile(r"\b([a-zA-Z][a-zA-Z0-9+.-]*://)([^/\s@:]+)(?::([^/\s@]*))?@")
+BEARER_RE = re.compile(r"(?i)\b(authorization\s*[:=]\s*(?:bearer|basic|token)\s+)(\S+)")
+SECRET_KV_RE = re.compile(
+    r"(?i)\b(password|passwd|secret|token|api[_-]?key|access[_-]?token|refresh[_-]?token|"
+    r"xdg_activation_token|dbus_session_bus_address)(\s*[:=]\s*)([^\s,;\"']+)"
+)
+SERIAL_KV_RE = re.compile(r"(?i)\b(serial(?:_number|number)?|machine[-_]?id)(\s*[:=]\s*)([^\s,;\"']+)")
+DISPLAY_KEY_RE = re.compile(r"(?m)^(key\s*=\s*[^|\n]+\|[^|\n]+\|)([^\s\n]+)$")
+GPU_LOG_RE = re.compile(r"(?i)\b(drm|amdgpu|i915|xe|nouveau|nvidia|radeon|gpu|vkms|virtio|mesa|wayland)\b")
+ERR_LINE_RE = re.compile(r"(?i)\b(CRITICAL|FATAL|ERROR|segfault|crash|assertion|aborted|oom)\b")
+
+
+class Redactor:
+    """Consistent, deterministic privacy redactor for diagnostic text."""
+
+    def __init__(self, home: str | None = None, user: str | None = None, hostname: str | None = None) -> None:
+        self.home = (home if home is not None else os.environ.get("HOME") or str(Path.home())).rstrip("/")
+        if user is not None:
+            self.user = user
+        else:
+            try:
+                self.user = os.environ.get("USER") or getpass.getuser()
+            except Exception:
+                self.user = ""
+        if hostname is not None:
+            self.hostname = hostname
+        else:
+            try:
+                self.hostname = socket.gethostname()
+            except Exception:
+                self.hostname = ""
+        self.short_host = self.hostname.split(".", 1)[0] if self.hostname else ""
+        self._macs: dict[str, str] = {}
+        self._uuids: dict[str, str] = {}
+        self._serials: dict[str, str] = {}
+
+    def _token(self, table: dict[str, str], prefix: str, value: str) -> str:
+        key = value.lower()
+        if key not in table:
+            table[key] = f"<{prefix}-{len(table) + 1}>"
+        return table[key]
+
+    def redact(self, text: str) -> str:
+        if not text:
+            return text
+
+        # 1. URL credentials and explicit secret/token values first.
+        def _url_sub(m: re.Match[str]) -> str:
+            if m.group(3) is not None:
+                return f"{m.group(1)}<user>:<redacted>@"
+            return f"{m.group(1)}<user>@"
+
+        text = URL_CRED_RE.sub(_url_sub, text)
+        text = BEARER_RE.sub(r"\1<redacted>", text)
+        text = SECRET_KV_RE.sub(r"\1\2<redacted>", text)
+
+        # 2. Display identity serials and serial/machine-id fields.
+        text = DISPLAY_KEY_RE.sub(
+            lambda m: m.group(1) + self._token(self._serials, "serial", m.group(2)),
+            text,
+        )
+        text = SERIAL_KV_RE.sub(
+            lambda m: m.group(1) + m.group(2) + self._token(self._serials, "serial", m.group(3)),
+            text,
+        )
+
+        # 3. MAC addresses and UUIDs mapped consistently across all files.
+        def _mac_sub(m: re.Match[str]) -> str:
+            val = m.group(0)
+            norm = val.lower().replace("-", ":")
+            if norm in ("00:00:00:00:00:00", "ff:ff:ff:ff:ff:ff"):
+                return val
+            return self._token(self._macs, "mac", norm)
+
+        text = MAC_RE.sub(_mac_sub, text)
+        text = UUID_RE.sub(lambda m: self._token(self._uuids, "uuid", m.group(0)), text)
+
+        # 4. $HOME, $USER, and hostname.
+        if self.home and self.home != "/":
+            text = text.replace(self.home, "/home/<user>")
+        if len(self.user) >= 2:
+            text = re.sub(rf"(?<![A-Za-z0-9_]){re.escape(self.user)}(?![A-Za-z0-9_])", "<user>", text)
+        for host in (self.hostname, self.short_host):
+            if len(host) >= 2 and host.lower() not in ("localhost", "localhost.localdomain"):
+                text = re.sub(rf"(?<![A-Za-z0-9_-]){re.escape(host)}(?![A-Za-z0-9_-])", "<host>", text)
+
+        return text
+
+
+def run_cmd(argv: list[str], timeout: float = DEFAULT_TIMEOUT, max_bytes: int = MAX_CMD_BYTES) -> tuple[int, str]:
+    if not shutil.which(argv[0]):
+        return (127, f"[{argv[0]} not installed]\n")
+    try:
+        proc = subprocess.run(
+            argv,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            timeout=timeout,
+            check=False,
+        )
+        raw = proc.stdout or b""
+        truncated = ""
+        if len(raw) > max_bytes:
+            skipped = len(raw) - max_bytes
+            raw = raw[-max_bytes:]
+            truncated = f"[... truncated earlier {skipped} bytes ...]\n"
+        return (proc.returncode, truncated + raw.decode("utf-8", errors="replace"))
+    except subprocess.TimeoutExpired:
+        return (124, f"[{argv[0]} timed out after {timeout:.1f}s]\n")
+    except OSError as exc:
+        return (1, f"[{argv[0]} failed: {exc}]\n")
+
+
+def read_capped_tail(path: Path, max_bytes: int = MAX_FILE_BYTES) -> str | None:
+    try:
+        st = path.stat()
+        with path.open("rb") as fh:
+            if st.st_size > max_bytes:
+                skipped = st.st_size - max_bytes
+                fh.seek(-max_bytes, os.SEEK_END)
+                data = fh.read(max_bytes)
+                prefix = f"[... truncated earlier {skipped} bytes ...]\n"
+            else:
+                data = fh.read(max_bytes)
+                prefix = ""
+        return prefix + data.decode("utf-8", errors="replace")
+    except OSError:
+        return None
+
+
+def filter_lspci_graphics(lspci_out: str) -> str:
+    blocks: list[list[str]] = []
+    current: list[str] = []
+    for line in lspci_out.splitlines():
+        if line and not line[0].isspace():
+            if current:
+                blocks.append(current)
+            current = [line]
+        elif current:
+            current.append(line)
+    if current:
+        blocks.append(current)
+
+    selected = [
+        "\n".join(b)
+        for b in blocks
+        if re.search(r"(?i)\b(VGA|3D controller|Display controller)\b", b[0])
+    ]
+    return ("\n\n".join(selected) + "\n") if selected else "[no graphics PCI devices matched]\n"
+
+
+def collect_packages(timeout: float) -> str:
+    if not shutil.which("rpm"):
+        return "[rpm not installed]\n"
+    lines: list[str] = []
+    for pkg in PACKAGES:
+        rc, out = run_cmd(["rpm", "-q", pkg], timeout=timeout)
+        first = out.strip().splitlines()[0] if out.strip() else "unknown"
+        lines.append(f"{pkg}: {first if rc == 0 else 'not installed'}")
+    return "\n".join(lines) + "\n"
+
+
+def collect_coredump_backtraces(timeout: float) -> str:
+    if not shutil.which("coredumpctl"):
+        return "[coredumpctl not installed]\n"
+    rc, listing = run_cmd(["coredumpctl", "list", "--no-pager", "--no-legend", "-n", "20"], timeout=timeout)
+    if rc != 0 or not listing.strip():
+        return "[no coredumps found]\n"
+    pids: list[str] = []
+    for line in listing.splitlines():
+        if re.search(r"\b(forest|biome)\b", line):
+            parts = line.split()
+            for tok in parts:
+                if tok.isdigit() and len(tok) >= 2:
+                    pids.append(tok)
+                    break
+    if not pids:
+        return "[no forest/biome coredumps in last 20 entries]\n"
+    chunks: list[str] = []
+    for pid in pids[-3:]:
+        _, info = run_cmd(["coredumpctl", "info", "--no-pager", pid], timeout=timeout)
+        chunks.append(f"=== coredumpctl info {pid} ===\n{info}")
+    return "\n".join(chunks)
+
+
+def build_bundle(
+    output_path: Path,
+    *,
+    include_backtraces: bool = False,
+    redact: bool = True,
+    timeout: float = DEFAULT_TIMEOUT,
+    home_dir: Path | None = None,
+    config_home: Path | None = None,
+    data_home: Path | None = None,
+    etc_dir: Path = Path("/etc"),
+    share_dir: Path = Path("/usr/share"),
+    user: str | None = None,
+    hostname: str | None = None,
+    run_system_commands: bool = True,
+) -> tuple[Path, str]:
+    home = home_dir if home_dir is not None else Path.home()
+    cfg_home = config_home if config_home is not None else Path(os.environ.get("XDG_CONFIG_HOME") or (home / ".config"))
+    dat_home = data_home if data_home is not None else Path(os.environ.get("XDG_DATA_HOME") or (home / ".local/share"))
+
+    redactor = Redactor(home=str(home), user=user, hostname=hostname) if redact else None
+    clean = (lambda s: redactor.redact(s)) if redactor else (lambda s: s)
+
+    files: dict[str, str] = {}
+    highlights: list[str] = []
+
+    # --- system/ ---
+    os_release = read_capped_tail(etc_dir / "os-release")
+    if os_release is not None:
+        files["system/os-release.txt"] = os_release
+
+    if run_system_commands:
+        files["system/packages.txt"] = collect_packages(timeout)
+        _, uname_out = run_cmd(["uname", "-a"], timeout=timeout)
+        files["system/uname.txt"] = uname_out
+        _, lspci_out = run_cmd(["lspci", "-nnk"], timeout=timeout)
+        files["system/gpu-lspci.txt"] = filter_lspci_graphics(lspci_out)
+        _, wpctl_out = run_cmd(["wpctl", "status"], timeout=timeout)
+        files["system/wpctl-status.txt"] = wpctl_out
+        _, coredump_out = run_cmd(["coredumpctl", "list", "--no-pager", "-n", "20"], timeout=timeout)
+        files["system/coredumpctl-list.txt"] = coredump_out
+        if include_backtraces:
+            files["system/coredumpctl-backtraces.txt"] = collect_coredump_backtraces(timeout)
+
+    portal_candidates = [
+        (share_dir / "xdg-desktop-portal" / "forest-portals.conf", "system/portals/forest-portals.conf"),
+        (share_dir / "xdg-desktop-portal" / "biome-portals.conf", "system/portals/biome-portals.conf"),
+        (etc_dir / "xdg" / "xdg-desktop-portal-wlr" / "Forest", "system/portals/xdg-desktop-portal-wlr-Forest"),
+    ]
+    user_portal_dir = cfg_home / "xdg-desktop-portal"
+    if user_portal_dir.is_dir():
+        for p in sorted(user_portal_dir.glob("*.conf")):
+            if p.is_file():
+                portal_candidates.append((p, f"system/portals/user-{p.name}"))
+    for src, arc in portal_candidates:
+        content = read_capped_tail(src, max_bytes=64 * 1024)
+        if content is not None:
+            files[arc] = content
+
+    # --- logs/ ---
+    log_dir = dat_home / "forest" / "logs"
+    if log_dir.is_dir():
+        for p in sorted(log_dir.iterdir()):
+            if p.is_file() and (p.name.endswith(".log") or ".log." in p.name):
+                content = read_capped_tail(p)
+                if content is not None:
+                    files[f"logs/{p.name}"] = content
+                    for line in content.splitlines()[-200:]:
+                        if ERR_LINE_RE.search(line) and len(highlights) < 25:
+                            highlights.append(f"{p.name}: {line[:200]}")
+
+    if run_system_commands:
+        _, juser = run_cmd(
+            [
+                "journalctl", "--user", "-b", "-n", "400", "--no-pager",
+                "-u", "forest-session.target",
+                "-u", "xdg-desktop-portal*",
+                "-u", "pipewire*",
+                "-u", "wireplumber*",
+            ],
+            timeout=timeout,
+        )
+        files["logs/journal-user.txt"] = juser
+
+        _, jkern = run_cmd(["journalctl", "-k", "-b", "-p", "warning", "-n", "300", "--no-pager"], timeout=timeout)
+        gpu_lines = [ln for ln in jkern.splitlines() if GPU_LOG_RE.search(ln)]
+        files["logs/kernel-gpu.txt"] = ("\n".join(gpu_lines) + "\n") if gpu_lines else "[no GPU warnings in current boot]\n"
+
+    # --- config/ (strictly allowlisted) ---
+    config_candidates = [
+        (cfg_home / "Forest" / "Forest.conf", "config/Forest.conf"),
+        (cfg_home / "Forest" / "Panel.conf", "config/Panel.conf"),
+        (cfg_home / "Forest" / "Displays.conf", "config/Displays.conf"),
+        (cfg_home / "Forest" / "Mounts.conf", "config/Mounts.conf"),
+        (cfg_home / "Biome" / "Biome.conf", "config/Biome.conf"),
+        (cfg_home / "biome" / "Biome.conf", "config/biome-Biome.conf"),
+    ]
+    biome_conf_d = etc_dir / "biome" / "conf.d"
+    if biome_conf_d.is_dir():
+        for p in sorted(biome_conf_d.iterdir()):
+            if p.is_file():
+                config_candidates.append((p, f"config/biome-conf.d/{p.name}"))
+    for src, arc in config_candidates:
+        content = read_capped_tail(src, max_bytes=256 * 1024)
+        if content is not None:
+            files[arc] = content
+
+    # Apply redaction consistently across all collected files before building report.md.
+    redacted_files = {arc: clean(content) for arc, content in files.items()}
+
+    # --- report.md summary ---
+    now_utc = dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    env_lines = [f"- `{k}`: `{os.environ[k]}`" for k in SAFE_ENV_KEYS if os.environ.get(k)]
+    env_lines.append(f"- `WAYLAND_DISPLAY`: `{'set' if os.environ.get('WAYLAND_DISPLAY') else 'unset'}`")
+    env_lines.append(f"- `DISPLAY`: `{'set' if os.environ.get('DISPLAY') else 'unset'}`")
+
+    os_pretty = "unknown"
+    if os_release:
+        m = re.search(r'^PRETTY_NAME="?([^"\n]+)"?', os_release, re.MULTILINE)
+        if m:
+            os_pretty = m.group(1)
+
+    pkg_summary = [
+        ln for ln in redacted_files.get("system/packages.txt", "").splitlines()
+        if ln.startswith(("forest:", "biome:", "wlroots:", "qt6-qtbase:"))
+    ]
+
+    md_parts = [
+        "# Forest Diagnostic Report",
+        "",
+        f"- **Generated (UTC):** {now_utc}",
+        f"- **OS:** {os_pretty}",
+        f"- **Kernel:** {redacted_files.get('system/uname.txt', 'unknown').strip()}",
+        f"- **Redaction:** {'enabled' if redact else 'DISABLED'}",
+        f"- **Backtraces:** {'included' if include_backtraces else 'metadata only'}",
+        "",
+        "## Session Environment (allowlisted)",
+        *env_lines,
+        "",
+        "## Core Packages",
+        *([f"- {ln}" for ln in pkg_summary] or ["- (unavailable)"]),
+        "",
+        "## Recent Log Highlights",
+        *([f"- `{clean(h)}`" for h in highlights] or ["- None detected in recent Forest log tails."]),
+        "",
+        "## Bundled Files",
+        *[f"- `{arc}` ({len(data.encode('utf-8'))} bytes)" for arc, data in sorted(redacted_files.items())],
+        "",
+    ]
+    report_md = "\n".join(md_parts)
+
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with zipfile.ZipFile(output_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("report.md", report_md)
+        for arc in sorted(redacted_files):
+            zf.writestr(arc, redacted_files[arc])
+    try:
+        os.chmod(output_path, 0o600)
+    except OSError:
+        pass
+
+    return output_path, report_md
+
+
+def resolve_output_path(raw: str | None) -> Path:
+    stamp = dt.datetime.now().strftime("%Y%m%d-%H%M%S")
+    default_name = f"forest-report-{stamp}.zip"
+    if not raw:
+        return Path.cwd() / default_name
+    p = Path(raw).expanduser()
+    if p.is_dir():
+        return p / default_name
+    if p.suffix.lower() != ".zip":
+        p = p.with_suffix(".zip")
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        prog="forest-report",
+        description="Bundle redacted Forest and Biome diagnostic information into a zip archive.",
+    )
+    parser.add_argument("-o", "--output", help="Output .zip file path or directory (default: ./forest-report-<timestamp>.zip)")
+    parser.add_argument("--include-backtraces", action="store_true", help="Include recent coredumpctl backtraces for Forest/Biome")
+    parser.add_argument("--no-redact", action="store_true", help="Disable privacy redaction (not recommended for public bug reports)")
+    parser.add_argument("--timeout", type=float, default=DEFAULT_TIMEOUT, help="Per-command timeout in seconds (default: 5)")
+    parser.add_argument("--print-summary", action="store_true", help="Print report.md summary to stdout after creating the archive")
+    args = parser.parse_args(argv)
+
+    out_path = resolve_output_path(args.output)
+    saved, summary = build_bundle(
+        out_path,
+        include_backtraces=args.include_backtraces,
+        redact=not args.no_redact,
+        timeout=max(0.5, args.timeout),
+    )
+    print(str(saved))
+    if args.print_summary:
+        print()
+        print(summary, end="")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

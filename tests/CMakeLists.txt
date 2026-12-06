@@ -1,0 +1,59 @@
+# Pure-logic unit tests, deterministic fuzz targets, and repository invariant checks.
+
+add_executable(forest_theme_test forest_theme_test.cpp)
+target_include_directories(forest_theme_test PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(forest_theme_test PRIVATE ForestTheme::ForestTheme Qt6::Core Qt6::Gui)
+add_test(NAME unit.forest_theme COMMAND forest_theme_test)
+
+add_executable(notifications_test
+    notifications_test.cpp
+    ${CMAKE_SOURCE_DIR}/services/services-app/notifications/notifyhelpers.cpp
+)
+target_include_directories(notifications_test PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(notifications_test PRIVATE Qt6::Core Qt6::Gui Qt6::DBus)
+add_test(NAME unit.notifications COMMAND notifications_test)
+
+add_executable(outputs_test outputs_test.cpp)
+target_include_directories(outputs_test PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(outputs_test PRIVATE outputs Qt6::Core)
+add_test(NAME unit.outputs COMMAND outputs_test)
+
+add_executable(hotkeyconfig_test hotkeyconfig_test.cpp)
+target_include_directories(hotkeyconfig_test PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(hotkeyconfig_test PRIVATE hotkeyconfig forestbus PkgConfig::XKBCOMMON Qt6::Core Qt6::Gui)
+add_test(NAME unit.hotkeyconfig COMMAND hotkeyconfig_test)
+
+add_executable(settings_upgrade_test
+    settings_upgrade_test.cpp
+    ${CMAKE_SOURCE_DIR}/forest/settings_upgrade_manager.cpp
+    ${CMAKE_SOURCE_DIR}/forest/settings_upgrade_manager.h
+)
+target_include_directories(settings_upgrade_test PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(settings_upgrade_test PRIVATE hotkeyconfig forestbus Qt6::Core)
+add_test(NAME unit.settings_upgrade COMMAND settings_upgrade_test)
+
+add_executable(fileops_test fileops_test.cpp)
+target_include_directories(fileops_test PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(fileops_test PRIVATE fileops Qt6::Core)
+add_test(NAME unit.fileops COMMAND fileops_test)
+
+add_executable(codecs_test codecs_test.cpp)
+target_include_directories(codecs_test PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(codecs_test PRIVATE mounts volume_shared clipboard_shared Qt6::Core)
+add_test(NAME unit.codecs COMMAND codecs_test)
+
+add_subdirectory(fuzz)
+
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME check.themes_qss
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/checks/check_themes_qss.py ${CMAKE_SOURCE_DIR})
+    add_test(NAME check.dbus_applets
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/checks/check_dbus_applets.py ${CMAKE_SOURCE_DIR})
+    add_test(NAME check.docs_versions
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/checks/check_docs_versions.py ${CMAKE_SOURCE_DIR})
+    add_test(NAME unit.forest_report
+        COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/test_forest_report.py ${CMAKE_SOURCE_DIR})
+else()
+    message(WARNING "Python3 not found; skipping invariant checks and forest-report tests")
+endif()

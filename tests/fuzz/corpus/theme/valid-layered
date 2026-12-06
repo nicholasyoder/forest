@@ -1,0 +1,10 @@
+[General]
+name=Child
+parent_themes=fuzz-parent
+[Palette]
+highlight=#64aa64
+[General]
+name=Parent
+[Palette]
+window=#1e1e1e
+text=#e6e6e6

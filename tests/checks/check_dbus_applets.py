@@ -1,0 +1,145 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: LGPL-3.0-or-later
+"""Verify forestbus::Endpoint <-> Q_CLASSINFO and panel applet metadata <-> settings pages."""
+
+import json
+import re
+import sys
+from pathlib import Path
+
+ENDPOINT_RE = re.compile(
+    r'inline\s+constexpr\s+Endpoint\s+(\w+)\s*\{\s*[^,]+,\s*"([^"]+)"\s*,\s*"([^"]+)"\s*\}'
+)
+CLASSINFO_RE = re.compile(r'Q_CLASSINFO\(\s*"D-Bus Interface"\s*,\s*"([^"]+)"\s*\)')
+SETTINGS_PAGE_RE = re.compile(
+    r"new\s+settings_page\s*\(\s*((?:QLatin1String|QStringLiteral)\s*\([^)]+\)|[^,)]+)"
+)
+STRING_LITERAL_RE = re.compile(r'(?:QLatin1String|QStringLiteral)?\s*\(?\s*"([^"]+)"\s*\)?')
+NAMESPACE_RE = re.compile(r"namespace\s+(\w+)\s*\{(.*?)\n\}", re.DOTALL)
+CONST_STR_RE = re.compile(
+    r'constexpr\s+(?:const\s+char\s*\*\s*|char\s+)(\w+)(?:\[\])?\s*=\s*"([^"]+)"'
+)
+
+
+def check_dbus_endpoints(repo: Path, errors: list[str]) -> None:
+    forestbus_h = repo / "library" / "forestbus" / "forestbus.h"
+    endpoints: dict[str, tuple[str, str]] = {}
+    for name, path, iface in ENDPOINT_RE.findall(forestbus_h.read_text(encoding="utf-8")):
+        endpoints[iface] = (name, path)
+
+    if not endpoints:
+        errors.append(f"No forestbus::Endpoint declarations parsed from {forestbus_h}")
+        return
+
+    registered: set[str] = set()
+    for header in repo.rglob("*.h"):
+        if "build" in header.parts or "tests" in header.parts:
+            continue
+        text = header.read_text(encoding="utf-8", errors="replace")
+        registered.update(CLASSINFO_RE.findall(text))
+
+    for iface, (name, path) in sorted(endpoints.items()):
+        if iface not in registered:
+            errors.append(
+                f"forestbus::{name} ({path}, {iface}) has no matching Q_CLASSINFO(\"D-Bus Interface\", \"{iface}\")"
+            )
+
+    for iface in sorted(registered):
+        if iface.startswith("org.forest") and iface not in endpoints:
+            errors.append(
+                f"Q_CLASSINFO(\"D-Bus Interface\", \"{iface}\") is not declared in library/forestbus/forestbus.h"
+            )
+
+
+def collect_settings_pages(repo: Path) -> set[str]:
+    # Collect constexpr string constants by qualified name (ns::var) and per-file local name.
+    qualified_consts: dict[str, str] = {}
+    file_consts: dict[Path, dict[str, str]] = {}
+
+    for path in list(repo.rglob("*.h")) + list(repo.rglob("*.cpp")):
+        if "build" in path.parts or "tests" in path.parts:
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        local: dict[str, str] = {}
+        for var, val in CONST_STR_RE.findall(text):
+            local[var] = val
+        file_consts[path] = local
+        for ns, body in NAMESPACE_RE.findall(text):
+            for var, val in CONST_STR_RE.findall(body):
+                qualified_consts[f"{ns}::{var}"] = val
+
+    pages: set[str] = set()
+    for cpp in repo.rglob("*.cpp"):
+        if "build" in cpp.parts or "tests" in cpp.parts:
+            continue
+        text = cpp.read_text(encoding="utf-8", errors="replace")
+        using_ns = re.findall(r"using\s+namespace\s+(\w+)\s*;", text)
+        local_map: dict[str, str] = {}
+        for hdr in cpp.parent.glob("*.h"):
+            local_map.update(file_consts.get(hdr, {}))
+        local_map.update(file_consts.get(cpp, {}))
+
+        for raw_arg in SETTINGS_PAGE_RE.findall(text):
+            arg = raw_arg.strip()
+            m_lit = STRING_LITERAL_RE.fullmatch(arg)
+            if m_lit:
+                pages.add(m_lit.group(1))
+                continue
+            # Unwrap QLatin1String(foo::bar) / QStringLiteral(foo::bar)
+            m_wrap = re.fullmatch(r"(?:QLatin1String|QStringLiteral)\s*\(\s*([^)]+)\s*\)", arg)
+            expr = m_wrap.group(1).strip() if m_wrap else arg
+            if expr in qualified_consts:
+                pages.add(qualified_consts[expr])
+            elif expr in local_map:
+                pages.add(local_map[expr])
+            else:
+                for ns in using_ns:
+                    if f"{ns}::{expr}" in qualified_consts:
+                        pages.add(qualified_consts[f"{ns}::{expr}"])
+                        break
+    return pages
+
+
+def check_panel_applets(repo: Path, errors: list[str]) -> None:
+    pages = collect_settings_pages(repo)
+    if not pages:
+        errors.append("Failed to discover any registered settings_page paths")
+        return
+
+    json_files = sorted((repo / "panel" / "panel-plugins").glob("*/*.json"))
+    if not json_files:
+        errors.append("No panel plugin .json metadata files found")
+        return
+
+    for jf in json_files:
+        try:
+            data = json.loads(jf.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as exc:
+            errors.append(f"{jf.relative_to(repo)}: invalid JSON: {exc}")
+            continue
+        if not isinstance(data, dict) or not isinstance(data.get("name"), str) or not data["name"].strip():
+            errors.append(f"{jf.relative_to(repo)}: missing or empty 'name'")
+        settings_path = data.get("settings")
+        if settings_path is not None:
+            if not isinstance(settings_path, str) or settings_path not in pages:
+                errors.append(
+                    f"{jf.relative_to(repo)}: settings path {settings_path!r} matches no registered settings_page"
+                )
+
+
+def main() -> int:
+    repo = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parents[2]
+    errors: list[str] = []
+    check_dbus_endpoints(repo, errors)
+    check_panel_applets(repo, errors)
+
+    if errors:
+        for err in errors:
+            print(f"FAIL: {err}", file=sys.stderr)
+        return 1
+    print("check_dbus_applets: all passed")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

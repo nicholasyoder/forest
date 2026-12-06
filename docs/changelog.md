@@ -10,6 +10,7 @@ Changelog
   - Paint a contrasting blurred shadow behind the login and lock screen clock so it stays legible over any wallpaper in both light and dark themes
   - Harden the session manager and lock screen: `forest-session` no longer drops on Wayland disconnects, starts `forest-session.target` only after `WAYLAND_DISPLAY` and `DISPLAY` are exported without clobbering another active VT's session, and `forest-lockscreen` disables core dumps and ptrace
   - Smooth out the login transition: `forest-greeter` now fades to black over a clean console with no TTY text flash, and desktop startup completes faster before fading in
+  - Add `forest-report` to collect redacted Forest and Biome diagnostic bundles from a terminal or Settings → System → About / Hardware (with optional redaction for Hardware's Copy Report), expand log rotation to 8 MiB with a session header in `biome.log`, and add unit tests, replayable fuzzers, invariant checks, and full-RELRO build hardening
 
 * Release 0.13.0 - 2026-12-02
   - Tighten the `org.forest` D-Bus API to export only intentional methods on named interfaces and make internal shell/settings calls asynchronous

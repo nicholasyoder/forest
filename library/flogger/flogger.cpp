@@ -52,7 +52,7 @@ void FLogger::install(const QString &appName){
     QString logPath = logDir + "/" + appName + ".log";
 
     QFileInfo fi(logPath);
-    if (fi.exists() && fi.size() > 1024 * 1024) {
+    if (fi.exists() && fi.size() > 8 * 1024 * 1024) {
         QFile::remove(logPath + ".1");
         QFile::rename(logPath, logPath + ".1");
     }
