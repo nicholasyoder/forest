@@ -259,6 +259,7 @@ QScrollArea {
 }
 
 #devicesList, #batteryList, #volumeList, #monitorList, #clipboardList {
+    border: none;
     background: transparent;
 }
 

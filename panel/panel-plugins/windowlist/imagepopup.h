@@ -42,6 +42,9 @@ private slots:
     void closewindow(){if(currentbt){ currentbt->toplevelHandle()->requestClose(); closepopup();}}
     void raisewindow(){if(currentbt){ currentbt->toplevelHandle()->activate(); closepopup();}}
 
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 private:
     // Icon placeholder, used until (or instead of) a live frame.
     QPixmap get_window_image();
@@ -53,7 +56,9 @@ private:
     void beginPreview();
     void endCapture();
     void presentPixmap(const QPixmap &pix);
+    void scheduleNextFrame(bool unchanged);
     void onFrame(const QImage &image);
+    void onFrameUnchanged();
     void onCaptureFailed();
 
     bool popup_enabled = true;
@@ -66,6 +71,8 @@ private:
     ToplevelCapture *capture = nullptr;
     QTimer *firstFrameTimer = nullptr;
     QTimer *frameTimer = nullptr;
+    QImage lastFrame;
+    int captureIntervalMs = 250;
 
     QTimer *openptimer = nullptr;
     QTimer *closeptimer = nullptr;

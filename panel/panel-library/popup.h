@@ -45,6 +45,8 @@ public:
         connect(this, &popup::outsideclicked, this, &popup::closepopup);
         pendingTimeout.setSingleShot(true);
         connect(&pendingTimeout, &QTimer::timeout, this, &popup::finishShow);
+        idleReleaseTimer.setSingleShot(true);
+        connect(&idleReleaseTimer, &QTimer::timeout, this, &popup::releaseIdleBackingStore);
     }
 
     QFrame *popupQFrame = nullptr;
@@ -60,6 +62,7 @@ public slots:
     // activationToken: from a hotkey (GlobalShortcuts' activation_token), for keyboard focus.
     void showpopupActivated(const QString &activationToken){
         if (!launcherwidget || pressGuard.isActive()) return;
+        idleReleaseTimer.stop();
         pendingToken = activationToken;
         QWidget *toplevel = launcherwidget->window();
         toplevel->winId();
@@ -100,6 +103,7 @@ protected:
     void mouseReleaseEvent(QMouseEvent *event){emit mousereleased(event);}//and mouse clicks
 
     void showEvent(QShowEvent *e) override {
+        idleReleaseTimer.stop();
         qApp->installEventFilter(this);
         QWidget::showEvent(e);
     }
@@ -107,6 +111,7 @@ protected:
     void hideEvent(QHideEvent *e) override {
         pressGuard.onHide();
         qApp->removeEventFilter(this);
+        idleReleaseTimer.start(kIdleReleaseMs);
         QWidget::hideEvent(e);
     }
 
@@ -206,11 +211,21 @@ private:
         pendingParent = nullptr;
     }
 
+    // Frees QWidgetWindow and its Wayland SHM buffers while hidden; winId() recreates them on show.
+    void releaseIdleBackingStore(){
+        if (isVisible()) return;
+        if (testAttribute(Qt::WA_WState_Created) || windowHandle())
+            destroy(true, false);
+    }
+
+    static constexpr int kIdleReleaseMs = 30 * 1000;
+
     QLayout *contentlayout;
     QPointer<QWidget> launcherwidget;
     QPointer<QWindow> pendingParent;
     QString pendingToken;
     QTimer pendingTimeout;
+    QTimer idleReleaseTimer;
     PositionpPolicy pospolicy;
     bool lastPressOnLauncher = false;
     bool grabbing;

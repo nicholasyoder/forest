@@ -18,6 +18,9 @@
 
 #include <algorithm>
 #include <memory>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 
 forest::forest(){}
 
@@ -62,10 +65,13 @@ void forest::setup(){
 
         // Let desktop/panel paint and ensure forest-startup finished its ~253ms fade-in.
         const qint64 delay = std::max<qint64>(150, 300 - state->elapsed.elapsed());
-        QTimer::singleShot(delay, this, [startup_overlays]{
+        QTimer::singleShot(delay, this, [this, startup_overlays]{
             for (layeroverlay *overlay : startup_overlays)
                 if (overlay) overlay->close();
             qApp->setProperty("forestStartupOverlay", false);
+#ifdef __GLIBC__
+            QTimer::singleShot(2000, this, []{ malloc_trim(0); });
+#endif
         });
     };
 

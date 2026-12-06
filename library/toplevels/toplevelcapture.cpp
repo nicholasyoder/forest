@@ -94,16 +94,27 @@ size_t checkedBufferBytes(uint32_t width, uint32_t height) {
 }
 
 // Undoes wl_output_transform (CCW rotation after optional horizontal flip) back to upright.
-QImage applyTransform(const QImage &src, uint32_t transform) {
+// When maxSize is valid, scales down before transforming to avoid copying full-res frames.
+QImage transformAndScale(const QImage &src, uint32_t transform, const QSize &maxSize) {
+    const bool swapsAxes = transform == WL_OUTPUT_TRANSFORM_90
+        || transform == WL_OUTPUT_TRANSFORM_270
+        || transform == WL_OUTPUT_TRANSFORM_FLIPPED_90
+        || transform == WL_OUTPUT_TRANSFORM_FLIPPED_270;
+    QImage base = src;
+    if (maxSize.isValid()) {
+        const QSize target = swapsAxes ? maxSize.transposed() : maxSize;
+        if (src.width() > target.width() || src.height() > target.height())
+            base = src.scaled(target, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    }
     switch (transform) {
-    case WL_OUTPUT_TRANSFORM_90: return src.transformed(QTransform().rotate(90));
-    case WL_OUTPUT_TRANSFORM_180: return src.transformed(QTransform().rotate(180));
-    case WL_OUTPUT_TRANSFORM_270: return src.transformed(QTransform().rotate(270));
-    case WL_OUTPUT_TRANSFORM_FLIPPED: return src.flipped(Qt::Horizontal);
-    case WL_OUTPUT_TRANSFORM_FLIPPED_90: return src.transformed(QTransform().rotate(90)).flipped(Qt::Horizontal);
-    case WL_OUTPUT_TRANSFORM_FLIPPED_180: return src.flipped(Qt::Vertical);
-    case WL_OUTPUT_TRANSFORM_FLIPPED_270: return src.transformed(QTransform().rotate(270)).flipped(Qt::Horizontal);
-    default: return src.copy();
+    case WL_OUTPUT_TRANSFORM_90: return base.transformed(QTransform().rotate(90));
+    case WL_OUTPUT_TRANSFORM_180: return base.transformed(QTransform().rotate(180));
+    case WL_OUTPUT_TRANSFORM_270: return base.transformed(QTransform().rotate(270));
+    case WL_OUTPUT_TRANSFORM_FLIPPED: return base.flipped(Qt::Horizontal);
+    case WL_OUTPUT_TRANSFORM_FLIPPED_90: return base.transformed(QTransform().rotate(90)).flipped(Qt::Horizontal);
+    case WL_OUTPUT_TRANSFORM_FLIPPED_180: return base.flipped(Qt::Vertical);
+    case WL_OUTPUT_TRANSFORM_FLIPPED_270: return base.transformed(QTransform().rotate(270)).flipped(Qt::Horizontal);
+    default: return base;
     }
 }
 
@@ -128,6 +139,9 @@ struct ToplevelCaptureData {
     bool started = false;
     bool constraintsDone = false;
     bool wantFrame = false;
+    bool bufferNeedsFullDamage = true;
+    bool hasDeliveredFrame = false;
+    QSize maxSize;
 
     wl_buffer *buffer = nullptr;
     uchar *map = nullptr;
@@ -181,17 +195,29 @@ protected:
     void ext_image_copy_capture_frame_v1_transform(uint32_t transform) override {
         m_transform = transform;
     }
+    void ext_image_copy_capture_frame_v1_damage(int32_t, int32_t, int32_t width, int32_t height) override {
+        if (width > 0 && height > 0)
+            m_hasDamage = true;
+    }
     void ext_image_copy_capture_frame_v1_ready() override {
         ToplevelCaptureData *data = d;
+        const bool unchanged = !m_hasDamage && data->hasDeliveredFrame && !data->bufferNeedsFullDamage;
+        const uint32_t transform = m_transform;
         if (!data->map || data->width <= 0 || data->height <= 0) {
             delete data->frame; // `this`; nothing below touches members
             data->frame = nullptr;
             data->fail();
             return;
         }
+        if (unchanged) {
+            delete data->frame;
+            data->frame = nullptr;
+            emit data->q->frameUnchanged();
+            return;
+        }
         const QImage src(data->map, data->width, data->height, data->width * 4, imageFormat(uint32_t(data->format)));
-        QImage image = applyTransform(src, m_transform);
-        // Copy if a transform shortcut (e.g. 1x1 flip) still aliases the mmap.
+        QImage image = transformAndScale(src, transform, data->maxSize);
+        // Copy if no scaling/transform allocated a new image so we don't alias the mmap.
         if (image.constBits() == data->map)
             image = image.copy();
         delete data->frame; // `this`; nothing below touches members
@@ -200,12 +226,15 @@ protected:
             data->fail();
             return;
         }
+        data->bufferNeedsFullDamage = false;
+        data->hasDeliveredFrame = true;
         emit data->q->frameReady(image);
     }
     void ext_image_copy_capture_frame_v1_failed(uint32_t reason) override {
         ToplevelCaptureData *data = d;
         delete data->frame;
         data->frame = nullptr;
+        data->bufferNeedsFullDamage = true;
         // buffer_constraints: fresh constraints + `done` follow, which re-issue the frame.
         if (reason == failure_reason_buffer_constraints) {
             data->wantFrame = true;
@@ -218,6 +247,7 @@ protected:
 private:
     ToplevelCaptureData *d;
     uint32_t m_transform = WL_OUTPUT_TRANSFORM_NORMAL;
+    bool m_hasDamage = false;
 };
 
 void CaptureSession::ext_image_copy_capture_session_v1_done() {
@@ -304,6 +334,8 @@ bool ToplevelCaptureData::allocateBuffer() {
     map = static_cast<uchar *>(m);
     mapSize = bytes;
     buffer = buf;
+    bufferNeedsFullDamage = true;
+    hasDeliveredFrame = false;
     return true;
 }
 
@@ -313,7 +345,9 @@ void ToplevelCaptureData::issueFrame() {
     wantFrame = false;
     frame = new CaptureFrame(session->create_frame(), this);
     frame->attach_buffer(buffer);
-    frame->damage_buffer(0, 0, width, height);
+    // Only damage on the first capture of a fresh buffer; reused buffers stay valid.
+    if (bufferNeedsFullDamage)
+        frame->damage_buffer(0, 0, width, height);
     frame->capture();
 }
 
@@ -374,6 +408,8 @@ void ToplevelCapture::stop() {
     d->started = false;
     d->constraintsDone = false;
     d->wantFrame = false;
+    d->bufferNeedsFullDamage = true;
+    d->hasDeliveredFrame = false;
     d->pendingWidth = 0;
     d->pendingHeight = 0;
     d->pendingFormat = -1;
@@ -385,6 +421,10 @@ void ToplevelCapture::stop() {
     d->freeBuffer();
     d->width = d->height = 0;
     d->format = -1;
+}
+
+void ToplevelCapture::setMaxSize(const QSize &size) {
+    d->maxSize = size;
 }
 
 void ToplevelCapture::requestFrame() {

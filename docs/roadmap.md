@@ -14,12 +14,6 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 
 ## 0.14.0 — fixes, hardening & testing (with Biome 0.6.0)
 
-- **Memory & capture hygiene.** Set `mallopt(M_ARENA_MAX, 2)` and call
-  `malloc_trim(0)` after startup; virtualize `ClipboardPopup` on `QListView` +
-  bounded pixmap cache instead of rebuilding every row widget; release idle
-  popup Wayland SHM backing stores after a hidden timer; throttle/damage-gate
-  `windowlist` `imagepopup` captures instead of polling 15 fps on static
-  windows.
 - **Unit tests, fuzzing, invariant checks & `forest-report`**
   ([detail](testing-and-diagnostics.md)). Add `enable_testing()`,
   `forest/tests/` for pure-logic `library/` modules, `%check` in
