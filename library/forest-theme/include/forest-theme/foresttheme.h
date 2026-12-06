@@ -16,6 +16,9 @@
 #include <QString>
 #include <QStringList>
 
+#include <algorithm>
+#include <cmath>
+
 namespace foresttheme {
 
 inline QString defaultDir() { return QStringLiteral("/usr/share/forest/themes"); }
@@ -161,10 +164,29 @@ inline QColor accentColor(const QString &dir, const QStringList &layers) {
     return accent;
 }
 
+// WCAG 2.x relative luminance in [0, 1] for an sRGB color.
+inline double relativeLuminance(const QColor &color) {
+    const QColor rgb = color.toRgb();
+    auto linearize = [](double c) {
+        return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * linearize(rgb.redF())
+         + 0.7152 * linearize(rgb.greenF())
+         + 0.0722 * linearize(rgb.blueF());
+}
+
+// WCAG 2.x contrast ratio in [1, 21] between two colors.
+inline double contrastRatio(const QColor &a, const QColor &b) {
+    const double la = relativeLuminance(a);
+    const double lb = relativeLuminance(b);
+    return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
+}
+
 // Contrasting foreground (dark or white) for text/icons drawn over `accent`.
 inline QColor highlightedTextFor(const QColor &accent) {
-    const int luma = (299 * accent.red() + 587 * accent.green() + 114 * accent.blue()) / 1000;
-    return luma > 170 ? QColor(0x1e, 0x1e, 0x1e) : QColor(Qt::white);
+    const QColor dark(0x1e, 0x1e, 0x1e);
+    const QColor light(Qt::white);
+    return contrastRatio(accent, dark) > contrastRatio(accent, light) ? dark : light;
 }
 
 // Overrides Highlight, Accent and HighlightedText on `pal` when `accent` is valid.

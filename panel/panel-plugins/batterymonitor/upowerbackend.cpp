@@ -78,11 +78,28 @@ bool BatteryInfo::isSystemBattery() const {
 }
 
 bool BatteryInfo::isPeripheralBattery() const {
-    if (!valid || !isPresent || powerSupply)
+    if (!valid || powerSupply)
         return false;
     if (type == TypeUnknown || type == TypeLinePower)
         return false;
+    // UPower only guarantees IsPresent for battery/UPS bays; Bluetooth headsets
+    // often report IsPresent=false while exposing a valid charge level or state.
+    if (!isPresent) {
+        if (type == TypeBattery || type == TypeUps)
+            return false;
+        return isCoarse() || percentage > 0.0 || state != StateUnknown;
+    }
     return isRechargeable || isCoarse() || percentage > 0.0 || state != StateUnknown;
+}
+
+QString BatteryInfo::stableId() const {
+    const QString s = serial.trimmed();
+    if (!s.isEmpty())
+        return QStringLiteral("serial:%1:%2").arg(vendor.trimmed(), s);
+    const QString np = nativePath.trimmed();
+    if (!np.isEmpty())
+        return QStringLiteral("native:%1").arg(np);
+    return QStringLiteral("path:%1").arg(path);
 }
 
 bool BatteryInfo::isCharging() const {
@@ -401,8 +418,10 @@ bool UPowerBackend::applyProperties(BatteryInfo &info, const QVariantMap &props)
         }
     };
 
+    update("NativePath", info.nativePath);
     update("Model", info.model);
     update("Vendor", info.vendor);
+    update("Serial", info.serial);
     update("IconName", info.iconName);
     update("Type", info.type);
     update("State", info.state);

@@ -14,18 +14,6 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 
 ## 0.14.0 — fixes, hardening & testing (with Biome 0.6.0)
 
-- **Battery, systray, polkit & contrast bugfixes.**
-  - Accept Bluetooth headsets reporting `IsPresent=false` in
-    `batterymonitor`'s `upowerbackend`, key peripheral alerts by
-    `vendor+serial` / `nativePath` instead of transient D-Bus path, and only
-    rearm on charging or normal-level reconnect to stop voltage-bounce spam.
-  - Replace `systray` `trayicon.cpp`'s unbounded static `QHash` with a bounded
-    cache, decode only the single best icon size ≤ 64 px, and fall back to
-    opening the item's menu when `Activate()` returns a D-Bus error.
-  - Cap `polkitagent` silent PAM failures (retry at most once if
-    `sessionCompleted(false)` fires with no user input, keeping `polkit-qt6`).
-  - Replace the rough BT.601 luma cutoff in `foresttheme::highlightedTextFor()`
-    with exact WCAG relative luminance contrast.
 - **Memory & capture hygiene.** Set `mallopt(M_ARENA_MAX, 2)` and call
   `malloc_trim(0)` after startup; virtualize `ClipboardPopup` on `QListView` +
   bounded pixmap cache instead of rebuilding every row widget; release idle

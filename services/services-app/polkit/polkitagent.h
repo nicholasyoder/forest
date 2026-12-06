@@ -56,6 +56,8 @@ private:
     PolkitQt1::Agent::Session *session_ = nullptr;
     QPointer<polkitdialog> dialog_;
     bool cancelling_ = false;
+    bool hadUserInput_ = false;
+    int silentFailures_ = 0;
 };
 
 #endif // POLKITAGENT_H

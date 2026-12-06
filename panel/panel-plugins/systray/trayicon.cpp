@@ -3,8 +3,10 @@
 #include "trayicon.h"
 #include "panelanchor.h"
 
+#include <QCache>
 #include <QDBusArgument>
 #include <QDBusConnection>
+#include <QDBusError>
 #include <QDBusObjectPath>
 #include <QDBusPendingCallWatcher>
 #include <QDBusPendingReply>
@@ -15,6 +17,9 @@
 #include <QPixmap>
 #include <QtEndian>
 #include <QWheelEvent>
+
+#include <algorithm>
+#include <limits>
 
 #include <dbusmenuimporter.h>
 
@@ -64,9 +69,16 @@ T demarshall(const QVariant &variant, QDBusArgument::ElementType expected) {
     return result;
 }
 
+constexpr int kMaxIconExtent = 64;
+constexpr int kIconPathCacheMax = 128;
+
+bool isValidIconPixmap(const StatusNotifierIconPixmap &pixmap) {
+    return pixmap.width > 0 && pixmap.height > 0
+        && pixmap.data.size() / 4 / pixmap.width >= pixmap.height;
+}
+
 QImage decodeIconPixmap(const StatusNotifierIconPixmap &pixmap) {
-    if (pixmap.width <= 0 || pixmap.height <= 0
-            || pixmap.data.size() < qsizetype(pixmap.width) * pixmap.height * 4)
+    if (!isValidIconPixmap(pixmap))
         return QImage();
 
     QImage image(pixmap.width, pixmap.height, QImage::Format_ARGB32);
@@ -79,13 +91,41 @@ QImage decodeIconPixmap(const StatusNotifierIconPixmap &pixmap) {
     return image;
 }
 
+// Decode only the largest size <= 64 px (or downscale the smallest > 64 px fallback).
 QIcon iconFromPixmaps(const QList<StatusNotifierIconPixmap> &pixmaps) {
-    QIcon icon;
+    const StatusNotifierIconPixmap *bestUnder = nullptr;
+    const StatusNotifierIconPixmap *bestOver = nullptr;
+    int bestUnderExtent = 0;
+    int bestOverExtent = std::numeric_limits<int>::max();
+
     for (const auto &pixmap : pixmaps) {
-        const QImage image = decodeIconPixmap(pixmap);
-        if (!image.isNull())
-            icon.addPixmap(QPixmap::fromImage(image));
+        if (!isValidIconPixmap(pixmap))
+            continue;
+        const int extent = std::max(pixmap.width, pixmap.height);
+        if (extent <= kMaxIconExtent) {
+            if (extent > bestUnderExtent) {
+                bestUnder = &pixmap;
+                bestUnderExtent = extent;
+            }
+        } else if (extent < bestOverExtent) {
+            bestOver = &pixmap;
+            bestOverExtent = extent;
+        }
     }
+
+    const StatusNotifierIconPixmap *chosen = bestUnder ? bestUnder : bestOver;
+    if (!chosen)
+        return QIcon();
+
+    QImage image = decodeIconPixmap(*chosen);
+    if (image.isNull())
+        return QIcon();
+    if (!bestUnder)
+        image = image.scaled(kMaxIconExtent, kMaxIconExtent,
+                             Qt::KeepAspectRatio, Qt::SmoothTransformation);
+
+    QIcon icon;
+    icon.addPixmap(QPixmap::fromImage(image));
     return icon;
 }
 
@@ -101,10 +141,10 @@ QIcon iconFromName(const QString &name, const QString &themePath) {
     if (themePath.isEmpty())
         return QIcon();
 
-    // Cached: the recursive scan would otherwise repeat on every refresh signal.
-    static QHash<QString, QIcon> cache;
+    // Bounded LRU cache: avoids repeating the recursive scan on every refresh.
+    static QCache<QString, QIcon> cache(kIconPathCacheMax);
     const QString key = themePath + '\n' + name;
-    if (const auto found = cache.constFind(key); found != cache.constEnd())
+    if (const QIcon *found = cache.object(key))
         return *found;
 
     QIcon icon;
@@ -112,7 +152,7 @@ QIcon iconFromName(const QString &name, const QString &themePath) {
     while (it.hasNext())
         icon.addFile(it.next());
     if (!icon.isNull())
-        cache.insert(key, icon);
+        cache.insert(key, new QIcon(icon));
     return icon;
 }
 
@@ -218,13 +258,32 @@ void trayicon::callItem(const QString &method, const QVariantList &args)
 
 void trayicon::onLeftClicked()
 {
+    if (menuImporter && menuClosedByLauncherClick(menuImporter->menu(), this))
+        return;
+
+    const bool hasMenu = !m_menuPath.isEmpty() && m_menuPath != QLatin1String("/");
     // ItemIsMenu: Activate is meaningless, the menu is the primary action.
-    if (m_itemIsMenu && !m_menuPath.isEmpty() && m_menuPath != QLatin1String("/")) {
+    if (m_itemIsMenu && hasMenu) {
         onRightClicked();
         return;
     }
+
     const QPoint pos = activationPos();
-    callItem("Activate", {pos.x(), pos.y()});
+    QDBusMessage msg = QDBusMessage::createMethodCall(m_service, m_path, kItemInterface,
+                                                      QStringLiteral("Activate"));
+    msg.setArguments({pos.x(), pos.y()});
+    auto *watcher = new QDBusPendingCallWatcher(QDBusConnection::sessionBus().asyncCall(msg), this);
+    connect(watcher, &QDBusPendingCallWatcher::finished, this, [this](QDBusPendingCallWatcher *w) {
+        w->deleteLater();
+        if (!w->isError())
+            return;
+        const auto err = w->error().type();
+        if (err == QDBusError::NoReply || err == QDBusError::Timeout
+                || err == QDBusError::ServiceUnknown || err == QDBusError::Disconnected)
+            return;
+        if (!m_menuPath.isEmpty() && m_menuPath != QLatin1String("/"))
+            onRightClicked();
+    });
 }
 
 void trayicon::onRightClicked()

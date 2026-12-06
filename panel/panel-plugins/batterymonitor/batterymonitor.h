@@ -67,10 +67,15 @@ private:
     int m_criticalThreshold = 5;
     QString m_criticalAction = QStringLiteral("notify");
 
+    struct PeripheralAlertState {
+        quint32 notifId = 0;
+        bool seenDisconnected = false;
+    };
+
     bool m_lowNotified = false;
     bool m_criticalNotified = false;
     quint32 m_sysNotificationId = 0;
-    QHash<QString, quint32> m_peripheralNotifIds;
+    QHash<QString, PeripheralAlertState> m_peripheralAlerts;
 };
 
 #endif // BATTERYMONITOR_H

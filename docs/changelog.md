@@ -3,6 +3,7 @@ Changelog
 ============
 
 * Unreleased
+  - Fix battery, tray, polkit, and accent contrast bugs: show Bluetooth headset batteries, stop repeated low-battery alerts on peripheral reconnects or voltage dips, fall back to a tray item's menu when left-click activation fails while bounding tray icon cache and decode sizes, stop polkit from looping on silent PAM failures, and pick contrasting text on custom accents using WCAG luminance
   - Stage all file copies atomically with durable flushes, swap folders over replaced files without deleting the target first, and block ejecting or unmounting drives while a Forest file transfer is in progress
   - Fix screen and window captures on rotated or flipped monitors, fractional-scale region crops, and mid-capture resizes; screenshots now save atomically with private (`0600`) permissions and show a thumbnail with an Open action in their notification
   - Paint a contrasting blurred shadow behind the login and lock screen clock so it stays legible over any wallpaper in both light and dark themes
