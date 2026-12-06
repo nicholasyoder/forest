@@ -21,6 +21,13 @@ CONST_STR_RE = re.compile(
 )
 
 
+SKIP_DIRS = {"build", "rpmbuild", "redhat-linux-build", "tests"}
+
+
+def should_skip(repo: Path, path: Path) -> bool:
+    return any(part in SKIP_DIRS for part in path.relative_to(repo).parts)
+
+
 def check_dbus_endpoints(repo: Path, errors: list[str]) -> None:
     forestbus_h = repo / "library" / "forestbus" / "forestbus.h"
     endpoints: dict[str, tuple[str, str]] = {}
@@ -33,7 +40,7 @@ def check_dbus_endpoints(repo: Path, errors: list[str]) -> None:
 
     registered: set[str] = set()
     for header in repo.rglob("*.h"):
-        if "build" in header.parts or "tests" in header.parts:
+        if should_skip(repo, header):
             continue
         text = header.read_text(encoding="utf-8", errors="replace")
         registered.update(CLASSINFO_RE.findall(text))
@@ -57,7 +64,7 @@ def collect_settings_pages(repo: Path) -> set[str]:
     file_consts: dict[Path, dict[str, str]] = {}
 
     for path in list(repo.rglob("*.h")) + list(repo.rglob("*.cpp")):
-        if "build" in path.parts or "tests" in path.parts:
+        if should_skip(repo, path):
             continue
         text = path.read_text(encoding="utf-8", errors="replace")
         local: dict[str, str] = {}
@@ -70,7 +77,7 @@ def collect_settings_pages(repo: Path) -> set[str]:
 
     pages: set[str] = set()
     for cpp in repo.rglob("*.cpp"):
-        if "build" in cpp.parts or "tests" in cpp.parts:
+        if should_skip(repo, cpp):
             continue
         text = cpp.read_text(encoding="utf-8", errors="replace")
         using_ns = re.findall(r"using\s+namespace\s+(\w+)\s*;", text)
