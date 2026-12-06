@@ -1,5 +1,5 @@
 Name:           forest
-Version:        0.13.0
+Version:        0.14.0
 Release:        1%{?dist}
 Summary:        Lightweight Qt-based desktop environment
 
@@ -157,6 +157,16 @@ install -pm 0644 man/*.1 %{buildroot}%{_mandir}/man1/
 %{_mandir}/man1/forest-greeter.1*
 
 %changelog
+* Sun Dec 06 2026 Nicholas Yoder <nicholasyoder@proton.me> - 0.14.0-1
+- Reduce idle shell memory and capture overhead: virtualize the Clipboard popup list with a bounded thumbnail cache, release idle panel popups' backing buffers, trim startup memory, and damage-gate and throttle taskbar window preview captures
+- Fix battery, tray, polkit, and accent contrast bugs: show Bluetooth headset batteries, stop repeated low-battery alerts on peripheral reconnects or voltage dips, fall back to a tray item's menu when left-click activation fails while bounding tray icon cache and decode sizes, stop polkit from looping on silent PAM failures, and pick contrasting text on custom accents using WCAG luminance
+- Stage all file copies atomically with durable flushes, swap folders over replaced files without deleting the target first, and block ejecting or unmounting drives while a Forest file transfer is in progress
+- Fix screen and window captures on rotated or flipped monitors, fractional-scale region crops, and mid-capture resizes; screenshots now save atomically with private (`0600`) permissions and show a thumbnail with an Open action in their notification
+- Paint a contrasting blurred shadow behind the login and lock screen clock so it stays legible over any wallpaper in both light and dark themes
+- Harden the session manager and lock screen: `forest-session` no longer drops on Wayland disconnects, starts `forest-session.target` only after `WAYLAND_DISPLAY` and `DISPLAY` are exported without clobbering another active VT's session, and `forest-lockscreen` disables core dumps and ptrace
+- Smooth out the login transition: `forest-greeter` now fades to black over a clean console with no TTY text flash, and desktop startup completes faster before fading in
+- Add `forest-report` to collect redacted Forest and Biome diagnostic bundles from a terminal or Settings → System → About / Hardware (with optional redaction for Hardware's Copy Report), expand log rotation to 8 MiB with a session header in `biome.log`, and add unit tests, replayable fuzzers, invariant checks, and full-RELRO build hardening
+
 * Wed Dec 02 2026 Nicholas Yoder <nicholasyoder@proton.me> - 0.13.0-1
 - Tighten the `org.forest` D-Bus API to export only intentional methods on named interfaces and make internal shell/settings calls asynchronous
 - Add a clipboard manager service and Clipboard Manager panel applet with searchable text/image/file history, pinning, pause/clear controls, `Meta+V` hotkey, persistence after apps exit, and Clipboard settings
