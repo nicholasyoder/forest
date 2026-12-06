@@ -3,7 +3,6 @@
 #include "hardwarepage.h"
 #include "diagnosticreport.h"
 
-#include <QCheckBox>
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QHBoxLayout>
@@ -43,7 +42,8 @@ HardwarePage::HardwarePage() {
         "cpu", "processor", "cores", "threads", "frequency", "cache",
         "memory", "ram", "swap", "gpu", "graphics", "video", "vram", "driver",
         "storage", "disk", "drive", "ssd", "hdd", "nvme", "filesystem",
-        "network", "ethernet", "wifi", "mac", "audio", "sound", "pci", "usb", "devices"
+        "network", "ethernet", "wifi", "mac", "audio", "sound", "pci", "usb", "devices",
+        "report", "diagnostic"
     });
     connect(settings_item, &settings_category::opened, this, [this] {
         if (settings_item->child_items().isEmpty())
@@ -141,41 +141,17 @@ void HardwarePage::load_hardware() {
     current_info = HardwareInfo::collect_full();
     const HardwareInfo &info = current_info;
 
-    // Action bar: refresh, redaction toggle, copy report, and diagnostic zip bundle.
+    // Action bar: refresh.
     QWidget *toolbar = new QWidget;
     toolbar->setObjectName("hardwareToolbar");
     QHBoxLayout *tb_layout = new QHBoxLayout(toolbar);
     tb_layout->setContentsMargins(0, 0, 0, 0);
     tb_layout->setSpacing(8);
-
-    QCheckBox *redact_cb = new QCheckBox("Redact personal info");
-    redact_cb->setChecked(true);
-    redact_cb->setToolTip("Replace host name, MAC addresses, and UUIDs when copying the hardware report");
-    tb_layout->addWidget(redact_cb);
     tb_layout->addStretch(1);
 
     QPushButton *refresh_btn = new QPushButton(QIcon::fromTheme("view-refresh"), "Refresh");
     connect(refresh_btn, &QPushButton::clicked, this, &HardwarePage::reload_hardware);
     tb_layout->addWidget(refresh_btn);
-
-    QPushButton *copy_btn = new QPushButton(QIcon::fromTheme("edit-copy"), "Copy Report");
-    connect(copy_btn, &QPushButton::clicked, copy_btn, [this, copy_btn, redact_cb] {
-        if (QClipboard *cb = QGuiApplication::clipboard())
-            cb->setText(current_info.to_plain_text(FOREST_VERSION, redact_cb->isChecked()));
-        copy_btn->setText("Copied");
-        QPointer<QPushButton> safe_btn(copy_btn);
-        QTimer::singleShot(1500, copy_btn, [safe_btn] {
-            if (safe_btn)
-                safe_btn->setText("Copy Report");
-        });
-    });
-    tb_layout->addWidget(copy_btn);
-
-    QPushButton *bundle_btn = new QPushButton(QIcon::fromTheme("document-save"), "Save Diagnostic Bundle...");
-    connect(bundle_btn, &QPushButton::clicked, bundle_btn, [bundle_btn] {
-        diagnosticreport::saveBundle(bundle_btn->window(), bundle_btn);
-    });
-    tb_layout->addWidget(bundle_btn);
     settings_item->add_child(new settings_widget("", "", toolbar, true));
 
     // Machine
@@ -396,6 +372,48 @@ void HardwarePage::load_hardware() {
                 usb_toggle));
             g->add_child(new settings_widget("", "", usb_panel));
         }
+    }
+
+    // Reports
+    {
+        settings_widget_group *g = new settings_widget_group("Reports");
+        settings_item->add_child(g);
+
+        auto make_copy_btn = [this](const QString &label, bool redact) {
+            QPushButton *btn = new QPushButton(QIcon::fromTheme("edit-copy"), label);
+            connect(btn, &QPushButton::clicked, btn, [this, btn, label, redact] {
+                if (QClipboard *cb = QGuiApplication::clipboard())
+                    cb->setText(current_info.to_plain_text(FOREST_VERSION, redact));
+                btn->setText("Copied");
+                QPointer<QPushButton> safe_btn(btn);
+                QTimer::singleShot(1500, btn, [safe_btn, label] {
+                    if (safe_btn)
+                        safe_btn->setText(label);
+                });
+            });
+            return btn;
+        };
+
+        QWidget *copy_buttons = new QWidget;
+        QHBoxLayout *copy_layout = new QHBoxLayout(copy_buttons);
+        copy_layout->setContentsMargins(0, 0, 0, 0);
+        copy_layout->setSpacing(6);
+        copy_layout->addWidget(make_copy_btn("Copy Redacted", true));
+        copy_layout->addWidget(make_copy_btn("Copy Full", false));
+
+        g->add_child(new settings_widget(
+            "Hardware Report",
+            "Redacted omits host name, MAC addresses, and UUIDs",
+            copy_buttons));
+
+        QPushButton *bundle_btn = new QPushButton(QIcon::fromTheme("document-save"), "Save Bundle...");
+        connect(bundle_btn, &QPushButton::clicked, bundle_btn, [bundle_btn] {
+            diagnosticreport::saveBundle(bundle_btn->window(), bundle_btn);
+        });
+        g->add_child(new settings_widget(
+            "Diagnostic Bundle",
+            "Collect redacted Forest and Biome logs, configs, and system details into a zip archive",
+            bundle_btn));
     }
 }
 
