@@ -78,8 +78,10 @@ struct BatteryInfo {
     };
 
     QString path;
+    QString nativePath;
     QString model;
     QString vendor;
+    QString serial;
     QString iconName;
     quint32 type = TypeUnknown;
     quint32 state = StateUnknown;
@@ -100,6 +102,7 @@ struct BatteryInfo {
     bool isCharging() const;
     bool isDischarging() const;
     bool isFullyCharged() const;
+    QString stableId() const;
     QString displayName(int systemIndex = 0, int systemCount = 1) const;
     QString levelText() const;
     QString statusText() const;

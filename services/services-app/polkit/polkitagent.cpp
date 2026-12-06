@@ -35,6 +35,8 @@ void polkitagent::begin(const Request &request){
     cookie_ = request.cookie;
     result_ = request.result;
     identities_ = request.identities;
+    hadUserInput_ = false;
+    silentFailures_ = 0;
 
     // Preselect the current user, else the first identity
     int selected = 0;
@@ -65,6 +67,7 @@ void polkitagent::cancelAuthentication(){
 
 void polkitagent::startSession(int identityIndex){
     dropSession();
+    hadUserInput_ = false;
     session_ = new Session(identities_[identityIndex], cookie_, result_, this);
     connect(session_, &Session::request, this, &polkitagent::sessionRequest);
     connect(session_, &Session::completed, this, &polkitagent::sessionCompleted);
@@ -87,23 +90,30 @@ void polkitagent::sessionRequest(const QString &prompt, bool echo){
 }
 
 void polkitagent::sessionCompleted(bool gainedAuthorization){
-    if (gainedAuthorization){
+    if (gainedAuthorization || !dialog_){
         finish();
         return;
     }
-    // Wrong password: new PAM conversation for the same identity, waits for user input
-    if (dialog_){
-        dialog_->setError(tr("Authentication failed. Please try again."));
-        startSession(dialog_->identityIndex());
+    // Cap silent PAM failures (no user input) to one retry to avoid an infinite loop.
+    if (!hadUserInput_ && ++silentFailures_ > 1){
+        qWarning() << "polkit: PAM session failed repeatedly without user input; aborting";
+        finish();
+        return;
     }
-    else finish();
+    dialog_->setError(tr("Authentication failed. Please try again."));
+    startSession(dialog_->identityIndex());
 }
 
 void polkitagent::identitySelected(int index){
-    if (result_ && index >= 0 && index < identities_.size()) startSession(index);
+    if (result_ && index >= 0 && index < identities_.size()){
+        silentFailures_ = 0;
+        startSession(index);
+    }
 }
 
 void polkitagent::passwordSubmitted(const QString &password){
+    hadUserInput_ = true;
+    silentFailures_ = 0;
     if (session_) session_->setResponse(password);
 }
 
@@ -124,6 +134,8 @@ void polkitagent::finish(){
     result_ = nullptr;
     cookie_.clear();
     identities_.clear();
+    hadUserInput_ = false;
+    silentFailures_ = 0;
     cancelling_ = false;
     if (result) result->setCompleted();
     if (!pending_.isEmpty()) begin(pending_.dequeue());

@@ -62,9 +62,9 @@ void batterymonitor::setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) {
         QSettings s(QStringLiteral("Forest"), QStringLiteral("Forest"));
         s.setValue(QLatin1String(batteryconfig::show_peripherals), m_showPeripherals);
         if (!m_showPeripherals) {
-            for (quint32 id : std::as_const(m_peripheralNotifIds))
-                closeNotification(id);
-            m_peripheralNotifIds.clear();
+            for (const auto &state : std::as_const(m_peripheralAlerts))
+                closeNotification(state.notifId);
+            m_peripheralAlerts.clear();
         }
         onBackendChanged();
     });
@@ -97,9 +97,9 @@ void batterymonitor::reloadSettings() {
         m_showPeripheralsAction->setChecked(m_showPeripherals);
     }
     if (!m_showPeripherals) {
-        for (quint32 id : std::as_const(m_peripheralNotifIds))
-            closeNotification(id);
-        m_peripheralNotifIds.clear();
+        for (const auto &state : std::as_const(m_peripheralAlerts))
+            closeNotification(state.notifId);
+        m_peripheralAlerts.clear();
     }
     if (m_criticalAction == QLatin1String(batteryconfig::action_notify))
         m_criticalTimer->stop();
@@ -287,9 +287,11 @@ void batterymonitor::checkAlerts(bool hasSystem, const BatteryInfo &systemDev,
     }
 
     // Peripheral low-battery alerts (notify-only, never power actions).
-    QSet<QString> presentPaths;
+    // Keyed by stable hardware id; rearms only on charging or normal-level reconnect.
+    QSet<QString> presentKeys;
     for (const BatteryInfo &dev : peripherals) {
-        presentPaths.insert(dev.path);
+        const QString key = dev.stableId();
+        presentKeys.insert(key);
 
         const bool plugged = dev.isCharging() || dev.isFullyCharged()
             || dev.state == BatteryInfo::StatePendingCharge;
@@ -298,35 +300,43 @@ void batterymonitor::checkAlerts(bool hasSystem, const BatteryInfo &systemDev,
             || (dev.isCoarse() && (dev.batteryLevel == BatteryInfo::CoarseLow
                                    || dev.batteryLevel == BatteryInfo::CoarseCritical))
             || (!dev.isCoarse() && dev.percentage > 0.0 && dev.percentage <= m_lowThreshold));
-        const bool periphRecovered = plugged
-            || (dev.isCoarse() && dev.batteryLevel >= BatteryInfo::CoarseNormal)
-            || (!dev.isCoarse() && dev.percentage > m_lowThreshold + kHysteresisPercent);
+        const bool normalLevel = !periphLow && (
+            (dev.isCoarse() && dev.batteryLevel >= BatteryInfo::CoarseNormal)
+            || (!dev.isCoarse() && dev.percentage > m_lowThreshold + kHysteresisPercent));
 
-        if (periphLow && !m_peripheralNotifIds.contains(dev.path)) {
-            // Sentinel 0 marks notified immediately before async Notify returns an ID.
-            m_peripheralNotifIds.insert(dev.path, 0);
+        if (auto it = m_peripheralAlerts.find(key); it != m_peripheralAlerts.end()) {
+            if (plugged || (it->seenDisconnected && normalLevel)) {
+                closeNotification(it->notifId);
+                m_peripheralAlerts.erase(it);
+            } else {
+                it->seenDisconnected = false;
+            }
+        } else if (periphLow) {
+            m_peripheralAlerts.insert(key, {});
             const QString icon = firstThemeIconName(dev.deviceIconCandidates(), QStringLiteral("battery-low"));
             const QString body = dev.isCoarse()
                 ? tr("Battery level is %1.").arg(dev.levelText().toLower())
                 : tr("Battery is at %1.").arg(dev.levelText());
-            const QString path = dev.path;
             sendNotification(tr("%1 Battery Low").arg(dev.displayName()), body, icon,
                              /*urgency=*/1, /*timeoutMs=*/-1, 0,
-                             [this, path](quint32 id) {
-                                 if (m_peripheralNotifIds.contains(path))
-                                     m_peripheralNotifIds[path] = id;
+                             [this, key](quint32 id) {
+                                 if (auto it = m_peripheralAlerts.find(key);
+                                         it != m_peripheralAlerts.end() && !it->seenDisconnected) {
+                                     it->notifId = id;
+                                 } else {
+                                     closeNotification(id);
+                                 }
                              });
-        } else if (periphRecovered && m_peripheralNotifIds.contains(dev.path)) {
-            closeNotification(m_peripheralNotifIds.take(dev.path));
         }
     }
 
-    for (auto it = m_peripheralNotifIds.begin(); it != m_peripheralNotifIds.end();) {
-        if (!presentPaths.contains(it.key())) {
-            closeNotification(it.value());
-            it = m_peripheralNotifIds.erase(it);
-        } else {
-            ++it;
+    for (auto it = m_peripheralAlerts.begin(); it != m_peripheralAlerts.end(); ++it) {
+        if (!presentKeys.contains(it.key())) {
+            if (it->notifId != 0) {
+                closeNotification(it->notifId);
+                it->notifId = 0;
+            }
+            it->seenDisconnected = true;
         }
     }
 }
