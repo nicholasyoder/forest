@@ -27,8 +27,10 @@ BuildRequires:  wayland-protocols-devel >= 1.40
 BuildRequires:  systemd-devel
 BuildRequires:  systemd-rpm-macros
 BuildRequires:  pkgconfig(gio-2.0)
+BuildRequires:  python3
 
 Requires:       biome >= 0.4.0
+Requires:       python3
 Requires:       xdg-desktop-portal
 Requires:       xdg-desktop-portal-gtk
 Requires:       dbus-tools
@@ -91,6 +93,9 @@ install -d %{buildroot}%{_sharedstatedir}/forest/login
 install -d %{buildroot}%{_mandir}/man1
 install -pm 0644 man/*.1 %{buildroot}%{_mandir}/man1/
 
+%check
+%ctest
+
 %files
 %license LICENSE
 %{_bindir}/forest
@@ -101,6 +106,7 @@ install -pm 0644 man/*.1 %{buildroot}%{_mandir}/man1/
 %{_bindir}/forest-lockscreen
 %{_bindir}/forest-screenshot
 %{_bindir}/forest-share-picker
+%{_bindir}/forest-report
 %{_libdir}/forest/
 %{_libdir}/qt6/plugins/platformthemes/libforestplatformtheme.so
 %dir %{_sysconfdir}/forest
@@ -134,6 +140,7 @@ install -pm 0644 man/*.1 %{buildroot}%{_mandir}/man1/
 %{_mandir}/man1/forest-lockscreen.1*
 %{_mandir}/man1/forest-screenshot.1*
 %{_mandir}/man1/forest-share-picker.1*
+%{_mandir}/man1/forest-report.1*
 
 %files theme-devel
 %{_includedir}/forest-theme/

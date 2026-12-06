@@ -193,6 +193,10 @@ QString triggerDisplay(const QString &trigger){
     QStringList out;
     for (int i = 0; i < parts.size() - 1; i++){
         const QString upper = parts.at(i).toUpper();
+        if (upper.isEmpty()) {
+            out << QString();
+            continue;
+        }
         out << (upper == "LOGO" ? QStringLiteral("Meta") : upper.at(0) + upper.mid(1).toLower());
     }
     const QString &last = parts.last();

@@ -747,9 +747,24 @@ HardwareInfo HardwareInfo::collect_full() {
     return info;
 }
 
-QString HardwareInfo::to_plain_text(const QString &forest_version) const {
+QString HardwareInfo::to_plain_text(const QString &forest_version, bool redact) const {
     QString out;
     QTextStream s(&out);
+    QHash<QString, QString> mac_tokens;
+    auto redact_mac = [&](const QString &mac) -> QString {
+        const QString norm = mac.toLower();
+        if (norm.isEmpty() || norm == QLatin1String("00:00:00:00:00:00") || norm == QLatin1String("ff:ff:ff:ff:ff:ff"))
+            return mac;
+        auto it = mac_tokens.constFind(norm);
+        if (it == mac_tokens.constEnd())
+            it = mac_tokens.insert(norm, QStringLiteral("<mac-%1>").arg(mac_tokens.size() + 1));
+        return *it;
+    };
+    auto redact_uuids = [](QString text) {
+        static const QRegularExpression uuid_re(
+            QStringLiteral("\\b[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}\\b"));
+        return text.replace(uuid_re, QStringLiteral("<uuid>"));
+    };
 
     auto section = [&](const QString &title) {
         if (!out.isEmpty())
@@ -758,14 +773,14 @@ QString HardwareInfo::to_plain_text(const QString &forest_version) const {
     };
     auto row = [&](const QString &k, const QString &v) {
         if (!v.isEmpty())
-            s << "  " << k << ": " << v << "\n";
+            s << "  " << k << ": " << (redact ? redact_uuids(v) : v) << "\n";
     };
 
     section("System");
     row("Desktop", "Forest " + forest_version);
     row("OS", os_name);
     row("Kernel", kernel_version);
-    row("Host Name", hostname);
+    row("Host Name", redact ? QStringLiteral("<host>") : hostname);
 
     if (!machine.vendor.isEmpty() || !machine.model.isEmpty() || !machine.chassis.isEmpty()) {
         section("Machine");
@@ -846,6 +861,7 @@ QString HardwareInfo::to_plain_text(const QString &forest_version) const {
             parts << n.type;
             if (!n.model.isEmpty()) parts << n.model;
             if (!n.driver.isEmpty()) parts << ("driver: " + n.driver);
+            if (!n.mac.isEmpty()) parts << (redact ? redact_mac(n.mac) : n.mac);
             if (!n.state.isEmpty()) parts << n.state;
             if (n.speed_mbps > 0) parts << QString("%1 Mbps").arg(n.speed_mbps);
             row(n.interface_name, parts.join(" | "));

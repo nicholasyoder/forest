@@ -9,10 +9,12 @@
 class SettingsUpgradeManager : public QObject {
     Q_OBJECT
 public:
-    explicit SettingsUpgradeManager(QObject *parent = nullptr);
+    explicit SettingsUpgradeManager(QObject *parent = nullptr,
+                                    const QString &defaultsDir = QStringLiteral("/etc/forest"));
     void perform_upgrades();
 private:
     QSettings *settings = nullptr;
+    QString defaults_dir_path;
     void load_defaults();
 
     void upgrade_0_7_9();

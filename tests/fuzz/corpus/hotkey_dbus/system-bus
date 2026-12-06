@@ -1,0 +1,1 @@
+DBUS:bus=System,service=org.freedesktop.login1,path=/org/freedesktop/login1,interface=org.freedesktop.login1.Manager,method=Suspend

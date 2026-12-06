@@ -1,10 +1,11 @@
 # Testing, Fuzzing & Diagnostics Plan (0.14.0 / 0.16.0)
 
-Pre-implementation notes for Forest's testing foundation, invariant checks,
-fuzz targets, and `forest-report` diagnostic bundler in
-[`docs/roadmap.md`](roadmap.md). Sized for a single-maintainer C++/Qt6
-codebase running headlessly on CPU (with Biome on
-`WLR_BACKENDS=headless WLR_RENDERER=pixman`, no GPU CI needed).
+Testing foundation, invariant checks, fuzz targets, and `forest-report`
+diagnostic bundler for Forest, sized for a single-maintainer C++/Qt6 codebase
+running headlessly on CPU (with Biome on
+`WLR_BACKENDS=headless WLR_RENDERER=pixman`, no GPU CI needed). Sections 1–4
+landed for 0.14.0; Section 5 remains scheduled for 0.16.0 in
+[`docs/roadmap.md`](roadmap.md).
 
 ## 1. Pure-logic unit tests (`forest/tests/`, 0.14.0)
 

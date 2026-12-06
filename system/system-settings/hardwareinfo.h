@@ -140,7 +140,7 @@ struct HardwareInfo {
     static QString format_bytes(qint64 bytes);
     static QString format_freq_khz(qint64 khz);
 
-    QString to_plain_text(const QString &forest_version) const;
+    QString to_plain_text(const QString &forest_version, bool redact = false) const;
 };
 
 #endif // HARDWAREINFO_H

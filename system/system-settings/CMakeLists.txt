@@ -1,6 +1,7 @@
 add_library(system-settings MODULE
     aboutpage.cpp
     cursorthemesettings.cpp
+    diagnosticreport.cpp
     forestthemesettings.cpp
     hardwareinfo.cpp
     hardwarepage.cpp
@@ -15,6 +16,7 @@ add_library(system-settings MODULE
     mounts/sharedialog.cpp
     aboutpage.h
     cursorthemesettings.h
+    diagnosticreport.h
     forestthemesettings.h
     hardwareinfo.h
     hardwarepage.h

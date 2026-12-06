@@ -6,6 +6,7 @@ usr/bin/forest-locker
 usr/bin/forest-lockscreen
 usr/bin/forest-screenshot
 usr/bin/forest-share-picker
+usr/bin/forest-report
 usr/lib/*/forest
 usr/lib/*/qt6/plugins/platformthemes/libforestplatformtheme.so
 etc/forest/Forest.conf

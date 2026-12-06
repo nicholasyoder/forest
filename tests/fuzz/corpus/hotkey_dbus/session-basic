@@ -1,0 +1,1 @@
+DBUS:bus=Session,service=org.forest,path=/org/forest/displays,interface=org.forest.displays,method=applyProfile,arg=a=b=c

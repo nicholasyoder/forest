@@ -18,3 +18,7 @@ debian/*.substvars
 
 # rpmbuild output
 rpmbuild/
+
+# Python bytecode
+__pycache__/
+*.pyc

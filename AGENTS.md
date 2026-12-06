@@ -27,7 +27,11 @@ root and runs last, so it's expected and harmless unless something under
 that part manually). Keep new `install()` rules above the `/etc` ones in the
 top-level `CMakeLists.txt`, with prefix-relative destinations. Systemd units, the polkit policy and the Qt 6 platform-theme plugin reach the live system only through hand-made symlinks (`/usr/lib/systemd/user/forest-session.target`, `/usr/share/polkit-1/actions/org.forest.login.policy`, `/usr/lib64/qt6/plugins/platformthemes/libforestplatformtheme.so`); a new file there needs one too.
 
-There are no tests. Build a single target with:
+Run unit tests, replayable fuzz targets, and invariant checks with:
+```sh
+ctest --test-dir build/Desktop-Debug --output-on-failure
+```
+An ASan+UBSan preset (`cmake --preset asan-ubsan && cmake --build --preset asan-ubsan && ctest --preset asan-ubsan`) is in `CMakePresets.json`, and Clang libFuzzer targets build with `-DFOREST_BUILD_FUZZERS=ON`. Build a single target with:
 ```sh
 cmake --build build/Desktop-Debug --target forest-logout   # or any other target name
 ```

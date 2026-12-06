@@ -1,0 +1,1 @@
+{"remountDrives":[{"uuid":"u1"}],"shares":[{"id":"s1","uri":"smb://u:p@host/share"}],"sshfsMounts":[{"id":"m1","host":"h","port":99999,"mountPoint":"/mnt/x"}]}

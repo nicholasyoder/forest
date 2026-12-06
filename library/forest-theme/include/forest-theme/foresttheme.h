@@ -12,6 +12,7 @@
 #include <QFileInfo>
 #include <QList>
 #include <QPalette>
+#include <QSet>
 #include <QSettings>
 #include <QString>
 #include <QStringList>
@@ -51,11 +52,35 @@ inline QList<Info> list(const QString &dir = defaultDir()) {
     return result;
 }
 
-// parent_themes in load order, then `name` itself.
+namespace detail {
+
+inline bool isValidLayerName(const QString &name) {
+    return !name.isEmpty() && name != QLatin1String(".") && name != QLatin1String("..")
+        && !name.contains(QLatin1Char('/')) && !name.contains(QLatin1Char('\\'));
+}
+
+inline void collectChain(const QString &dir, const QString &name, QSet<QString> &visited, QStringList &out) {
+    const QString trimmed = name.trimmed();
+    if (!isValidLayerName(trimmed) || visited.contains(trimmed))
+        return;
+    visited.insert(trimmed);
+    const QString confPath = QDir(dir).filePath(trimmed + "/theme.conf");
+    if (QFileInfo::exists(confPath)) {
+        QSettings conf(confPath, QSettings::IniFormat);
+        const QStringList parents = conf.value("parent_themes").toStringList();
+        for (const QString &parent : parents)
+            collectChain(dir, parent, visited, out);
+    }
+    out.append(trimmed);
+}
+
+} // namespace detail
+
+// parent_themes in load order, then `name` itself (cycle- and traversal-safe).
 inline QStringList chain(const QString &dir, const QString &name) {
-    QSettings conf(QDir(dir).filePath(name + "/theme.conf"), QSettings::IniFormat);
-    QStringList layers = conf.value("parent_themes").toStringList();
-    layers.append(name);
+    QSet<QString> visited;
+    QStringList layers;
+    detail::collectChain(dir, name, visited, layers);
     return layers;
 }
 

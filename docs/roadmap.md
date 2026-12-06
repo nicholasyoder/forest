@@ -12,18 +12,6 @@ Kept at bullet-list altitude deliberately: when a feature needs detailed notes
 ahead of implementation, put them in `docs/<topic>.md` and link from here
 rather than turning this file into a spec. Small fixes don't need a doc.
 
-## 0.14.0 — fixes, hardening & testing (with Biome 0.6.0)
-
-- **Unit tests, fuzzing, invariant checks & `forest-report`**
-  ([detail](testing-and-diagnostics.md)). Add `enable_testing()`,
-  `forest/tests/` for pure-logic `library/` modules, `%check` in
-  `forest.spec`, deterministic replayable fuzzers (`notifications`,
-  `forest-theme`, `hotkeyconfig`, codecs), a QSS selector/theme contract
-  check against Biome, `LINKER:-z,relro,-z,now` + `CMAKE_EXPORT_COMPILE_COMMANDS`,
-  a session header in `startforest-wayland` with 4–8 MiB `FLogger` rotation,
-  and a ~350-line stdlib-Python `forest-report` diagnostic bundler with
-  privacy redaction.
-
 ## 0.15.0 — crash recovery, appearance & display polish (with Biome 0.7.0)
 
 - **Compositor crash recovery integration.** Align `forest-session` (sibling

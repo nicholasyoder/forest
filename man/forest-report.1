@@ -1,0 +1,44 @@
+.TH FOREST-REPORT 1 "December 2026" "Forest" "User Commands"
+.SH NAME
+forest-report \- collect a redacted diagnostic bundle for Forest and Biome
+.SH SYNOPSIS
+.B forest-report
+[\fB\-o\fR \fIPATH\fR]
+[\fB\-\-include\-backtraces\fR]
+[\fB\-\-no\-redact\fR]
+[\fB\-\-timeout\fR \fISECONDS\fR]
+[\fB\-\-print\-summary\fR]
+.SH DESCRIPTION
+.B forest-report
+collects Forest and Biome diagnostic logs, allowlisted configuration files,
+installed package versions, portal configuration, graphics/audio state, and
+recent coredump metadata into a local zip archive. It uses only the Python
+standard library and does not require a running Wayland session, so it can be
+run from a TTY or over SSH after a crash.
+.PP
+By default, privacy redaction replaces \fB$HOME\fR, \fB$USER\fR, hostname,
+URL credentials, secrets/tokens, UUIDs, serial numbers, and MAC addresses
+(consistently mapped to \fB<mac-N>\fR tokens).
+.SH OPTIONS
+.TP
+.BR \-o ", " \-\-output " " \fIPATH\fR
+Write the zip archive to \fIPATH\fR (or into \fIPATH\fR if it is a directory).
+Defaults to \fB./forest-report-YYYYMMDD-HHMMSS.zip\fR.
+.TP
+.B \-\-include\-backtraces
+Include \fBcoredumpctl info\fR backtraces for recent Forest or Biome crashes.
+By default only \fBcoredumpctl list\fR metadata is collected.
+.TP
+.B \-\-no\-redact
+Disable automatic privacy redaction.
+.TP
+.BR \-\-timeout " " \fISECONDS\fR
+Maximum seconds to wait for each diagnostic command (default: 5).
+.TP
+.B \-\-print\-summary
+Print the generated \fBreport.md\fR summary to stdout in addition to the
+archive path.
+.SH SEE ALSO
+.BR forest (1),
+.BR forest-session (1),
+.BR forest-settings (1)

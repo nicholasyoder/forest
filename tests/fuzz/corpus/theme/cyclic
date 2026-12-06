@@ -1,0 +1,4 @@
+[General]
+parent_themes=fuzz-parent,fuzz-theme
+[General]
+parent_themes=fuzz-theme

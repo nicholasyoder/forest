@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "hardwarepage.h"
+#include "diagnosticreport.h"
 
+#include <QCheckBox>
 #include <QClipboard>
 #include <QGuiApplication>
 #include <QHBoxLayout>
@@ -139,12 +141,17 @@ void HardwarePage::load_hardware() {
     current_info = HardwareInfo::collect_full();
     const HardwareInfo &info = current_info;
 
-    // Action bar: refresh and copy plain-text report.
+    // Action bar: refresh, redaction toggle, copy report, and diagnostic zip bundle.
     QWidget *toolbar = new QWidget;
     toolbar->setObjectName("hardwareToolbar");
     QHBoxLayout *tb_layout = new QHBoxLayout(toolbar);
     tb_layout->setContentsMargins(0, 0, 0, 0);
     tb_layout->setSpacing(8);
+
+    QCheckBox *redact_cb = new QCheckBox("Redact personal info");
+    redact_cb->setChecked(true);
+    redact_cb->setToolTip("Replace host name, MAC addresses, and UUIDs when copying the hardware report");
+    tb_layout->addWidget(redact_cb);
     tb_layout->addStretch(1);
 
     QPushButton *refresh_btn = new QPushButton(QIcon::fromTheme("view-refresh"), "Refresh");
@@ -152,9 +159,9 @@ void HardwarePage::load_hardware() {
     tb_layout->addWidget(refresh_btn);
 
     QPushButton *copy_btn = new QPushButton(QIcon::fromTheme("edit-copy"), "Copy Report");
-    connect(copy_btn, &QPushButton::clicked, copy_btn, [this, copy_btn] {
+    connect(copy_btn, &QPushButton::clicked, copy_btn, [this, copy_btn, redact_cb] {
         if (QClipboard *cb = QGuiApplication::clipboard())
-            cb->setText(current_info.to_plain_text(FOREST_VERSION));
+            cb->setText(current_info.to_plain_text(FOREST_VERSION, redact_cb->isChecked()));
         copy_btn->setText("Copied");
         QPointer<QPushButton> safe_btn(copy_btn);
         QTimer::singleShot(1500, copy_btn, [safe_btn] {
@@ -163,6 +170,12 @@ void HardwarePage::load_hardware() {
         });
     });
     tb_layout->addWidget(copy_btn);
+
+    QPushButton *bundle_btn = new QPushButton(QIcon::fromTheme("document-save"), "Save Diagnostic Bundle...");
+    connect(bundle_btn, &QPushButton::clicked, bundle_btn, [bundle_btn] {
+        diagnosticreport::saveBundle(bundle_btn->window(), bundle_btn);
+    });
+    tb_layout->addWidget(bundle_btn);
     settings_item->add_child(new settings_widget("", "", toolbar, true));
 
     // Machine

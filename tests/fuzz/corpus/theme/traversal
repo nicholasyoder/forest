@@ -1,0 +1,5 @@
+[General]
+parent_themes=../../etc,a/b,.,..
+[Palette]
+window=notacolor
+highlight=#ffffff
