@@ -3,6 +3,7 @@
 #include "giomountprovider.h"
 #include "mountauthdialog.h"
 #include "sshfsmountprovider.h"
+#include "transferlock.h"
 
 #include <QDBusArgument>
 #include <QDBusConnection>
@@ -383,6 +384,7 @@ struct GioMountProvider::Impl {
         QString op;
         GCancellable *cancellable = nullptr;
         GMountOperation *mountOp = nullptr;
+        mounts::TransferLock transferLock;
 
         ~OpContext() {
             if (cancellable)
@@ -496,7 +498,31 @@ struct GioMountProvider::Impl {
         static_cast<GioMountProvider *>(userData)->scheduleRefresh();
     }
 
-    OpContext *startOp(GioMountProvider *provider, const QString &id, const QString &op, bool needMountOp) {
+    static QStringList mountPathsForDrive(GDrive *drv, const QString &fallbackPath) {
+        QStringList paths;
+        if (!fallbackPath.isEmpty())
+            paths.append(fallbackPath);
+        if (!drv)
+            return paths;
+        GList *vols = g_drive_get_volumes(drv);
+        for (GList *l = vols; l; l = l->next) {
+            GMount *m = g_volume_get_mount(G_VOLUME(l->data));
+            if (!m)
+                continue;
+            if (GFile *root = g_mount_get_root(m)) {
+                const QString path = takeGString(g_file_get_path(root));
+                if (!path.isEmpty() && !paths.contains(path))
+                    paths.append(path);
+                g_object_unref(root);
+            }
+            g_object_unref(m);
+        }
+        g_list_free_full(vols, g_object_unref);
+        return paths;
+    }
+
+    OpContext *startOp(GioMountProvider *provider, const QString &id, const QString &op,
+                       bool needMountOp, mounts::TransferLock transferLock = {}) {
         auto *ctx = new OpContext;
         ctx->provider = provider;
         ctx->id = id;
@@ -505,6 +531,7 @@ struct GioMountProvider::Impl {
         activeCancellables.insert(ctx->cancellable);
         if (needMountOp)
             ctx->mountOp = createMountOperation();
+        ctx->transferLock = std::move(transferLock);
         provider->setBusy(id, true);
         return ctx;
     }
@@ -1272,8 +1299,16 @@ void GioMountProvider::unmount(const QString &id) {
     if (it == d->entries.end() || !it->mnt || m_busyIds.contains(id))
         return;
 
+    bool busy = false;
+    mounts::TransferLock lock = mounts::TransferLock::tryExclusiveForMount(it->item.mountPath, &busy);
+    if (busy) {
+        emit operationFinished(id, QStringLiteral("unmount"), false,
+                               tr("Cannot unmount while a file transfer is in progress."));
+        return;
+    }
+
     d->dropJustMounted(id);
-    auto *ctx = d->startOp(this, id, QStringLiteral("unmount"), true);
+    auto *ctx = d->startOp(this, id, QStringLiteral("unmount"), true, std::move(lock));
     g_mount_unmount_with_operation(it->mnt, G_MOUNT_UNMOUNT_NONE, ctx->mountOp, ctx->cancellable,
                                    Impl::onMountUnmountDone, ctx);
 }
@@ -1283,30 +1318,48 @@ void GioMountProvider::eject(const QString &id) {
     if (it == d->entries.end() || m_busyIds.contains(id))
         return;
 
+    const bool wholeDrive = it->drv && (g_drive_can_stop(it->drv) || g_drive_can_eject(it->drv));
+    const QStringList paths = wholeDrive
+        ? Impl::mountPathsForDrive(it->drv, it->item.mountPath)
+        : (it->item.mountPath.isEmpty() ? QStringList{} : QStringList{it->item.mountPath});
+
+    bool busy = false;
+    mounts::TransferLock lock = mounts::TransferLock::tryExclusiveForMounts(paths, &busy);
+    if (busy) {
+        emit operationFinished(id, QStringLiteral("eject"), false,
+                               tr("Cannot eject while a file transfer is in progress."));
+        return;
+    }
+
     // Prefer Drive.Stop (UDisks2 Drive.PowerOff) for USB drives so all partitions unmount and power down.
     if (it->drv && g_drive_can_stop(it->drv)) {
-        auto *ctx = d->startOp(this, id, QStringLiteral("eject"), true);
+        auto *ctx = d->startOp(this, id, QStringLiteral("eject"), true, std::move(lock));
         g_drive_stop(it->drv, G_MOUNT_UNMOUNT_NONE, ctx->mountOp, ctx->cancellable,
                      Impl::onDriveStopDone, ctx);
         return;
     }
     if (it->mnt && g_mount_can_eject(it->mnt)) {
-        auto *ctx = d->startOp(this, id, QStringLiteral("eject"), true);
+        auto *ctx = d->startOp(this, id, QStringLiteral("eject"), true, std::move(lock));
         g_mount_eject_with_operation(it->mnt, G_MOUNT_UNMOUNT_NONE, ctx->mountOp, ctx->cancellable,
                                      Impl::onMountEjectDone, ctx);
         return;
     }
     if (it->vol && g_volume_can_eject(it->vol)) {
-        auto *ctx = d->startOp(this, id, QStringLiteral("eject"), true);
+        auto *ctx = d->startOp(this, id, QStringLiteral("eject"), true, std::move(lock));
         g_volume_eject_with_operation(it->vol, G_MOUNT_UNMOUNT_NONE, ctx->mountOp, ctx->cancellable,
                                       Impl::onVolumeEjectDone, ctx);
         return;
     }
     if (it->drv && g_drive_can_eject(it->drv)) {
-        auto *ctx = d->startOp(this, id, QStringLiteral("eject"), true);
+        auto *ctx = d->startOp(this, id, QStringLiteral("eject"), true, std::move(lock));
         g_drive_eject_with_operation(it->drv, G_MOUNT_UNMOUNT_NONE, ctx->mountOp, ctx->cancellable,
                                      Impl::onDriveEjectDone, ctx);
         return;
     }
-    unmount(id);
+    if (!it->mnt)
+        return;
+    d->dropJustMounted(id);
+    auto *ctx = d->startOp(this, id, QStringLiteral("unmount"), true, std::move(lock));
+    g_mount_unmount_with_operation(it->mnt, G_MOUNT_UNMOUNT_NONE, ctx->mountOp, ctx->cancellable,
+                                   Impl::onMountUnmountDone, ctx);
 }

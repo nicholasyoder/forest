@@ -168,6 +168,7 @@ SshfsMountProvider::~SshfsMountProvider() {
         }
     }
     m_runningProcs.clear();
+    m_opLocks.clear();
 
     if (m_mountInfoNotifier) {
         m_mountInfoNotifier->setEnabled(false);
@@ -395,6 +396,7 @@ void SshfsMountProvider::setBusy(const QString &id, bool busy) {
 void SshfsMountProvider::finishOp(const QString &id, const QString &op, bool ok, const QString &error) {
     m_busyIds.remove(id);
     m_runningProcs.remove(id);
+    m_opLocks.erase(id);
     refreshMountInfo(true);
     emit operationFinished(id, op, ok, error);
 }
@@ -521,6 +523,14 @@ void SshfsMountProvider::unmount(const QString &id) {
     }
 
     const QString mountPath = it->item.mountPath;
+    bool busy = false;
+    mounts::TransferLock lock = mounts::TransferLock::tryExclusiveForMount(mountPath, &busy);
+    if (busy) {
+        emit operationFinished(id, QStringLiteral("unmount"), false,
+                               tr("Cannot unmount while a file transfer is in progress."));
+        return;
+    }
+
     QString fusermount = QStandardPaths::findExecutable(QStringLiteral("fusermount3"));
     if (fusermount.isEmpty())
         fusermount = QStandardPaths::findExecutable(QStringLiteral("fusermount"));
@@ -537,6 +547,7 @@ void SshfsMountProvider::unmount(const QString &id) {
     proc->setStandardInputFile(QProcess::nullDevice());
     proc->setProcessChannelMode(QProcess::MergedChannels);
 
+    m_opLocks[id] = std::move(lock);
     m_runningProcs.insert(id, proc);
     setBusy(id, true);
 

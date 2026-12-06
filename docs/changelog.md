@@ -3,6 +3,7 @@ Changelog
 ============
 
 * Unreleased
+  - Stage all file copies atomically with durable flushes, swap folders over replaced files without deleting the target first, and block ejecting or unmounting drives while a Forest file transfer is in progress
   - Fix screen and window captures on rotated or flipped monitors, fractional-scale region crops, and mid-capture resizes; screenshots now save atomically with private (`0600`) permissions and show a thumbnail with an Open action in their notification
   - Paint a contrasting blurred shadow behind the login and lock screen clock so it stays legible over any wallpaper in both light and dark themes
   - Harden the session manager and lock screen: `forest-session` no longer drops on Wayland disconnects, starts `forest-session.target` only after `WAYLAND_DISPLAY` and `DISPLAY` are exported without clobbering another active VT's session, and `forest-lockscreen` disables core dumps and ptrace

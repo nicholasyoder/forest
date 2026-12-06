@@ -2,6 +2,7 @@
 
 #include "fileops.h"
 #include "filejob.h"
+#include "transferlock.h"
 
 #include <QCheckBox>
 #include <QClipboard>
@@ -21,8 +22,13 @@
 #include <QVBoxLayout>
 
 #include <algorithm>
+#include <cerrno>
+#include <cstdlib>
+#include <cstring>
+#include <fcntl.h>
 #include <functional>
 #include <sys/stat.h>
+#include <unistd.h>
 
 namespace fileops {
 namespace {
@@ -304,16 +310,87 @@ QString uniquePath(const QString &dir, const QString &name, const QString &tag)
 
 bool installLauncher(const QString &src, const QString &destDir)
 {
-    QString dest = destDir + QLatin1Char('/') + QFileInfo(src).fileName();
+    mounts::TransferLock lock;
+    lock.holdForPaths({src, destDir});
+
+    const QString fileName = QFileInfo(src).fileName();
+    QString dest = destDir + QLatin1Char('/') + fileName;
     if (QFileInfo::exists(dest) || QFileInfo(dest).isSymLink())
-        dest = uniquePath(destDir, QFileInfo(src).fileName(), QStringLiteral("copy"));
-    QFile f(src);
-    if (!f.copy(dest)) {
-        showErrors(QStringLiteral("Couldn't add the launcher to the desktop."), {dest + QStringLiteral(": ") + f.errorString()});
+        dest = uniquePath(destDir, fileName, QStringLiteral("copy"));
+
+    QFile in(src);
+    if (!in.open(QIODevice::ReadOnly)) {
+        showErrors(QStringLiteral("Couldn't add the launcher to the desktop."),
+                   {src + QStringLiteral(": ") + in.errorString()});
         return false;
     }
-    QFile d(dest);
-    d.setPermissions(d.permissions() | QFileDevice::ExeOwner);
+
+    QByteArray base = QFile::encodeName(QFileInfo(dest).fileName());
+    if (base.size() > 200)
+        base.truncate(200);
+    QByteArray tmpl = QFile::encodeName(destDir) + "/." + base + ".XXXXXX";
+    const int fd = ::mkostemp(tmpl.data(), O_CLOEXEC);
+    if (fd < 0) {
+        showErrors(QStringLiteral("Couldn't add the launcher to the desktop."),
+                   {dest + QStringLiteral(": ") + QString::fromLocal8Bit(std::strerror(errno))});
+        return false;
+    }
+
+    const QByteArray bytes = in.readAll();
+    if (in.error() != QFileDevice::NoError) {
+        ::close(fd);
+        ::unlink(tmpl.constData());
+        showErrors(QStringLiteral("Couldn't add the launcher to the desktop."),
+                   {src + QStringLiteral(": ") + in.errorString()});
+        return false;
+    }
+
+    qint64 written = 0;
+    while (written < bytes.size()) {
+        const ssize_t n = ::write(fd, bytes.constData() + written, size_t(bytes.size() - written));
+        if (n < 0) {
+            if (errno == EINTR)
+                continue;
+            const QString why = QString::fromLocal8Bit(std::strerror(errno));
+            ::close(fd);
+            ::unlink(tmpl.constData());
+            showErrors(QStringLiteral("Couldn't add the launcher to the desktop."),
+                       {dest + QStringLiteral(": ") + why});
+            return false;
+        }
+        written += n;
+    }
+
+    if (::fdatasync(fd) != 0 && errno != EINVAL && errno != EROFS) {
+        const QString why = QString::fromLocal8Bit(std::strerror(errno));
+        ::close(fd);
+        ::unlink(tmpl.constData());
+        showErrors(QStringLiteral("Couldn't add the launcher to the desktop."),
+                   {dest + QStringLiteral(": ") + why});
+        return false;
+    }
+
+    struct stat srcSt {};
+    const mode_t mode = (::stat(QFile::encodeName(src).constData(), &srcSt) == 0 ? (srcSt.st_mode & 0777) : 0644) | S_IXUSR;
+    (void)::fchmod(fd, mode);
+    ::close(fd);
+
+    const QByteArray dstEnc = QFile::encodeName(dest);
+    int rc = ::renameat2(AT_FDCWD, tmpl.constData(), AT_FDCWD, dstEnc.constData(), RENAME_NOREPLACE);
+    if (rc != 0 && (errno == EINVAL || errno == ENOSYS))
+        rc = ::rename(tmpl.constData(), dstEnc.constData());
+    if (rc != 0) {
+        const QString why = QString::fromLocal8Bit(std::strerror(errno));
+        ::unlink(tmpl.constData());
+        showErrors(QStringLiteral("Couldn't add the launcher to the desktop."),
+                   {dest + QStringLiteral(": ") + why});
+        return false;
+    }
+    const int dirFd = ::open(QFile::encodeName(destDir).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (dirFd >= 0) {
+        (void)::fsync(dirFd);
+        ::close(dirFd);
+    }
     return true;
 }
 
