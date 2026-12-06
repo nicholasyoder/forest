@@ -5,12 +5,15 @@
 
 #include "mountprovider.h"
 #include "mountsconfig.h"
+#include "transferlock.h"
 
 #include <QHash>
 #include <QList>
 #include <QSet>
 #include <QString>
 #include <QStringList>
+
+#include <map>
 
 class QProcess;
 class QSocketNotifier;
@@ -67,6 +70,7 @@ private:
     QStringList m_order;
     QSet<QString> m_busyIds;
     QHash<QString, QProcess *> m_runningProcs;
+    std::map<QString, mounts::TransferLock> m_opLocks;
 };
 
 #endif // SSHFSMOUNTPROVIDER_H

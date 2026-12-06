@@ -2,6 +2,7 @@
 
 #include "filejob.h"
 #include "fileops.h"
+#include "transferlock.h"
 
 #include <QAtomicInt>
 #include <QDateTime>
@@ -16,6 +17,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
 #include <optional>
@@ -61,6 +63,50 @@ bool sameEntry(const QFileInfo &a, const QFileInfo &b)
     return a.fileName() == b.fileName() && sameDir(a.absolutePath(), b.absolutePath());
 }
 
+// Hidden sibling template for mkostemp/mkdtemp; keeps the temp on dst's filesystem.
+QByteArray siblingTempTemplate(const QString &dst)
+{
+    const QFileInfo d(dst);
+    // Cap the name prefix so the full component stays within NAME_MAX (255 bytes).
+    QByteArray base = QFile::encodeName(d.fileName());
+    if (base.size() > 200)
+        base.truncate(200);
+    return QFile::encodeName(d.absolutePath()) + "/." + base + ".XXXXXX";
+}
+
+void syncDir(const QString &dirPath)
+{
+    const int fd = ::open(QFile::encodeName(dirPath).constData(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (fd >= 0) {
+        (void)::fsync(fd);
+        ::close(fd);
+    }
+}
+
+void syncFsForPath(const QString &path)
+{
+    const int fd = ::open(QFile::encodeName(path).constData(), O_RDONLY | O_CLOEXEC);
+    if (fd >= 0) {
+        (void)::syncfs(fd);
+        ::close(fd);
+    }
+}
+
+mode_t qtPermissionsToMode(QFileDevice::Permissions p)
+{
+    mode_t m = 0;
+    if (p & QFileDevice::ReadOwner)  m |= S_IRUSR;
+    if (p & QFileDevice::WriteOwner) m |= S_IWUSR;
+    if (p & QFileDevice::ExeOwner)   m |= S_IXUSR;
+    if (p & QFileDevice::ReadGroup)  m |= S_IRGRP;
+    if (p & QFileDevice::WriteGroup) m |= S_IWGRP;
+    if (p & QFileDevice::ExeGroup)   m |= S_IXGRP;
+    if (p & QFileDevice::ReadOther)  m |= S_IROTH;
+    if (p & QFileDevice::WriteOther) m |= S_IWOTH;
+    if (p & QFileDevice::ExeOther)   m |= S_IXOTH;
+    return m;
+}
+
 class QtFileJob : public FileJob
 {
 public:
@@ -102,10 +148,24 @@ public:
 
 private:
     enum Result { Ok, Partial, Failed }; // ordered by severity; Partial = skipped or cancelled
-    enum class Plan { Write, Replace, Merge, Skip, Fail, Done }; // Replace: dst is a non-folder to swap atomically
+    enum class Plan {
+        Write,          // dst does not exist
+        Replace,        // dst is a non-folder to overwrite atomically with a non-folder
+        ReplaceWithDir, // dst is a non-folder to swap atomically with a folder
+        Merge,          // both src and dst are folders
+        Skip,
+        Fail,
+        Done
+    };
 
     void run()
     {
+        mounts::TransferLock transferLock;
+        QStringList lockPaths = m_sources;
+        if ((op() == Op::Copy || op() == Op::Move) && !m_destDir.isEmpty())
+            lockPaths << m_destDir;
+        transferLock.holdForPaths(lockPaths);
+
         scan();
         emit progress(m_done, m_total, QString());
         for (const QString &src : m_sources) {
@@ -118,6 +178,10 @@ private:
             case Op::Trash: trashOne(src); break;
             }
         }
+
+        // Flush destination filesystem before releasing the transfer lock so an immediate eject sees durable data.
+        if (m_wroteToDest && !m_destDir.isEmpty())
+            syncFsForPath(m_destDir);
     }
 
     bool cancelled() const { return m_cancel.loadRelaxed(); }
@@ -216,9 +280,8 @@ private:
                 fail(src, QStringLiteral("a folder with the same name already exists"));
                 return Plan::Fail;
             }
-            // A folder can't be renamed over a file, so that case still removes first.
             if (srcIsDir)
-                return removeEntry(dst, false) ? Plan::Write : Plan::Fail;
+                return Plan::ReplaceWithDir;
             return Plan::Replace;
         }
         return Plan::Fail;
@@ -241,7 +304,7 @@ private:
             m_failed << src;
     }
 
-    Result copyEntry(const QString &src, QString dst)
+    Result copyEntry(const QString &src, QString dst, bool insideStagedDir = false)
     {
         if (cancelled())
             return Partial;
@@ -250,85 +313,213 @@ private:
         case Plan::Skip: return Partial;
         case Plan::Fail: return Failed;
         case Plan::Done: return Ok;
-        case Plan::Write: case Plan::Merge: return copyPrepared(src, dst, false);
-        case Plan::Replace: return copyPrepared(src, dst, true);
+        case Plan::Write: return copyPrepared(src, dst, Plan::Write, insideStagedDir);
+        case Plan::Merge: return copyPrepared(src, dst, Plan::Merge, insideStagedDir);
+        case Plan::Replace: return copyPrepared(src, dst, Plan::Replace, insideStagedDir);
+        case Plan::ReplaceWithDir: return copyPrepared(src, dst, Plan::ReplaceWithDir, insideStagedDir);
         }
         return Failed;
     }
 
-    // dst is settled; replace: it exists as a non-folder and is swapped in only on success.
-    Result copyPrepared(const QString &src, const QString &dst, bool replace)
+    // dst is settled; Replace / ReplaceWithDir swap a staged temp into dst only on success.
+    Result copyPrepared(const QString &src, const QString &dst, Plan plan, bool insideStagedDir = false)
     {
         const QFileInfo fi(src);
-        if (fi.isSymLink()) {
-            const QString tmp = replace ? tempSibling(dst) : dst;
-            if (!QFile::link(fi.readSymLink(), tmp))
-                return fail(dst, QStringLiteral("couldn't create link"));
-            return replace ? commitReplace(tmp, dst) : Ok;
-        }
+        if (fi.isSymLink())
+            return copySymlink(fi, dst, plan == Plan::Replace);
         if (fi.isDir())
-            return copyDir(src, dst, fi);
+            return copyDir(src, dst, fi, plan, insideStagedDir);
         if (!fi.isFile())
             return fail(src, QStringLiteral("special files can't be copied"));
-        return copyFile(src, dst, fi, replace);
+        return copyFile(src, dst, fi, plan == Plan::Replace);
     }
 
-    // Hidden temp name next to dst, so the final rename stays on one filesystem.
-    static QString tempSibling(const QString &dst)
+    // Stages a symlink in a mkdtemp sibling dir, then commits it into dst.
+    Result copySymlink(const QFileInfo &fi, const QString &dst, bool replace)
     {
-        const QFileInfo d(dst);
-        QString p;
-        for (int i = 0; entryExists(QFileInfo(p = d.absolutePath() + QStringLiteral("/.%1.%2.part").arg(d.fileName()).arg(i))); ++i) {}
-        return p;
+        QByteArray tmpl = siblingTempTemplate(dst);
+        if (!::mkdtemp(tmpl.data()))
+            return fail(dst, QString::fromLocal8Bit(std::strerror(errno)));
+        const QByteArray linkPath = tmpl + "/link";
+        const QByteArray target = QFile::encodeName(fi.readSymLink());
+        if (::symlink(target.constData(), linkPath.constData()) != 0) {
+            const QString why = QString::fromLocal8Bit(std::strerror(errno));
+            ::rmdir(tmpl.constData());
+            return fail(dst, why);
+        }
+        const Result r = commitStaged(linkPath, dst, replace);
+        ::rmdir(tmpl.constData());
+        if (r == Ok)
+            m_wroteToDest = true;
+        return r;
     }
 
-    Result commitReplace(const QString &tmp, const QString &dst)
+    Result commitStaged(const QByteArray &tmp, const QString &dst, bool replace)
     {
-        const QByteArray t = QFile::encodeName(tmp), d = QFile::encodeName(dst);
-        if (::rename(t.constData(), d.constData()) == 0)
+        const QByteArray d = QFile::encodeName(dst);
+        int rc = 0;
+        if (replace) {
+            rc = ::rename(tmp.constData(), d.constData());
+        } else {
+            rc = ::renameat2(AT_FDCWD, tmp.constData(), AT_FDCWD, d.constData(), RENAME_NOREPLACE);
+            if (rc != 0 && (errno == EINVAL || errno == ENOSYS))
+                rc = ::rename(tmp.constData(), d.constData());
+        }
+        if (rc == 0) {
+            syncDir(QFileInfo(dst).absolutePath());
             return Ok;
+        }
         const QString why = QString::fromLocal8Bit(std::strerror(errno));
-        ::unlink(t.constData());
+        ::unlink(tmp.constData());
         return fail(dst, why);
     }
 
-    Result copyDir(const QString &src, const QString &dst, const QFileInfo &fi)
+    // Atomically swaps a directory into dst (currently a non-directory) via RENAME_EXCHANGE,
+    // then removes the old non-directory now sitting at dirPath.
+    Result swapDirOverFile(const QString &dirPath, const QString &dst)
     {
-        // Merging into an existing folder keeps its mode; a new one starts private.
-        const bool created = !QFileInfo(dst).isDir();
-        if (created && ::mkdir(QFile::encodeName(dst).constData(), 0700) != 0)
-            return fail(dst, QStringLiteral("couldn't create folder"));
+        const QByteArray s = QFile::encodeName(dirPath), d = QFile::encodeName(dst);
+        if (::renameat2(AT_FDCWD, s.constData(), AT_FDCWD, d.constData(), RENAME_EXCHANGE) == 0) {
+            syncDir(QFileInfo(dst).absolutePath());
+            m_wroteToDest = true;
+            if (::unlink(s.constData()) != 0 && errno != ENOENT)
+                return fail(dirPath, QString::fromLocal8Bit(std::strerror(errno)));
+            return Ok;
+        }
+        if (errno == EINVAL || errno == ENOSYS || errno == EOPNOTSUPP) {
+            // Filesystem lacks RENAME_EXCHANGE (e.g. FAT/FUSE): move the old file aside so it can be restored on failure.
+            QByteArray backup = siblingTempTemplate(dst);
+            const int bfd = ::mkostemp(backup.data(), O_CLOEXEC);
+            if (bfd < 0)
+                return fail(dst, QString::fromLocal8Bit(std::strerror(errno)));
+            ::close(bfd);
+            if (::rename(d.constData(), backup.constData()) != 0) {
+                const QString why = QString::fromLocal8Bit(std::strerror(errno));
+                ::unlink(backup.constData());
+                return fail(dst, why);
+            }
+            if (::rename(s.constData(), d.constData()) != 0) {
+                const QString why = QString::fromLocal8Bit(std::strerror(errno));
+                (void)::rename(backup.constData(), d.constData());
+                return fail(dst, why);
+            }
+            syncDir(QFileInfo(dst).absolutePath());
+            ::unlink(backup.constData());
+            m_wroteToDest = true;
+            return Ok;
+        }
+        return fail(dst, QString::fromLocal8Bit(std::strerror(errno)));
+    }
+
+    // Copies src directory into dst. Stages new or file-replacing directories in a
+    // mkdtemp sibling so partial trees never appear at dst, then commits or swaps atomically.
+    Result copyDir(const QString &src, const QString &dst, const QFileInfo &fi, Plan plan, bool insideStagedDir)
+    {
+        const bool stageDir = (plan == Plan::ReplaceWithDir) || (plan == Plan::Write && !insideStagedDir);
+        if (!stageDir) {
+            if (plan == Plan::Write && ::mkdir(QFile::encodeName(dst).constData(), 0700) != 0)
+                return fail(dst, QString::fromLocal8Bit(std::strerror(errno)));
+            if (plan == Plan::Write)
+                m_wroteToDest = true;
+            Result r = copyDirChildren(src, dst, insideStagedDir);
+            if (plan == Plan::Write) {
+                QFile::setPermissions(dst, fi.permissions());
+                syncDir(dst);
+            }
+            return r;
+        }
+
+        QByteArray tmpl = siblingTempTemplate(dst);
+        if (!::mkdtemp(tmpl.data()))
+            return fail(dst, QString::fromLocal8Bit(std::strerror(errno)));
+        const QString staged = QFile::decodeName(tmpl);
+        Result r = copyDirChildren(src, staged, true);
+        if (r != Ok) {
+            cleanupTree(staged);
+            return r;
+        }
+        // After the children, so a read-only source folder doesn't block them.
+        QFile::setPermissions(staged, fi.permissions());
+        syncDir(staged);
+        if (plan == Plan::ReplaceWithDir) {
+            const Result swapResult = swapDirOverFile(staged, dst);
+            if (swapResult != Ok && isRealDir(QFileInfo(staged)))
+                cleanupTree(staged);
+            return swapResult;
+        }
+        const Result commitResult = commitStagedDir(tmpl, dst);
+        if (commitResult != Ok)
+            cleanupTree(staged);
+        else
+            m_wroteToDest = true;
+        return commitResult;
+    }
+
+    Result commitStagedDir(const QByteArray &tmp, const QString &dst)
+    {
+        const QByteArray d = QFile::encodeName(dst);
+        int rc = ::renameat2(AT_FDCWD, tmp.constData(), AT_FDCWD, d.constData(), RENAME_NOREPLACE);
+        if (rc != 0 && (errno == EINVAL || errno == ENOSYS))
+            rc = ::rename(tmp.constData(), d.constData());
+        if (rc == 0) {
+            syncDir(QFileInfo(dst).absolutePath());
+            return Ok;
+        }
+        return fail(dst, QString::fromLocal8Bit(std::strerror(errno)));
+    }
+
+    Result copyDirChildren(const QString &src, const QString &dst, bool insideStagedDir)
+    {
         Result r = Ok;
         for (const QString &name : QDir(src).entryList(AllEntries)) {
             if (cancelled())
                 return Partial;
-            r = std::max(r, copyEntry(src + QLatin1Char('/') + name, dst + QLatin1Char('/') + name));
+            r = std::max(r, copyEntry(src + QLatin1Char('/') + name, dst + QLatin1Char('/') + name, insideStagedDir));
         }
-        // After the children, so a read-only source folder doesn't block them.
-        if (created)
-            QFile::setPermissions(dst, fi.permissions());
         return r;
+    }
+
+    // Best-effort cleanup of a staged temp directory (including read-only subdirs) without polluting m_errors.
+    static void cleanupTree(const QString &path)
+    {
+        const QByteArray enc = QFile::encodeName(path);
+        const QFileInfo fi(path);
+        if (isRealDir(fi)) {
+            (void)::chmod(enc.constData(), 0700);
+            for (const QString &name : QDir(path).entryList(AllEntries))
+                cleanupTree(path + QLatin1Char('/') + name);
+            ::rmdir(enc.constData());
+        } else {
+            ::unlink(enc.constData());
+        }
     }
 
     Result copyFile(const QString &src, const QString &finalDst, const QFileInfo &fi, bool replace)
     {
-        const QString dst = replace ? tempSibling(finalDst) : finalDst;
-        QFile in(src), out;
+        QFile in(src);
         if (!in.open(QIODevice::ReadOnly))
             return fail(src, in.errorString());
-        // Owner-only until the data is in; final mode is set at the end.
-        const int fd = ::open(QFile::encodeName(dst).constData(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600);
+
+        // Stage every copy via mkostemp (0600, O_CLOEXEC) so partial writes are never visible at finalDst.
+        QByteArray tmpl = siblingTempTemplate(finalDst);
+        const int fd = ::mkostemp(tmpl.data(), O_CLOEXEC);
         if (fd < 0)
-            return fail(dst, QString::fromLocal8Bit(std::strerror(errno)));
-        out.setFileName(dst);
-        if (!out.open(fd, QIODevice::WriteOnly | QIODevice::Unbuffered, QFileDevice::AutoCloseHandle))
-            return fail(dst, out.errorString());
+            return fail(finalDst, QString::fromLocal8Bit(std::strerror(errno)));
+        const QString staged = QFile::decodeName(tmpl);
+
+        QFile out;
+        out.setFileName(staged);
+        if (!out.open(fd, QIODevice::WriteOnly | QIODevice::Unbuffered, QFileDevice::AutoCloseHandle)) {
+            ::close(fd);
+            ::unlink(tmpl.constData());
+            return fail(finalDst, out.errorString());
+        }
 
         QByteArray buf(ChunkSize, Qt::Uninitialized);
         for (;;) {
             if (cancelled()) {
                 out.close();
-                ::unlink(QFile::encodeName(dst).constData());
+                ::unlink(tmpl.constData());
                 return Partial;
             }
             const qint64 n = in.read(buf.data(), buf.size());
@@ -336,22 +527,34 @@ private:
                 break;
             if (n < 0) {
                 out.close();
-                ::unlink(QFile::encodeName(dst).constData());
+                ::unlink(tmpl.constData());
                 return fail(src, in.errorString());
             }
             if (out.write(buf.constData(), n) != n) {
                 const QString why = out.errorString();
                 out.close();
-                ::unlink(QFile::encodeName(dst).constData());
-                return fail(dst, why);
+                ::unlink(tmpl.constData());
+                return fail(finalDst, why);
             }
             m_done += n;
             report(fi.fileName());
         }
-        out.setPermissions(fi.permissions());
+
+        // Flush data to storage before exposing the file at finalDst; ignore EINVAL/EROFS on special filesystems.
+        if (::fdatasync(fd) != 0 && errno != EINVAL && errno != EROFS) {
+            const QString why = QString::fromLocal8Bit(std::strerror(errno));
+            out.close();
+            ::unlink(tmpl.constData());
+            return fail(finalDst, why);
+        }
+        (void)::fchmod(fd, qtPermissionsToMode(fi.permissions()));
         out.setFileTime(fi.lastModified(), QFileDevice::FileModificationTime);
         out.close();
-        return replace ? commitReplace(dst, finalDst) : Ok;
+
+        const Result r = commitStaged(tmpl, finalDst, replace);
+        if (r == Ok)
+            m_wroteToDest = true;
+        return r;
     }
 
     void moveTop(const QString &src)
@@ -380,7 +583,7 @@ private:
         case Plan::Skip: return Partial;
         case Plan::Fail: return Failed;
         case Plan::Done: return Ok;
-        case Plan::Write: case Plan::Replace: break;
+        case Plan::Write: case Plan::Replace: case Plan::ReplaceWithDir: break;
         case Plan::Merge: {
             Result r = Ok;
             for (const QString &name : QDir(src).entryList(AllEntries)) {
@@ -396,19 +599,44 @@ private:
 
         // QDir::rename hides errno, and QFile::rename silently falls back to an uncancellable copy.
         const QByteArray s = QFile::encodeName(src), d = QFile::encodeName(dst);
-        int rc = ::renameat2(AT_FDCWD, s.constData(), AT_FDCWD, d.constData(), RENAME_NOREPLACE);
-        if (plan == Plan::Replace)
+        int rc = 0;
+        if (plan == Plan::ReplaceWithDir) {
+            // Same-FS atomic swap of a folder over a non-folder; cross-FS returns EXDEV below.
+            rc = ::renameat2(AT_FDCWD, s.constData(), AT_FDCWD, d.constData(), RENAME_EXCHANGE);
+            if (rc == 0) {
+                syncDir(QFileInfo(dst).absolutePath());
+                m_wroteToDest = true;
+                if (::unlink(s.constData()) != 0 && errno != ENOENT)
+                    return fail(src, QString::fromLocal8Bit(std::strerror(errno)));
+                report(fi.fileName());
+                return Ok;
+            }
+            if (errno == EINVAL || errno == ENOSYS || errno == EOPNOTSUPP) {
+                // Filesystem lacks RENAME_EXCHANGE: if same device, swap via a backup sibling.
+                if (sameDevice(src, QFileInfo(dst).absolutePath())) {
+                    const Result r = swapDirOverFile(src, dst);
+                    if (r == Ok)
+                        report(fi.fileName());
+                    return r;
+                }
+                errno = EXDEV;
+            }
+        } else if (plan == Plan::Replace) {
             rc = ::rename(s.constData(), d.constData()); // atomic over the old file
-        else if (rc != 0 && errno == EINVAL) // filesystem without RENAME_NOREPLACE; dst was checked above
-            rc = ::rename(s.constData(), d.constData());
+        } else {
+            rc = ::renameat2(AT_FDCWD, s.constData(), AT_FDCWD, d.constData(), RENAME_NOREPLACE);
+            if (rc != 0 && (errno == EINVAL || errno == ENOSYS))
+                rc = ::rename(s.constData(), d.constData());
+        }
         if (rc == 0) {
+            m_wroteToDest = true;
             report(fi.fileName());
             return Ok;
         }
         if (errno != EXDEV)
             return fail(src, QString::fromLocal8Bit(std::strerror(errno)));
 
-        const Result r = copyPrepared(src, dst, plan == Plan::Replace);
+        const Result r = copyPrepared(src, dst, plan);
         if (r != Ok)
             return r;
         if (removeEntry(src, false))
@@ -464,6 +692,7 @@ private:
     qint64 m_done = 0, m_total = 0;
     QElapsedTimer m_tick;
     std::optional<Resolution> m_remembered;
+    bool m_wroteToDest = false;
 
     QAtomicInt m_cancel;
     QSemaphore m_reply;

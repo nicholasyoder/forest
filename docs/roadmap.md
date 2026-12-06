@@ -14,12 +14,6 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 
 ## 0.14.0 — fixes, hardening & testing (with Biome 0.6.0)
 
-- **Atomic fileops replacement & eject safety.** Stage every copy via
-  `mkostemp`/`mkdtemp` with `fdatasync`/`syncfs` and swap type-replacing
-  directories atomically via `renameat2(..., RENAME_EXCHANGE)` instead of
-  deleting the destination first (`filejob.cpp`); coordinate shared `flock`
-  transfer locks between `library/fileops` and `services-app/mounts` so
-  removable drives cannot be ejected mid-copy.
 - **Battery, systray, polkit & contrast bugfixes.**
   - Accept Bluetooth headsets reporting `IsPresent=false` in
     `batterymonitor`'s `upowerbackend`, key peripheral alerts by
