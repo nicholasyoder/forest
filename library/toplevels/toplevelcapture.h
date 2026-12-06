@@ -6,6 +6,7 @@
 #include <QImage>
 #include <QObject>
 #include <QPointer>
+#include <QSize>
 
 class ExtForeignToplevelHandle;
 struct wl_output;
@@ -32,11 +33,15 @@ public:
 
     void start();
     void stop();
+    // Optional physical-pixel bounding box; scales directly from the SHM buffer when set.
+    void setMaxSize(const QSize &size);
     // Request the next frame; no-op if one is in flight or not started.
     void requestFrame();
 
 signals:
     void frameReady(const QImage &image);
+    // Compositor reported ready with no damage since the previous delivered frame.
+    void frameUnchanged();
     // Session stopped or a capture failed; the owner should fall back.
     void failed();
 

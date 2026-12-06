@@ -2,20 +2,29 @@
 
 #include "clipboardpopup.h"
 
+#include <QAbstractListModel>
+#include <QCache>
 #include <QDateTime>
 #include <QEvent>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QHelpEvent>
 #include <QIcon>
 #include <QKeyEvent>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListView>
 #include <QMouseEvent>
+#include <QPainter>
 #include <QPixmap>
-#include <QScrollArea>
+#include <QScrollBar>
 #include <QSignalBlocker>
 #include <QStyle>
+#include <QStyleOption>
+#include <QStyleOptionToolButton>
+#include <QStyledItemDelegate>
 #include <QToolButton>
+#include <QToolTip>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -24,8 +33,27 @@ namespace {
 
 constexpr int kPopupWidth = 340;
 constexpr int kMaxScrollHeight = 420;
-constexpr int kTextPreviewWidth = 236;
 constexpr int kSearchDebounceMs = 100;
+constexpr int kThumbMaxW = 160;
+constexpr int kThumbMaxH = 88;
+constexpr int kThumbCacheMaxBytes = 4 * 1024 * 1024;
+
+constexpr int kRowVMargin = 1; // 2px gap between adjacent rows
+constexpr int kRowPadLeft = 8;
+constexpr int kRowPadTop = 6;
+constexpr int kRowPadRight = 6;
+constexpr int kRowPadBottom = 6;
+constexpr int kRowBorder = 1;
+constexpr int kContentActionsGap = 8;
+constexpr int kContentMetaGap = 3;
+constexpr int kActionBtnGap = 2;
+constexpr int kActionIconPx = 14;
+constexpr int kFileIconPx = 18;
+constexpr int kFileIconGap = 6;
+constexpr int kHeaderPadLeft = 6;
+constexpr int kHeaderPadTop = 4;
+constexpr int kHeaderPadRight = 6;
+constexpr int kHeaderPadBottom = 2;
 
 QIcon firstThemeIcon(const QStringList &names) {
     for (const QString &name : names) {
@@ -92,157 +120,598 @@ QString buildMetaText(const clipboard::ClipboardItem &item) {
     return parts.join(QStringLiteral(" · "));
 }
 
-// Renders up to two cleanly elided lines and re-elides when QSS changes font metrics.
-class TwoLineLabel : public QLabel {
-public:
-    TwoLineLabel(const QString &rawText, int maxWidth, QWidget *parent = nullptr)
-        : QLabel(parent), m_rawText(rawText), m_maxWidth(maxWidth) {
-        setTextFormat(Qt::PlainText);
-        updateElision();
-    }
+int previewLineCount(const QString &rawText) {
+    return rawText.contains(QLatin1Char('\n')) ? 2 : 1;
+}
 
-protected:
-    void changeEvent(QEvent *event) override {
-        QLabel::changeEvent(event);
-        if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)
-            updateElision();
-    }
-
-private:
-    void updateElision() {
-        const QStringList lines = m_rawText.split(QLatin1Char('\n'));
-        QStringList rendered;
-        const int count = qMin(2, lines.size());
-        for (int i = 0; i < count; ++i)
-            rendered.append(fontMetrics().elidedText(lines.at(i), Qt::ElideRight, m_maxWidth));
-        const QString finalText = rendered.join(QLatin1Char('\n'));
-        if (text() != finalText)
-            setText(finalText);
-    }
-
-    QString m_rawText;
-    int m_maxWidth;
-};
+QStringList elidedPreviewLines(const QString &rawText, const QFontMetrics &fm, int maxWidth) {
+    const int width = qMax(1, maxWidth);
+    const qsizetype nl = rawText.indexOf(QLatin1Char('\n'));
+    if (nl < 0)
+        return {fm.elidedText(rawText, Qt::ElideRight, width)};
+    const qsizetype nl2 = rawText.indexOf(QLatin1Char('\n'), nl + 1);
+    const QString second = nl2 < 0 ? rawText.mid(nl + 1) : rawText.mid(nl + 1, nl2 - nl - 1);
+    return {
+        fm.elidedText(rawText.left(nl), Qt::ElideRight, width),
+        fm.elidedText(second, Qt::ElideRight, width)
+    };
+}
 
 } // namespace
 
-class ClipboardRow : public QFrame {
+class ClipboardListModel : public QAbstractListModel {
     Q_OBJECT
 
 public:
-    explicit ClipboardRow(const clipboard::ClipboardItem &item, QWidget *parent = nullptr)
-        : QFrame(parent), m_id(item.id), m_pinned(item.pinned) {
-        setObjectName(QStringLiteral("clipboardRow"));
-        setAttribute(Qt::WA_Hover);
-        setCursor(Qt::PointingHandCursor);
-        setProperty("active", item.active);
-        setProperty("selected", false);
-        if (!item.tooltip.isEmpty())
-            setToolTip(item.tooltip);
+    struct Entry {
+        bool isHeader = false;
+        QString headerTitle;
+        clipboard::ClipboardItem item;
+        QString metaText;
+    };
 
-        auto *row = new QHBoxLayout(this);
-        row->setContentsMargins(8, 6, 6, 6);
-        row->setSpacing(8);
+    explicit ClipboardListModel(QObject *parent = nullptr) : QAbstractListModel(parent) {}
 
-        auto *contentCol = new QVBoxLayout;
-        contentCol->setContentsMargins(0, 0, 0, 0);
-        contentCol->setSpacing(3);
-
-        if (item.isImage()) {
-            QPixmap pix;
-            if (!item.thumbnailPath.isEmpty())
-                pix.load(item.thumbnailPath);
-            if (!pix.isNull()) {
-                auto *thumb = new QLabel(this);
-                thumb->setObjectName(QStringLiteral("clipboardThumb"));
-                thumb->setPixmap(pix);
-                thumb->setFixedSize(pix.size());
-                contentCol->addWidget(thumb, 0, Qt::AlignLeft);
-            } else {
-                auto *fallback = new TwoLineLabel(item.preview, kTextPreviewWidth, this);
-                fallback->setObjectName(QStringLiteral("clipboardPreview"));
-                contentCol->addWidget(fallback);
-            }
-        } else if (item.isFiles()) {
-            auto *fileRow = new QHBoxLayout;
-            fileRow->setContentsMargins(0, 0, 0, 0);
-            fileRow->setSpacing(6);
-            auto *iconLabel = new QLabel(this);
-            iconLabel->setFixedSize(18, 18);
-            const QIcon fileIcon = firstThemeIcon({
-                item.fileCount > 1 ? QStringLiteral("document-multiple") : QStringLiteral("text-x-generic"),
-                QStringLiteral("folder"),
-                QStringLiteral("text-x-generic")
-            });
-            iconLabel->setPixmap(fileIcon.pixmap(18, 18));
-            fileRow->addWidget(iconLabel, 0, Qt::AlignVCenter);
-            auto *nameLabel = new TwoLineLabel(item.preview, kTextPreviewWidth - 24, this);
-            nameLabel->setObjectName(QStringLiteral("clipboardPreview"));
-            fileRow->addWidget(nameLabel, 1);
-            contentCol->addLayout(fileRow);
-        } else {
-            auto *previewLabel = new TwoLineLabel(item.preview, kTextPreviewWidth, this);
-            previewLabel->setObjectName(QStringLiteral("clipboardPreview"));
-            contentCol->addWidget(previewLabel);
-        }
-
-        auto *metaLabel = new QLabel(buildMetaText(item), this);
-        metaLabel->setObjectName(QStringLiteral("clipboardMeta"));
-        contentCol->addWidget(metaLabel);
-
-        row->addLayout(contentCol, 1);
-
-        auto *actions = new QHBoxLayout;
-        actions->setContentsMargins(0, 0, 0, 0);
-        actions->setSpacing(2);
-
-        const QIcon pinIcon = firstThemeIcon(item.pinned
-            ? QStringList{QStringLiteral("window-unpin"), QStringLiteral("pin")}
-            : QStringList{QStringLiteral("window-pin"), QStringLiteral("pin")});
-        auto *pinBtn = makeToolButton(QStringLiteral("clipboardActionButton"), 14,
-                                      item.pinned ? tr("Unpin") : tr("Pin"), this, pinIcon);
-        pinBtn->setCursor(Qt::ArrowCursor);
-        connect(pinBtn, &QToolButton::clicked, this, [this] { emit pinClicked(m_id, !m_pinned); });
-        actions->addWidget(pinBtn, 0, Qt::AlignVCenter);
-
-        auto *delBtn = makeToolButton(QStringLiteral("clipboardActionButton"), 14, tr("Remove"), this,
-                                      firstThemeIcon({QStringLiteral("edit-delete"), QStringLiteral("window-close")}));
-        delBtn->setCursor(Qt::ArrowCursor);
-        connect(delBtn, &QToolButton::clicked, this, [this] { emit removeClicked(m_id); });
-        actions->addWidget(delBtn, 0, Qt::AlignVCenter);
-
-        row->addLayout(actions);
+    int rowCount(const QModelIndex &parent = QModelIndex()) const override {
+        return parent.isValid() ? 0 : m_entries.size();
     }
 
-    const QString &id() const { return m_id; }
+    QVariant data(const QModelIndex &index, int role = Qt::DisplayRole) const override {
+        if (!index.isValid() || index.row() < 0 || index.row() >= m_entries.size())
+            return {};
+        const Entry &e = m_entries.at(index.row());
+        if (role == Qt::DisplayRole)
+            return e.isHeader ? e.headerTitle : e.item.preview;
+        return {};
+    }
 
-    void setSelected(bool selected) {
-        if (property("selected").toBool() == selected)
+    Qt::ItemFlags flags(const QModelIndex &index) const override {
+        if (!index.isValid() || index.row() < 0 || index.row() >= m_entries.size())
+            return Qt::NoItemFlags;
+        return m_entries.at(index.row()).isHeader ? Qt::ItemIsEnabled
+                                                  : (Qt::ItemIsEnabled | Qt::ItemIsSelectable);
+    }
+
+    void setEntries(QList<Entry> entries) {
+        beginResetModel();
+        m_entries = std::move(entries);
+        endResetModel();
+    }
+
+    const Entry *entryAt(int row) const {
+        if (row < 0 || row >= m_entries.size())
+            return nullptr;
+        return &m_entries.at(row);
+    }
+
+    int findRowById(const QString &id) const {
+        if (id.isEmpty())
+            return -1;
+        for (int i = 0; i < m_entries.size(); ++i) {
+            if (!m_entries.at(i).isHeader && m_entries.at(i).item.id == id)
+                return i;
+        }
+        return -1;
+    }
+
+    int firstItemRow() const {
+        for (int i = 0; i < m_entries.size(); ++i) {
+            if (!m_entries.at(i).isHeader)
+                return i;
+        }
+        return -1;
+    }
+
+    int nextItemRow(int fromRow, int delta) const {
+        if (m_entries.isEmpty() || delta == 0)
+            return -1;
+        const int step = delta > 0 ? 1 : -1;
+        int row = fromRow < 0 ? (delta > 0 ? 0 : m_entries.size() - 1) : fromRow + step;
+        while (row >= 0 && row < m_entries.size()) {
+            if (!m_entries.at(row).isHeader)
+                return row;
+            row += step;
+        }
+        return (fromRow >= 0 && fromRow < m_entries.size() && !m_entries.at(fromRow).isHeader)
+            ? fromRow : firstItemRow();
+    }
+
+private:
+    QList<Entry> m_entries;
+};
+
+class ClipboardDelegate : public QStyledItemDelegate {
+    Q_OBJECT
+
+public:
+    ClipboardDelegate(QListView *view, ClipboardListModel *model)
+        : QStyledItemDelegate(view), m_view(view), m_model(model), m_thumbCache(kThumbCacheMaxBytes) {
+        QWidget *vp = view->viewport();
+        m_rowNormal = makeRowProto(vp, false, false);
+        m_rowSelected = makeRowProto(vp, true, false);
+        m_rowActive = makeRowProto(vp, false, true);
+
+        m_thumbProto = new QFrame(vp);
+        m_thumbProto->setObjectName(QStringLiteral("clipboardThumb"));
+        m_thumbProto->hide();
+
+        m_headerProto = new QLabel(vp);
+        m_headerProto->setObjectName(QStringLiteral("clipboardSectionHeader"));
+        m_headerProto->hide();
+
+        m_previewProto = new QLabel(vp);
+        m_previewProto->setObjectName(QStringLiteral("clipboardPreview"));
+        m_previewProto->hide();
+
+        m_metaProto = new QLabel(vp);
+        m_metaProto->setObjectName(QStringLiteral("clipboardMeta"));
+        m_metaProto->hide();
+
+        m_actionBtnProto = makeToolButton(QStringLiteral("clipboardActionButton"), kActionIconPx, {}, vp);
+        m_actionBtnProto->hide();
+
+        refreshIcons();
+        vp->setMouseTracking(true);
+        vp->installEventFilter(this);
+    }
+
+    void setSelectedRow(int row) {
+        if (m_selectedRow == row)
             return;
-        setProperty("selected", selected);
-        style()->unpolish(this);
-        style()->polish(this);
-        update();
+        const int prev = m_selectedRow;
+        m_selectedRow = row;
+        if (prev >= 0 && prev < m_model->rowCount())
+            m_view->update(m_model->index(prev));
+        if (row >= 0 && row < m_model->rowCount())
+            m_view->update(m_model->index(row));
+    }
+
+    void clearInteractionState() {
+        m_hoveredRow = -1;
+        m_hoveredButton = HitButton::None;
+        m_pressedRow = -1;
+        m_pressedButton = HitButton::None;
+        m_view->viewport()->unsetCursor();
+    }
+
+    void clearThumbCache() {
+        m_thumbCache.clear();
+    }
+
+    void refreshTheme() {
+        refreshIcons();
+        for (QWidget *w : std::initializer_list<QWidget *>{
+                 m_rowNormal, m_rowSelected, m_rowActive, m_thumbProto,
+                 m_headerProto, m_previewProto, m_metaProto, m_actionBtnProto}) {
+            w->style()->unpolish(w);
+            w->style()->polish(w);
+        }
+    }
+
+    int rowHeight(int row) const {
+        const auto *entry = m_model->entryAt(row);
+        if (!entry)
+            return 0;
+        if (entry->isHeader) {
+            m_headerProto->ensurePolished();
+            const QFontMetrics fm(m_headerProto->font());
+            return kHeaderPadTop + fm.height() + kHeaderPadBottom + 2 * kRowVMargin;
+        }
+
+        m_previewProto->ensurePolished();
+        m_metaProto->ensurePolished();
+        const QFontMetrics previewFm(m_previewProto->font());
+        const QFontMetrics metaFm(m_metaProto->font());
+
+        int contentTopHeight = 0;
+        const auto &item = entry->item;
+        if (item.isImage()) {
+            const QSize thumbSize = expectedThumbSize(item);
+            if (thumbSize.isValid()) {
+                contentTopHeight = thumbSize.height() + 2 * kRowBorder;
+            } else {
+                const int lines = previewLineCount(item.preview);
+                contentTopHeight = lines == 2 ? previewFm.lineSpacing() + previewFm.height()
+                                              : previewFm.height();
+            }
+        } else if (item.isFiles()) {
+            const int lines = previewLineCount(item.preview);
+            const int textH = lines == 2 ? previewFm.lineSpacing() + previewFm.height()
+                                         : previewFm.height();
+            contentTopHeight = qMax(kFileIconPx, textH);
+        } else {
+            const int lines = previewLineCount(item.preview);
+            contentTopHeight = lines == 2 ? previewFm.lineSpacing() + previewFm.height()
+                                          : previewFm.height();
+        }
+
+        const int contentColH = contentTopHeight + kContentMetaGap + metaFm.height();
+        const int btnH = actionButtonSize().height();
+        const int innerH = qMax(contentColH, btnH);
+        return kRowBorder * 2 + kRowPadTop + innerH + kRowPadBottom + 2 * kRowVMargin;
+    }
+
+    QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override {
+        const int w = option.rect.width() > 0 ? option.rect.width() : m_view->viewport()->width();
+        return QSize(qMax(1, w), rowHeight(index.row()));
+    }
+
+    void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override {
+        const auto *entry = m_model->entryAt(index.row());
+        if (!entry)
+            return;
+
+        painter->save();
+        if (entry->isHeader) {
+            paintHeader(painter, option.rect, entry->headerTitle);
+            painter->restore();
+            return;
+        }
+
+        const auto &item = entry->item;
+        const QRect frameRect = rowFrameRect(option.rect);
+        const bool isHovered = (index.row() == m_hoveredRow);
+        const bool isSelected = (index.row() == m_selectedRow);
+
+        // Precedence matches QSS: active > selected/hover > normal.
+        QFrame *rowProto = item.active ? m_rowActive : (isSelected ? m_rowSelected : m_rowNormal);
+        rowProto->ensurePolished();
+        QStyleOption rowOpt;
+        rowOpt.initFrom(rowProto);
+        rowOpt.rect = frameRect;
+        rowOpt.state = QStyle::State_Enabled;
+        if (isHovered)
+            rowOpt.state |= QStyle::State_MouseOver;
+        rowProto->style()->drawPrimitive(QStyle::PE_Widget, &rowOpt, painter, rowProto);
+
+        const QRect delRect = deleteButtonRect(frameRect);
+        const QRect pinRect = pinButtonRect(frameRect);
+        paintActionButton(painter, pinRect, item.pinned ? m_unpinIcon : m_pinIcon,
+                          isHovered && m_hoveredButton == HitButton::Pin,
+                          m_pressedRow == index.row() && m_pressedButton == HitButton::Pin);
+        paintActionButton(painter, delRect, m_deleteIcon,
+                          isHovered && m_hoveredButton == HitButton::Delete,
+                          m_pressedRow == index.row() && m_pressedButton == HitButton::Delete);
+
+        const int contentLeft = frameRect.left() + kRowBorder + kRowPadLeft;
+        const int contentRight = pinRect.left() - kContentActionsGap;
+        const int contentWidth = qMax(1, contentRight - contentLeft);
+        int y = frameRect.top() + kRowBorder + kRowPadTop;
+
+        m_previewProto->ensurePolished();
+        m_metaProto->ensurePolished();
+        const QFont previewFont = m_previewProto->font();
+        const QColor previewColor = m_previewProto->palette().color(QPalette::WindowText);
+        const QFontMetrics previewFm(previewFont);
+
+        if (item.isImage()) {
+            const QPixmap *pix = loadThumbnail(item.thumbnailPath, index);
+            if (pix && !pix->isNull()) {
+                const QRect thumbOuter(contentLeft, y, pix->width() + 2 * kRowBorder,
+                                       pix->height() + 2 * kRowBorder);
+                m_thumbProto->ensurePolished();
+                QStyleOption thumbOpt;
+                thumbOpt.initFrom(m_thumbProto);
+                thumbOpt.rect = thumbOuter;
+                thumbOpt.state = QStyle::State_Enabled;
+                m_thumbProto->style()->drawPrimitive(QStyle::PE_Widget, &thumbOpt, painter, m_thumbProto);
+                painter->drawPixmap(thumbOuter.topLeft() + QPoint(kRowBorder, kRowBorder), *pix);
+                y += thumbOuter.height();
+            } else {
+                y += paintPreviewLines(painter, QRect(contentLeft, y, contentWidth, 0),
+                                       item.preview, previewFont, previewColor, previewFm);
+            }
+        } else if (item.isFiles()) {
+            const QIcon &icon = item.fileCount > 1 ? m_multiFileIcon : m_singleFileIcon;
+            const int textLeft = contentLeft + kFileIconPx + kFileIconGap;
+            const int textW = qMax(1, contentRight - textLeft);
+            const QStringList lines = elidedPreviewLines(item.preview, previewFm, textW);
+            const int textH = lines.size() == 2 ? previewFm.lineSpacing() + previewFm.height()
+                                                : previewFm.height();
+            const int rowH = qMax(kFileIconPx, textH);
+            const QRect iconRect(contentLeft, y + (rowH - kFileIconPx) / 2, kFileIconPx, kFileIconPx);
+            icon.paint(painter, iconRect, Qt::AlignCenter);
+            paintLinesAt(painter, textLeft, y + (rowH - textH) / 2, textW, lines,
+                         previewFont, previewColor, previewFm);
+            y += rowH;
+        } else {
+            y += paintPreviewLines(painter, QRect(contentLeft, y, contentWidth, 0),
+                                   item.preview, previewFont, previewColor, previewFm);
+        }
+
+        y += kContentMetaGap;
+        const QFont metaFont = m_metaProto->font();
+        const QFontMetrics metaFm(metaFont);
+        painter->setFont(metaFont);
+        painter->setPen(m_metaProto->palette().color(QPalette::WindowText));
+        const QString elidedMeta = metaFm.elidedText(entry->metaText, Qt::ElideRight, contentWidth);
+        painter->drawText(QRect(contentLeft, y, contentWidth, metaFm.height()),
+                          Qt::AlignLeft | Qt::AlignVCenter, elidedMeta);
+
+        painter->restore();
+    }
+
+    bool helpEvent(QHelpEvent *event, QAbstractItemView *view,
+                   const QStyleOptionViewItem &option, const QModelIndex &index) override {
+        if (event->type() != QEvent::ToolTip)
+            return QStyledItemDelegate::helpEvent(event, view, option, index);
+        const auto *entry = m_model->entryAt(index.row());
+        if (!entry || entry->isHeader) {
+            QToolTip::hideText();
+            return true;
+        }
+        const QRect frameRect = rowFrameRect(option.rect);
+        const QPoint pos = event->pos();
+        QString tip;
+        if (pinButtonRect(frameRect).contains(pos))
+            tip = entry->item.pinned ? ClipboardPopup::tr("Unpin") : ClipboardPopup::tr("Pin");
+        else if (deleteButtonRect(frameRect).contains(pos))
+            tip = ClipboardPopup::tr("Remove");
+        else
+            tip = entry->item.tooltip;
+
+        if (!tip.isEmpty())
+            QToolTip::showText(event->globalPos(), tip, view);
+        else
+            QToolTip::hideText();
+        return true;
     }
 
 signals:
-    void activated(const QString &id);
+    void itemActivated(const QString &id);
     void pinClicked(const QString &id, bool pinned);
     void removeClicked(const QString &id);
 
 protected:
-    void mouseReleaseEvent(QMouseEvent *event) override {
-        if (event->button() == Qt::LeftButton && rect().contains(event->pos())) {
-            emit activated(m_id);
-            event->accept();
-            return;
+    bool eventFilter(QObject *watched, QEvent *event) override {
+        if (watched != m_view->viewport())
+            return QStyledItemDelegate::eventFilter(watched, event);
+
+        switch (event->type()) {
+        case QEvent::MouseMove: {
+            const QPoint pos = static_cast<QMouseEvent *>(event)->position().toPoint();
+            updateHover(pos);
+            break;
         }
-        QFrame::mouseReleaseEvent(event);
+        case QEvent::Leave:
+            clearHover();
+            break;
+        case QEvent::MouseButtonPress: {
+            auto *me = static_cast<QMouseEvent *>(event);
+            if (me->button() == Qt::LeftButton) {
+                const QPoint pos = me->position().toPoint();
+                updateHover(pos);
+                m_pressedRow = m_hoveredRow;
+                m_pressedButton = m_hoveredButton;
+                if (m_pressedRow >= 0)
+                    m_view->update(m_model->index(m_pressedRow));
+                return true;
+            }
+            break;
+        }
+        case QEvent::MouseButtonRelease: {
+            auto *me = static_cast<QMouseEvent *>(event);
+            if (me->button() == Qt::LeftButton) {
+                const QPoint pos = me->position().toPoint();
+                updateHover(pos);
+                const int pressRow = m_pressedRow;
+                const HitButton pressBtn = m_pressedButton;
+                m_pressedRow = -1;
+                m_pressedButton = HitButton::None;
+                if (pressRow >= 0 && pressRow < m_model->rowCount())
+                    m_view->update(m_model->index(pressRow));
+
+                if (pressRow >= 0 && pressRow == m_hoveredRow && pressBtn == m_hoveredButton) {
+                    if (const auto *entry = m_model->entryAt(pressRow); entry && !entry->isHeader) {
+                        if (pressBtn == HitButton::Pin)
+                            emit pinClicked(entry->item.id, !entry->item.pinned);
+                        else if (pressBtn == HitButton::Delete)
+                            emit removeClicked(entry->item.id);
+                        else
+                            emit itemActivated(entry->item.id);
+                    }
+                }
+                return true;
+            }
+            break;
+        }
+        default:
+            break;
+        }
+        return QStyledItemDelegate::eventFilter(watched, event);
     }
 
 private:
-    QString m_id;
-    bool m_pinned = false;
+    enum class HitButton { None, Pin, Delete };
+
+    static QFrame *makeRowProto(QWidget *parent, bool selected, bool active) {
+        auto *f = new QFrame(parent);
+        f->setObjectName(QStringLiteral("clipboardRow"));
+        f->setProperty("selected", selected);
+        f->setProperty("active", active);
+        f->hide();
+        return f;
+    }
+
+    void refreshIcons() {
+        m_pinIcon = firstThemeIcon({QStringLiteral("window-pin"), QStringLiteral("pin")});
+        m_unpinIcon = firstThemeIcon({QStringLiteral("window-unpin"), QStringLiteral("pin")});
+        m_deleteIcon = firstThemeIcon({QStringLiteral("edit-delete"), QStringLiteral("window-close")});
+        m_singleFileIcon = firstThemeIcon({QStringLiteral("text-x-generic"), QStringLiteral("folder")});
+        m_multiFileIcon = firstThemeIcon({QStringLiteral("document-multiple"), QStringLiteral("folder"),
+                                          QStringLiteral("text-x-generic")});
+    }
+
+    QSize actionButtonSize() const {
+        m_actionBtnProto->ensurePolished();
+        return m_actionBtnProto->sizeHint();
+    }
+
+    QRect rowFrameRect(const QRect &itemRect) const {
+        const int rightPad = m_view->verticalScrollBar()->isVisible() ? 4 : 0;
+        return itemRect.adjusted(0, kRowVMargin, -rightPad, -kRowVMargin);
+    }
+
+    QRect deleteButtonRect(const QRect &frameRect) const {
+        const QSize sz = actionButtonSize();
+        const int x = frameRect.right() - kRowBorder - kRowPadRight - sz.width() + 1;
+        const int y = frameRect.center().y() - sz.height() / 2;
+        return QRect(QPoint(x, y), sz);
+    }
+
+    QRect pinButtonRect(const QRect &frameRect) const {
+        const QRect del = deleteButtonRect(frameRect);
+        return QRect(QPoint(del.left() - kActionBtnGap - del.width(), del.top()), del.size());
+    }
+
+    QSize expectedThumbSize(const clipboard::ClipboardItem &item) const {
+        if (item.thumbnailPath.isEmpty())
+            return {};
+        if (const QPixmap *cached = m_thumbCache.object(item.thumbnailPath))
+            return cached->isNull() ? QSize() : cached->size();
+        if (item.imageWidth > 0 && item.imageHeight > 0)
+            return QSize(item.imageWidth, item.imageHeight).scaled(kThumbMaxW, kThumbMaxH, Qt::KeepAspectRatio);
+        return {};
+    }
+
+    const QPixmap *loadThumbnail(const QString &path, const QModelIndex &index) const {
+        if (path.isEmpty())
+            return nullptr;
+        if (const QPixmap *cached = m_thumbCache.object(path))
+            return cached->isNull() ? nullptr : cached;
+
+        QPixmap pix(path);
+        if (pix.isNull()) {
+            // Cache a sentinel so corrupt/missing files aren't retried every paint.
+            m_thumbCache.insert(path, new QPixmap(), 1);
+            QMetaObject::invokeMethod(const_cast<ClipboardDelegate *>(this),
+                                      [this, idx = QPersistentModelIndex(index)] {
+                if (idx.isValid())
+                    emit const_cast<ClipboardDelegate *>(this)->sizeHintChanged(idx);
+            }, Qt::QueuedConnection);
+            return nullptr;
+        }
+        const int cost = qMax(1, pix.width() * pix.height() * 4);
+        m_thumbCache.insert(path, new QPixmap(pix), cost);
+        return m_thumbCache.object(path);
+    }
+
+    void paintHeader(QPainter *painter, const QRect &rect, const QString &title) const {
+        m_headerProto->ensurePolished();
+        painter->setFont(m_headerProto->font());
+        painter->setPen(m_headerProto->palette().color(QPalette::WindowText));
+        const QRect textRect = rect.adjusted(kHeaderPadLeft, kRowVMargin + kHeaderPadTop,
+                                             -kHeaderPadRight, -(kRowVMargin + kHeaderPadBottom));
+        painter->drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter, title);
+    }
+
+    void paintActionButton(QPainter *painter, const QRect &rect, const QIcon &icon,
+                           bool hovered, bool pressed) const {
+        m_actionBtnProto->ensurePolished();
+        QStyleOptionToolButton opt;
+        opt.initFrom(m_actionBtnProto);
+        opt.rect = rect;
+        opt.state = QStyle::State_Enabled | QStyle::State_Raised | QStyle::State_AutoRaise;
+        if (hovered)
+            opt.state |= QStyle::State_MouseOver;
+        if (pressed)
+            opt.state |= QStyle::State_Sunken;
+        opt.icon = icon;
+        opt.iconSize = QSize(kActionIconPx, kActionIconPx);
+        opt.toolButtonStyle = Qt::ToolButtonIconOnly;
+        opt.features = QStyleOptionToolButton::None;
+        m_actionBtnProto->style()->drawComplexControl(QStyle::CC_ToolButton, &opt, painter, m_actionBtnProto);
+    }
+
+    static int paintPreviewLines(QPainter *painter, const QRect &rect, const QString &rawText,
+                                 const QFont &font, const QColor &color, const QFontMetrics &fm) {
+        const QStringList lines = elidedPreviewLines(rawText, fm, rect.width());
+        paintLinesAt(painter, rect.left(), rect.top(), rect.width(), lines, font, color, fm);
+        return lines.size() == 2 ? fm.lineSpacing() + fm.height() : fm.height();
+    }
+
+    static void paintLinesAt(QPainter *painter, int x, int y, int width, const QStringList &lines,
+                             const QFont &font, const QColor &color, const QFontMetrics &fm) {
+        painter->setFont(font);
+        painter->setPen(color);
+        for (int i = 0; i < lines.size(); ++i) {
+            painter->drawText(QRect(x, y + i * fm.lineSpacing(), width, fm.height()),
+                              Qt::AlignLeft | Qt::AlignVCenter, lines.at(i));
+        }
+    }
+
+    void updateHover(const QPoint &pos) {
+        const QModelIndex idx = m_view->indexAt(pos);
+        int newRow = -1;
+        HitButton newBtn = HitButton::None;
+        if (idx.isValid()) {
+            const auto *entry = m_model->entryAt(idx.row());
+            if (entry && !entry->isHeader) {
+                const QRect frameRect = rowFrameRect(m_view->visualRect(idx));
+                if (frameRect.contains(pos)) {
+                    newRow = idx.row();
+                    if (pinButtonRect(frameRect).contains(pos))
+                        newBtn = HitButton::Pin;
+                    else if (deleteButtonRect(frameRect).contains(pos))
+                        newBtn = HitButton::Delete;
+                }
+            }
+        }
+
+        if (newRow != m_hoveredRow || newBtn != m_hoveredButton) {
+            const int prevRow = m_hoveredRow;
+            m_hoveredRow = newRow;
+            m_hoveredButton = newBtn;
+            if (prevRow >= 0 && prevRow < m_model->rowCount())
+                m_view->update(m_model->index(prevRow));
+            if (newRow >= 0 && newRow < m_model->rowCount())
+                m_view->update(m_model->index(newRow));
+
+            if (newRow >= 0 && newBtn == HitButton::None)
+                m_view->viewport()->setCursor(Qt::PointingHandCursor);
+            else
+                m_view->viewport()->unsetCursor();
+        }
+    }
+
+    void clearHover() {
+        const int prevRow = m_hoveredRow;
+        const int prevPress = m_pressedRow;
+        m_hoveredRow = -1;
+        m_hoveredButton = HitButton::None;
+        m_pressedRow = -1;
+        m_pressedButton = HitButton::None;
+        m_view->viewport()->unsetCursor();
+        if (prevRow >= 0 && prevRow < m_model->rowCount())
+            m_view->update(m_model->index(prevRow));
+        if (prevPress >= 0 && prevPress != prevRow && prevPress < m_model->rowCount())
+            m_view->update(m_model->index(prevPress));
+    }
+
+    QListView *m_view = nullptr;
+    ClipboardListModel *m_model = nullptr;
+    mutable QCache<QString, QPixmap> m_thumbCache;
+
+    QFrame *m_rowNormal = nullptr;
+    QFrame *m_rowSelected = nullptr;
+    QFrame *m_rowActive = nullptr;
+    QFrame *m_thumbProto = nullptr;
+    QLabel *m_headerProto = nullptr;
+    QLabel *m_previewProto = nullptr;
+    QLabel *m_metaProto = nullptr;
+    QToolButton *m_actionBtnProto = nullptr;
+
+    QIcon m_pinIcon;
+    QIcon m_unpinIcon;
+    QIcon m_deleteIcon;
+    QIcon m_singleFileIcon;
+    QIcon m_multiFileIcon;
+
+    int m_selectedRow = -1;
+    int m_hoveredRow = -1;
+    HitButton m_hoveredButton = HitButton::None;
+    int m_pressedRow = -1;
+    HitButton m_pressedButton = HitButton::None;
 };
 
 ClipboardPopup::ClipboardPopup(QWidget *parent) : QWidget(parent) {
@@ -304,23 +773,28 @@ ClipboardPopup::ClipboardPopup(QWidget *parent) : QWidget(parent) {
     m_emptyLabel->setAlignment(Qt::AlignCenter);
     root->addWidget(m_emptyLabel);
 
-    m_scroll = new QScrollArea(this);
-    m_scroll->setObjectName(QStringLiteral("clipboardScroll"));
-    m_scroll->setFrameShape(QFrame::NoFrame);
-    m_scroll->setWidgetResizable(true);
-    m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_scroll->setMaximumHeight(kMaxScrollHeight);
-    m_scroll->setFocusPolicy(Qt::NoFocus);
+    m_model = new ClipboardListModel(this);
 
-    m_listContainer = new QWidget(m_scroll);
-    m_listContainer->setObjectName(QStringLiteral("clipboardList"));
-    m_listLayout = new QVBoxLayout(m_listContainer);
-    m_listLayout->setContentsMargins(0, 0, 0, 0);
-    m_listLayout->setSpacing(2);
-    m_scroll->setWidget(m_listContainer);
+    m_listView = new QListView(this);
+    m_listView->setObjectName(QStringLiteral("clipboardList"));
+    m_listView->setFrameShape(QFrame::NoFrame);
+    m_listView->viewport()->setAutoFillBackground(false);
+    m_listView->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    m_listView->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    m_listView->setSelectionMode(QAbstractItemView::NoSelection);
+    m_listView->setFocusPolicy(Qt::NoFocus);
+    m_listView->setMaximumHeight(kMaxScrollHeight);
+    m_listView->setModel(m_model);
 
-    root->addWidget(m_scroll);
-    m_scroll->hide();
+    m_delegate = new ClipboardDelegate(m_listView, m_model);
+    m_listView->setItemDelegate(m_delegate);
+    connect(m_delegate, &ClipboardDelegate::itemActivated, this, &ClipboardPopup::selectRequested);
+    connect(m_delegate, &ClipboardDelegate::pinClicked, this, &ClipboardPopup::pinRequested);
+    connect(m_delegate, &ClipboardDelegate::removeClicked, this, &ClipboardPopup::removeRequested);
+    connect(m_delegate, &QAbstractItemDelegate::sizeHintChanged, this, &ClipboardPopup::updateListHeight);
+
+    root->addWidget(m_listView);
+    m_listView->hide();
 
     setPaused(false);
 }
@@ -342,7 +816,9 @@ void ClipboardPopup::resetForShow() {
         const QSignalBlocker blocker(m_searchEdit);
         m_searchEdit->clear();
     }
-    setSelectedIndex(m_rows.isEmpty() ? -1 : 0);
+    m_delegate->clearInteractionState();
+    m_listView->scrollToTop();
+    setSelectedRow(m_model->firstItemRow());
 }
 
 void ClipboardPopup::focusSearch() {
@@ -355,26 +831,23 @@ QString ClipboardPopup::searchQuery() const {
 }
 
 void ClipboardPopup::setItems(const QList<clipboard::ClipboardItem> &items, bool serviceAvailable) {
-    const QString prevSelectedId = (m_selectedIndex >= 0 && m_selectedIndex < m_rows.size())
-        ? m_rows.at(m_selectedIndex)->id() : QString();
+    QString prevSelectedId;
+    if (const auto *cur = m_model->entryAt(m_selectedRow); cur && !cur->isHeader)
+        prevSelectedId = cur->item.id;
 
-    m_rows.clear();
-    m_selectedIndex = -1;
-
-    while (QLayoutItem *child = m_listLayout->takeAt(0)) {
-        if (QWidget *w = child->widget()) {
-            w->hide();
-            w->deleteLater();
-        }
-        delete child;
-    }
+    m_delegate->clearInteractionState();
+    if (items.isEmpty() && searchQuery().trimmed().isEmpty())
+        m_delegate->clearThumbCache();
 
     const bool hasUnpinned = std::any_of(items.cbegin(), items.cend(),
                                          [](const clipboard::ClipboardItem &it) { return !it.pinned; });
     m_clearBtn->setEnabled(serviceAvailable && hasUnpinned);
 
     if (!serviceAvailable || items.isEmpty()) {
-        m_scroll->hide();
+        m_model->setEntries({});
+        m_selectedRow = -1;
+        m_delegate->setSelectedRow(-1);
+        m_listView->hide();
         if (!serviceAvailable)
             m_emptyLabel->setText(tr("Clipboard service unavailable"));
         else if (!searchQuery().trimmed().isEmpty())
@@ -393,91 +866,86 @@ void ClipboardPopup::setItems(const QList<clipboard::ClipboardItem> &items, bool
         (it.pinned ? pinnedItems : historyItems).append(it);
 
     const bool showHeaders = !pinnedItems.isEmpty() && !historyItems.isEmpty();
-    auto addSection = [&](const QString &title, const QList<clipboard::ClipboardItem> &section) {
+    QList<ClipboardListModel::Entry> entries;
+    entries.reserve(items.size() + (showHeaders ? 2 : 0));
+    auto appendSection = [&](const QString &title, const QList<clipboard::ClipboardItem> &section) {
         if (section.isEmpty())
             return;
-        if (showHeaders)
-            addSectionHeader(title);
-        for (const clipboard::ClipboardItem &it : section)
-            addRow(it);
+        if (showHeaders) {
+            ClipboardListModel::Entry hdr;
+            hdr.isHeader = true;
+            hdr.headerTitle = title;
+            entries.append(std::move(hdr));
+        }
+        for (const clipboard::ClipboardItem &it : section) {
+            ClipboardListModel::Entry e;
+            e.item = it;
+            e.metaText = buildMetaText(it);
+            entries.append(std::move(e));
+        }
     };
-    addSection(tr("Pinned"), pinnedItems);
-    addSection(tr("History"), historyItems);
+    appendSection(tr("Pinned"), pinnedItems);
+    appendSection(tr("History"), historyItems);
 
+    m_model->setEntries(std::move(entries));
     m_emptyLabel->hide();
-    m_scroll->show();
-    m_listLayout->setContentsMargins(0, 0, 0, 0);
-    m_listLayout->invalidate();
-    m_listLayout->activate();
-    const int contentHeight = m_listLayout->sizeHint().height();
-    if (contentHeight + 4 > kMaxScrollHeight)
-        m_listLayout->setContentsMargins(0, 0, 6, 0);
-    m_scroll->setFixedHeight(qBound(1, contentHeight + 4, kMaxScrollHeight));
-    m_scroll->updateGeometry();
+    m_listView->show();
+    updateListHeight();
+
+    const int restored = m_model->findRowById(prevSelectedId);
+    m_selectedRow = -1;
+    setSelectedRow(restored >= 0 ? restored : m_model->firstItemRow());
+}
+
+void ClipboardPopup::updateListHeight() {
+    if (m_listView->isHidden())
+        return;
+    int totalHeight = 0;
+    const int count = m_model->rowCount();
+    for (int i = 0; i < count && totalHeight < kMaxScrollHeight; ++i)
+        totalHeight += m_delegate->rowHeight(i);
+    m_listView->setFixedHeight(qBound(1, totalHeight + 2, kMaxScrollHeight));
+    m_listView->updateGeometry();
     updateGeometry();
     adjustSize();
-
-    int nextIdx = 0;
-    if (!prevSelectedId.isEmpty()) {
-        for (int i = 0; i < m_rows.size(); ++i) {
-            if (m_rows.at(i)->id() == prevSelectedId) {
-                nextIdx = i;
-                break;
-            }
-        }
-    }
-    setSelectedIndex(nextIdx);
 }
 
-void ClipboardPopup::addSectionHeader(const QString &title) {
-    auto *label = new QLabel(title, m_listContainer);
-    label->setObjectName(QStringLiteral("clipboardSectionHeader"));
-    m_listLayout->addWidget(label);
-    label->show();
-}
-
-void ClipboardPopup::addRow(const clipboard::ClipboardItem &item) {
-    auto *row = new ClipboardRow(item, m_listContainer);
-    connect(row, &ClipboardRow::activated, this, &ClipboardPopup::selectRequested);
-    connect(row, &ClipboardRow::pinClicked, this, &ClipboardPopup::pinRequested);
-    connect(row, &ClipboardRow::removeClicked, this, &ClipboardPopup::removeRequested);
-    m_listLayout->addWidget(row);
-    row->show();
-    m_rows.append(row);
-}
-
-void ClipboardPopup::setSelectedIndex(int index) {
-    if (m_rows.isEmpty()) {
-        m_selectedIndex = -1;
+void ClipboardPopup::setSelectedRow(int row) {
+    if (row < 0 || row >= m_model->rowCount()) {
+        m_selectedRow = -1;
+        m_delegate->setSelectedRow(-1);
         return;
     }
-    index = qBound(0, index, m_rows.size() - 1);
-    if (m_selectedIndex >= 0 && m_selectedIndex < m_rows.size())
-        m_rows[m_selectedIndex]->setSelected(false);
-    m_selectedIndex = index;
-    m_rows[m_selectedIndex]->setSelected(true);
-    m_scroll->ensureWidgetVisible(m_rows[m_selectedIndex], 0, 20);
+    m_selectedRow = row;
+    m_delegate->setSelectedRow(row);
+    m_listView->scrollTo(m_model->index(row), QAbstractItemView::EnsureVisible);
 }
 
 bool ClipboardPopup::handleNavigationKey(QKeyEvent *event) {
     switch (event->key()) {
-    case Qt::Key_Down:
-        if (!m_rows.isEmpty())
-            setSelectedIndex(m_selectedIndex + 1);
+    case Qt::Key_Down: {
+        const int next = m_model->nextItemRow(m_selectedRow, 1);
+        if (next >= 0)
+            setSelectedRow(next);
         return true;
-    case Qt::Key_Up:
-        if (!m_rows.isEmpty())
-            setSelectedIndex(m_selectedIndex - 1);
+    }
+    case Qt::Key_Up: {
+        const int prev = m_model->nextItemRow(m_selectedRow, -1);
+        if (prev >= 0)
+            setSelectedRow(prev);
         return true;
+    }
     case Qt::Key_Return:
     case Qt::Key_Enter:
-        if (m_selectedIndex >= 0 && m_selectedIndex < m_rows.size())
-            emit selectRequested(m_rows.at(m_selectedIndex)->id());
+        if (const auto *cur = m_model->entryAt(m_selectedRow); cur && !cur->isHeader)
+            emit selectRequested(cur->item.id);
         return true;
     case Qt::Key_Delete:
-        if ((event->modifiers() & Qt::ShiftModifier) && m_selectedIndex >= 0 && m_selectedIndex < m_rows.size()) {
-            emit removeRequested(m_rows.at(m_selectedIndex)->id());
-            return true;
+        if (event->modifiers() & Qt::ShiftModifier) {
+            if (const auto *cur = m_model->entryAt(m_selectedRow); cur && !cur->isHeader) {
+                emit removeRequested(cur->item.id);
+                return true;
+            }
         }
         return false;
     case Qt::Key_Escape:
@@ -488,6 +956,25 @@ bool ClipboardPopup::handleNavigationKey(QKeyEvent *event) {
         return true;
     default:
         return false;
+    }
+}
+
+void ClipboardPopup::changeEvent(QEvent *event) {
+    QWidget::changeEvent(event);
+    if (event->type() == QEvent::ThemeChange || event->type() == QEvent::StyleChange
+        || event->type() == QEvent::FontChange) {
+        if (m_clearBtn) {
+            m_clearBtn->setIcon(firstThemeIcon({QStringLiteral("edit-clear-history"),
+                                                QStringLiteral("edit-clear-all"),
+                                                QStringLiteral("edit-clear")}));
+        }
+        if (m_pauseBtn)
+            setPaused(m_pauseBtn->isChecked());
+        if (m_delegate) {
+            m_delegate->refreshTheme();
+            m_listView->doItemsLayout();
+            updateListHeight();
+        }
     }
 }
 

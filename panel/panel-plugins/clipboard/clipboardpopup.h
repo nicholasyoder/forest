@@ -9,12 +9,12 @@
 #include <QTimer>
 #include <QWidget>
 
-class ClipboardRow;
+class ClipboardDelegate;
+class ClipboardListModel;
 class QLabel;
 class QLineEdit;
-class QScrollArea;
+class QListView;
 class QToolButton;
-class QVBoxLayout;
 
 class ClipboardPopup : public QWidget {
     Q_OBJECT
@@ -38,13 +38,13 @@ signals:
     void closeRequested();
 
 protected:
+    void changeEvent(QEvent *event) override;
     bool eventFilter(QObject *watched, QEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
 
 private:
-    void addSectionHeader(const QString &title);
-    void addRow(const clipboard::ClipboardItem &item);
-    void setSelectedIndex(int index);
+    void setSelectedRow(int row);
+    void updateListHeight();
     bool handleNavigationKey(QKeyEvent *event);
 
     QLineEdit *m_searchEdit = nullptr;
@@ -53,12 +53,11 @@ private:
     QToolButton *m_clearBtn = nullptr;
     QLabel *m_pausedBanner = nullptr;
     QLabel *m_emptyLabel = nullptr;
-    QScrollArea *m_scroll = nullptr;
-    QWidget *m_listContainer = nullptr;
-    QVBoxLayout *m_listLayout = nullptr;
+    QListView *m_listView = nullptr;
+    ClipboardListModel *m_model = nullptr;
+    ClipboardDelegate *m_delegate = nullptr;
 
-    QList<ClipboardRow *> m_rows;
-    int m_selectedIndex = -1;
+    int m_selectedRow = -1;
 };
 
 #endif // CLIPBOARDPOPUP_H

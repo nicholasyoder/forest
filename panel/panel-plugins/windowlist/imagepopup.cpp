@@ -1,9 +1,28 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "imagepopup.h"
+#include <QEvent>
 #include <QGraphicsDropShadowEffect>
+#include <cstring>
 
-namespace { constexpr int labelMargin = 10; }
+namespace {
+
+constexpr int labelMargin = 10;
+constexpr int kCaptureMinIntervalMs = 250; // 4 fps cap while content changes
+constexpr int kCaptureMaxIntervalMs = 1000;
+
+bool imagesEqual(const QImage &a, const QImage &b) {
+    if (a.size() != b.size() || a.format() != b.format() || a.isNull())
+        return false;
+    const size_t rowBytes = size_t(a.width()) * size_t(a.depth() / 8);
+    for (int y = 0; y < a.height(); ++y) {
+        if (std::memcmp(a.constScanLine(y), b.constScanLine(y), rowBytes) != 0)
+            return false;
+    }
+    return true;
+}
+
+} // namespace
 
 imagepopup::imagepopup(QWidget *parentw){
     parentwidget = parentw;
@@ -42,6 +61,7 @@ void imagepopup::buildPopup(const QPixmap &pix){
     popupglayout->addWidget(scrshotlabel, 1,0, 1, 2);
 
     pbox = new popup(popupglayout, parentwidget, CenteredOnWidget, false);
+    pbox->installEventFilter(this);
     connect(cbt, &closebutton::clicked, pbox, &popup::closepopup);
     connect(cbt, &closebutton::clicked, this, &imagepopup::closewindow);
     connect(pbox, &popup::mousereleased, this, &imagepopup::raisewindow);
@@ -49,11 +69,19 @@ void imagepopup::buildPopup(const QPixmap &pix){
 
 void imagepopup::destroyPopup(){
     if (!pbox) return;
-    pbox->closepopup();
-    pbox->deleteLater();
+    popup *old = pbox;
     pbox = nullptr;
     scrshotlabel = nullptr;
     popupglayout = nullptr;
+    old->removeEventFilter(this);
+    old->closepopup();
+    old->deleteLater();
+}
+
+bool imagepopup::eventFilter(QObject *watched, QEvent *event){
+    if (watched == pbox && event->type() == QEvent::Hide && open)
+        closepopup();
+    return QObject::eventFilter(watched, event);
 }
 
 void imagepopup::btmouseEnter(windowbutton *bt){
@@ -113,10 +141,13 @@ void imagepopup::beginPreview(){
     }
 
     capture = new ToplevelCapture(ext, this);
+    const QSize maxSize(preview_width, preview_width * 5 / 8);
+    capture->setMaxSize((QSizeF(maxSize) * parentwidget->devicePixelRatioF()).toSize());
     connect(capture, &ToplevelCapture::frameReady, this, &imagepopup::onFrame);
+    connect(capture, &ToplevelCapture::frameUnchanged, this, &imagepopup::onFrameUnchanged);
     connect(capture, &ToplevelCapture::failed, this, &imagepopup::onCaptureFailed);
 
-    // ~15 fps is plenty for a thumbnail and keeps the target app's cost low.
+    // Throttled refresh; wlroots also holds subsequent captures until damage occurs.
     frameTimer = new QTimer(capture);
     frameTimer->setSingleShot(true);
     connect(frameTimer, &QTimer::timeout, capture, &ToplevelCapture::requestFrame);
@@ -134,12 +165,23 @@ void imagepopup::beginPreview(){
 }
 
 void imagepopup::endCapture(){
+    lastFrame = QImage();
+    captureIntervalMs = kCaptureMinIntervalMs;
     if (!capture) return;
     capture->disconnect(this);
     delete capture; // also deletes its timers
     capture = nullptr;
     firstFrameTimer = nullptr;
     frameTimer = nullptr;
+}
+
+void imagepopup::scheduleNextFrame(bool unchanged){
+    if (!frameTimer || !open)
+        return;
+    captureIntervalMs = unchanged
+        ? qMin(captureIntervalMs * 2, kCaptureMaxIntervalMs)
+        : kCaptureMinIntervalMs;
+    frameTimer->start(captureIntervalMs);
 }
 
 void imagepopup::presentPixmap(const QPixmap &pix){
@@ -163,11 +205,21 @@ void imagepopup::onFrame(const QImage &image){
     QImage scaled = image;
     if (image.width() > maxSize.width() * dpr || image.height() > maxSize.height() * dpr)
         scaled = image.scaled((QSizeF(maxSize) * dpr).toSize(), Qt::KeepAspectRatio, Qt::SmoothTransformation);
+
+    if (previewShown && imagesEqual(scaled, lastFrame)) {
+        scheduleNextFrame(true);
+        return;
+    }
+
+    lastFrame = scaled;
     QPixmap pix = QPixmap::fromImage(scaled);
     pix.setDevicePixelRatio(dpr);
     presentPixmap(pix);
+    scheduleNextFrame(false);
+}
 
-    if (frameTimer) frameTimer->start(66);
+void imagepopup::onFrameUnchanged(){
+    scheduleNextFrame(true);
 }
 
 void imagepopup::onCaptureFailed(){
