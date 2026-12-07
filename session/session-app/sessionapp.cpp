@@ -288,7 +288,7 @@ void SessionApp::stopSession()
     // --no-block: Biome may be waiting on us in waitpid() before tearing down clients, so
     // a synchronous stop could wait on a Wayland portal trying to sync on exit.
     QProcess::execute("systemctl", {"--user", "stop", "--no-block", "forest-session.target"});
-    QProcess::execute("systemctl", {"--user", "unset-environment", "WAYLAND_DISPLAY", "DISPLAY"});
+    QProcess::execute("systemctl", {"--user", "unset-environment", "WAYLAND_DISPLAY", "DISPLAY", "QT_WAYLAND_RECONNECT"});
 }
 
 void SessionApp::launch_autostart_commands(){

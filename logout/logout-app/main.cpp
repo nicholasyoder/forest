@@ -6,6 +6,7 @@
 #include "../../library/fstyleloader/fstyleloader.h"
 
 int main(int argc, char *argv[]){
+    qunsetenv("QT_WAYLAND_RECONNECT");
     QApplication a(argc, argv);
     a.setQuitOnLastWindowClosed(false); // quit explicitly, after the compositor's fade-out
     FLogger::install("logout");

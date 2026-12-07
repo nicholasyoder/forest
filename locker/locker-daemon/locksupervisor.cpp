@@ -4,6 +4,7 @@
 
 #include <QDebug>
 #include <QFile>
+#include <QProcessEnvironment>
 #include <QStandardPaths>
 
 #include <csignal>
@@ -82,12 +83,18 @@ void LockSupervisor::spawn()
     m_processLocked = false;
     m_process = new QProcess(this);
     m_process->setProcessChannelMode(QProcess::ForwardedErrorChannel);
-    m_process->setChildProcessModifier([] {
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    env.remove(QStringLiteral("QT_WAYLAND_RECONNECT"));
+    m_process->setProcessEnvironment(env);
+    const pid_t parentPid = getpid();
+    m_process->setChildProcessModifier([parentPid] {
         // Undo forest-locker's blocked signals; die with forest-locker so its replacement can relock.
         sigset_t mask;
         sigemptyset(&mask);
         pthread_sigmask(SIG_SETMASK, &mask, nullptr);
         prctl(PR_SET_PDEATHSIG, SIGKILL);
+        if (getppid() != parentPid)
+            _exit(1);
     });
     connect(m_process, &QProcess::readyReadStandardOutput, this, &LockSupervisor::readOutput);
     connect(m_process, &QProcess::finished, this, &LockSupervisor::finished);

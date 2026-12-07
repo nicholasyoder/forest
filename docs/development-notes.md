@@ -4,6 +4,27 @@
 
 See `docs/release-checklist.md`.
 
+## Compositor crash recovery
+
+`startforest-wayland` launches `biome --supervise -s /usr/bin/forest-session` so
+Biome's supervisor holds the Wayland socket across compositor crashes and runs
+`forest-session` once as a sibling process with `QT_WAYLAND_RECONNECT=1`.
+
+- `forest-locker`, `forest-lockscreen`, and `forest-logout` unset
+  `QT_WAYLAND_RECONNECT` before `QApplication` so they exit immediately on
+  Wayland disconnect rather than reconnecting in-place. `forest` does the same
+  during `QApplication` construction and restores the variable afterward so
+  `forest-session` cleanly respawns the shell while user apps launched from
+  Forest still reconnect automatically.
+- `LockSupervisor` preserves `PR_SET_PDEATHSIG` (`SIGKILL`) on
+  `forest-lockscreen` with a parent-PID check after `fork()`, and `Locker`
+  avoids clearing logind's `LockedHint` while restoring a crash-surviving lock.
+- `CrashRecovery` in `services-app` gates on `forest-locker.locked`, logind
+  `LockedHint`, and `org.freedesktop.ScreenSaver` before atomically claiming
+  `$XDG_RUNTIME_DIR/biome-crash-incident` via `renameat()` (ignoring markers
+  for other `WAYLAND_DISPLAY`s) and showing a notification linking to session
+  logs and `forest-report`.
+
 ## Recovering from a stuck lock
 
 From another VT, `pkill -KILL forest-lockscreen`: forest-locker respawns

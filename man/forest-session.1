@@ -10,10 +10,10 @@ entries, then the
 .BR forest (1)
 main process.
 .PP
-It is forked by the Biome compositor once its Wayland socket is ready
+It is started once as a sibling process by the Biome supervisor once its Wayland socket is ready
 (Biome's
-.B \-s
-flag), after Biome itself has been exec'd by
+.B \-\-supervise \-s
+flags), launched by
 .IR /usr/share/forest/startforest-wayland ,
 which is the Wayland session entry point registered for display managers.
 Users normally do not run

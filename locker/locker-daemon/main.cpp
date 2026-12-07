@@ -8,6 +8,9 @@
 
 int main(int argc, char *argv[])
 {
+    // Exit on Wayland disconnect so forest-session respawns a clean locker and kills lockscreen via PDEATHSIG.
+    qunsetenv("QT_WAYLAND_RECONNECT");
+
     // SIGTERM/SIGINT quit cleanly; exit 0 (forest-session won't restart us) unless locked.
     const sigset_t quitMask = block_signals({SIGTERM, SIGINT});
 

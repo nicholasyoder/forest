@@ -38,6 +38,8 @@ void disableCoreDumps()
 
 int main(int argc, char *argv[])
 {
+    // Never reconnect in-place; die on Wayland disconnect so a fresh locker reclaims the lock.
+    qunsetenv("QT_WAYLAND_RECONNECT");
     disableCoreDumps();
 
     // SIGUSR1 unlocks (as in swaylock).

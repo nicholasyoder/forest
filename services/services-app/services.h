@@ -19,6 +19,7 @@
 #include "mounts/mountsservice.h"
 #include "volume/volumeservice.h"
 #include "clipboard/clipboardservice.h"
+#include "crashrecovery/crashrecovery.h"
 
 class services : public QObject, app_plugin_interface
 {
@@ -45,6 +46,7 @@ private:
     MountsService *fmounts;
     VolumeService *fvolume;
     ClipboardService *fclipboard;
+    CrashRecovery *fcrashrecovery;
 };
 
 #endif // SERVICES_H
