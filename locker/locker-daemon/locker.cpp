@@ -31,9 +31,11 @@ void Locker::start()
     // Biome doesn't wake outputs on input: undo whatever a crashed predecessor left off.
     m_power.setAll(true);
     m_logind.setIdleHint(false);
-    m_logind.setLockedHint(false);
     applySettings();
     m_supervisor.restore();
+    // Avoid clearing LockedHint while restoring a crash-surviving lock.
+    if (m_supervisor.state() == LockSupervisor::Unlocked)
+        m_logind.setLockedHint(false);
 }
 
 void Locker::applySettings()
@@ -85,7 +87,10 @@ void Locker::lockStateChanged(LockSupervisor::State state)
 {
     m_idle.setLocked(state != LockSupervisor::Unlocked);
     m_screenSaver.setActive(state == LockSupervisor::Locked);
-    m_logind.setLockedHint(state == LockSupervisor::Locked);
+    if (state == LockSupervisor::Locked)
+        m_logind.setLockedHint(true);
+    else if (state == LockSupervisor::Unlocked)
+        m_logind.setLockedHint(false);
     if (state != LockSupervisor::Locking)
         finishSleepLock();
 }

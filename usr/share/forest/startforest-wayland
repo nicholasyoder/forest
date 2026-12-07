@@ -94,15 +94,15 @@ if [ -n "$XDG_RUNTIME_DIR" ] && [ -d "$XDG_RUNTIME_DIR" ]; then
 	rm -f "$TARGET_MARKER"
 fi
 
-# Biome forks forest-session (-s) once its Wayland socket (and DISPLAY) are live;
-# forest-session exports the activation environment and starts forest-session.target.
-FOREST_SESSION_TARGET_MARKER="$TARGET_MARKER" /usr/bin/biome -s /usr/bin/forest-session >>"$LOG_DIR/biome.log" 2>&1
+# Biome's supervisor keeps the Wayland socket open across compositor crashes and launches
+# forest-session (-s) once as a sibling process; forest-session exports the activation env.
+FOREST_SESSION_TARGET_MARKER="$TARGET_MARKER" /usr/bin/biome --supervise -s /usr/bin/forest-session >>"$LOG_DIR/biome.log" 2>&1
 status=$?
 
 # Fallback if forest-session was killed before stopping its own session target.
 if [ -n "$TARGET_MARKER" ] && [ -f "$TARGET_MARKER" ]; then
 	rm -f "$TARGET_MARKER"
 	systemctl --user stop forest-session.target
-	systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY
+	systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY QT_WAYLAND_RECONNECT
 fi
 exit $status

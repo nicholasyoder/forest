@@ -42,6 +42,14 @@ target_include_directories(codecs_test PRIVATE ${CMAKE_SOURCE_DIR})
 target_link_libraries(codecs_test PRIVATE mounts volume_shared clipboard_shared Qt6::Core)
 add_test(NAME unit.codecs COMMAND codecs_test)
 
+add_executable(crashrecovery_test
+    crashrecovery_test.cpp
+    ${CMAKE_SOURCE_DIR}/services/services-app/crashrecovery/crashincident.cpp
+)
+target_include_directories(crashrecovery_test PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(crashrecovery_test PRIVATE Qt6::Core)
+add_test(NAME unit.crashrecovery COMMAND crashrecovery_test)
+
 add_subdirectory(fuzz)
 
 find_package(Python3 COMPONENTS Interpreter)

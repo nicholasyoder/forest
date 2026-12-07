@@ -4,7 +4,10 @@
 
 #include <QDebug>
 
+#include <csignal>
 #include <iterator>
+#include <sys/prctl.h>
+#include <unistd.h>
 
 SupervisedProcess::SupervisedProcess(const QString &program, int minDelayMs, QObject *parent)
     : QObject(parent), program(program), minDelayMs(minDelayMs)
@@ -32,6 +35,12 @@ void SupervisedProcess::start()
 {
     if (stopping)
         return;
+    const pid_t parentPid = getpid();
+    process.setChildProcessModifier([parentPid] {
+        prctl(PR_SET_PDEATHSIG, SIGTERM);
+        if (getppid() != parentPid)
+            _exit(1);
+    });
     uptime.start();
     process.start(program, QStringList());
 }

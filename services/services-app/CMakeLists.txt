@@ -25,6 +25,8 @@ add_library(services-app MODULE
     volume/volumeservice.cpp
     clipboard/datacontrolclient.cpp
     clipboard/clipboardservice.cpp
+    crashrecovery/crashincident.cpp
+    crashrecovery/crashrecovery.cpp
     services.h
     hotkeys/foresthotkeys.h
     hotkeys/hotkey.h
@@ -53,6 +55,8 @@ add_library(services-app MODULE
     volume/volumeservice.h
     clipboard/datacontrolclient.h
     clipboard/clipboardservice.h
+    crashrecovery/crashincident.h
+    crashrecovery/crashrecovery.h
 )
 
 forest_generate_wayland_protocol_client(services-app

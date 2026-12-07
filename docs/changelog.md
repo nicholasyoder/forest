@@ -2,6 +2,9 @@
 Changelog
 ============
 
+* Unreleased
+  - Integrate Biome's supervised crash recovery: run the session under `biome --supervise`, cleanly respawn the shell and screen locker after compositor restarts without losing lock state, and show a post-crash notification after unlock with quick actions to view logs or create a diagnostic report
+
 * Release 0.14.0 - 2026-12-06
   - Reduce idle shell memory and capture overhead: virtualize the Clipboard popup list with a bounded thumbnail cache, release idle panel popups' backing buffers, trim startup memory, and damage-gate and throttle taskbar window preview captures
   - Fix battery, tray, polkit, and accent contrast bugs: show Bluetooth headset batteries, stop repeated low-battery alerts on peripheral reconnects or voltage dips, fall back to a tray item's menu when left-click activation fails while bounding tray icon cache and decode sizes, stop polkit from looping on silent PAM failures, and pick contrasting text on custom accents using WCAG luminance

@@ -42,6 +42,7 @@ void installSignalHandlers(QCoreApplication &app)
     sigemptyset(&sa.sa_mask);
     sigaction(SIGTERM, &sa, nullptr);
     sigaction(SIGINT, &sa, nullptr);
+    sigaction(SIGHUP, &sa, nullptr);
 }
 
 } // namespace

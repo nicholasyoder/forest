@@ -14,11 +14,6 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 
 ## 0.15.0 — crash recovery, appearance & display polish (with Biome 0.7.0)
 
-- **Compositor crash recovery integration.** Align `forest-session` (sibling
-  process to `biome --supervise`), `forest-locker` / `forest-lockscreen`
-  (unset `QT_WAYLAND_RECONNECT`, preserve `PR_SET_PDEATHSIG`), and an atomic
-  post-crash recovery notification (claimed via atomic rename only after
-  unlock, linking to logs / `forest-report`).
 - **Live cursor reload & nominal size snapping.** Push `XCURSOR_THEME` and
   `XCURSOR_SIZE` to D-Bus `UpdateActivationEnvironment`, systemd
   `SetEnvironment` (gated by a per-display session marker so nested sessions

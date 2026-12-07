@@ -39,4 +39,7 @@ void services::setupPlug(){
 
     fclipboard = new ClipboardService;
     fclipboard->setup();
+
+    fcrashrecovery = new CrashRecovery(fnotify, this);
+    fcrashrecovery->setup();
 }
