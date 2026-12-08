@@ -5,6 +5,7 @@ Changelog
 * Unreleased
   - Integrate Biome's supervised crash recovery: run the session under `biome --supervise`, cleanly respawn the shell and screen locker after compositor restarts without losing lock state, and show a post-crash notification after unlock with quick actions to view logs or create a diagnostic report
   - Apply cursor theme and size changes live to newly launched apps and D-Bus/systemd activation environments (without affecting host sessions from nested runs), and snap the Cursor settings size picker to the nominal sizes shipped by the selected theme
+  - Fix `forest-settings` aborting on exit due to a double free in the Sensors settings plugin
 
 * Release 0.14.0 - 2026-12-06
   - Reduce idle shell memory and capture overhead: virtualize the Clipboard popup list with a bounded thumbnail cache, release idle panel popups' backing buffers, trim startup memory, and damage-gate and throttle taskbar window preview captures

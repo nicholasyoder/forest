@@ -5,8 +5,6 @@
 
 #include "settings_plugin_interface.h"
 
-class Sensors;
-
 class SensorsSettings : public QObject, settings_plugin_interface
 {
     Q_OBJECT
@@ -14,11 +12,7 @@ class SensorsSettings : public QObject, settings_plugin_interface
     Q_INTERFACES(settings_plugin_interface)
 
 public:
-    ~SensorsSettings() override;
     QList<settings_page*> pages() override;
-
-private:
-    Sensors *sensors = nullptr;
 };
 
 #endif // SENSORSSETTINGS_H

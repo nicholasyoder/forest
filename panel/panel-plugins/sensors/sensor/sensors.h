@@ -16,10 +16,14 @@ class Sensors
 public:
     Sensors();
     ~Sensors();
+    Sensors(const Sensors&) = delete;
+    Sensors& operator=(const Sensors&) = delete;
     const std::vector<Chip>& getDetectedChips() const;
 
 private:
-    static std::vector<Chip> mDetectedChips;
+    // Heap-owned so plugin teardown inside QLibraryPrivate::unload() can't
+    // touch an already-destroyed static vector during _dl_fini().
+    static std::vector<Chip> *mDetectedChips;
 
     /**
      * lm_sensors library can be initialized only once so this will tell us when to init

@@ -3,7 +3,7 @@
 #include "sensors.h"
 #include <QtCore/QDebug>
 
-std::vector<Chip> Sensors::mDetectedChips = std::vector<Chip>();
+std::vector<Chip> *Sensors::mDetectedChips = nullptr;
 int Sensors::mInstanceCounter = 0;
 bool Sensors::mSensorsInitialized = false;
 
@@ -16,12 +16,13 @@ Sensors::Sensors()
     {
         // Sensors initialized
         mSensorsInitialized = true;
+        mDetectedChips = new std::vector<Chip>;
 
         sensors_chip_name const * chipName;
         int chipNr = 0;
         while ((chipName = sensors_get_detected_chips(NULL, &chipNr)) != NULL)
         {
-            mDetectedChips.push_back(chipName);
+            mDetectedChips->push_back(chipName);
         }
 
         qDebug() << "lm_sensors library initialized";
@@ -35,7 +36,8 @@ Sensors::~Sensors()
 
     if (mInstanceCounter == 0 && mSensorsInitialized)
     {
-        mDetectedChips.clear();
+        delete mDetectedChips;
+        mDetectedChips = nullptr;
         mSensorsInitialized = false;
         sensors_cleanup();
 
@@ -45,6 +47,11 @@ Sensors::~Sensors()
 
 const std::vector<Chip>& Sensors::getDetectedChips() const
 {
-    return mDetectedChips;
+    if (!mDetectedChips)
+    {
+        static const std::vector<Chip> empty;
+        return empty;
+    }
+    return *mDetectedChips;
 }
 

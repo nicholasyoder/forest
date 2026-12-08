@@ -14,16 +14,14 @@
 
 using namespace sensorsconfig;
 
-SensorsSettings::~SensorsSettings(){ delete sensors; }
-
 QList<settings_page*> SensorsSettings::pages()
 {
     settings_page *page = new settings_page(path, "Sensor Monitor", "temperature-normal");
     page->set_keywords({"temperature", "thermal", "cpu", "gpu", "lm-sensors", "celsius", "fahrenheit", "bars"});
 
     QList<QPair<QString, QString>> temp_sensors; // id, shown name
-    sensors = new Sensors;
-    for (const Chip &chip : sensors->getDetectedChips())
+    Sensors sensors;
+    for (const Chip &chip : sensors.getDetectedChips())
         for (const Feature &feature : chip.getFeatures())
             if (feature.getType() == SENSORS_FEATURE_TEMP)
                 temp_sensors.append({sensor_id(chip, feature),
