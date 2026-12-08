@@ -2,6 +2,7 @@
 
 #include "hotkeyconfig.h"
 #include "forestbus.h"
+#include "sessionenv.h"
 
 #include <QDBusConnection>
 #include <QDBusMessage>
@@ -280,6 +281,7 @@ void executeCommand(const QString &command, const QString &activationToken){
     process.setProgram(args.takeFirst());
     process.setArguments(args);
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    sessionenv::applyCursorEnv(env);
     env.remove("XDG_ACTIVATION_TOKEN");
     if (!activationToken.isEmpty())
         env.insert("XDG_ACTIVATION_TOKEN", activationToken);

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "locksupervisor.h"
+#include "sessionenv.h"
 
 #include <QDebug>
 #include <QFile>
@@ -85,6 +86,7 @@ void LockSupervisor::spawn()
     m_process->setProcessChannelMode(QProcess::ForwardedErrorChannel);
     QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
     env.remove(QStringLiteral("QT_WAYLAND_RECONNECT"));
+    sessionenv::applyCursorEnv(env);
     m_process->setProcessEnvironment(env);
     const pid_t parentPid = getpid();
     m_process->setChildProcessModifier([parentPid] {

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "supervisedprocess.h"
+#include "sessionenv.h"
 
 #include <QDebug>
+#include <QProcessEnvironment>
 
 #include <csignal>
 #include <iterator>
@@ -35,6 +37,9 @@ void SupervisedProcess::start()
 {
     if (stopping)
         return;
+    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+    sessionenv::applyCursorEnv(env);
+    process.setProcessEnvironment(env);
     const pid_t parentPid = getpid();
     process.setChildProcessModifier([parentPid] {
         prctl(PR_SET_PDEATHSIG, SIGTERM);

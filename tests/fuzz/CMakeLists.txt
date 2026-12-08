@@ -58,3 +58,10 @@ forest_add_fuzz_target(codecs 5000
     LIBS
         mounts volume_shared clipboard_shared Qt6::Core
 )
+
+forest_add_fuzz_target(xcursor 5000
+    SOURCES
+        ${CMAKE_SOURCE_DIR}/system/system-settings/xcursorparse.cpp
+    LIBS
+        Qt6::Core
+)

@@ -3,13 +3,17 @@
 #ifndef CURSORTHEMESETTINGS_H
 #define CURSORTHEMESETTINGS_H
 
+#include <QHash>
+#include <QList>
 #include <QObject>
-#include <QDebug>
-#include <QSpinBox>
+#include <QPixmap>
+#include <QStringList>
 
 #include "listwidget.h"
 #include "wideicondelegate.h"
 #include "../../library/pluginutills/settings_plugin_interface.h"
+
+class NominalSizeSpinBox;
 
 class CursorThemeSettings : public QObject
 {
@@ -30,9 +34,13 @@ private slots:
     void set_cursor_size();
 
 private:
+    void apply_sizes_for_theme(const QString &theme, int requested_size);
+
     settings_page *settings_item = nullptr;
     ListWidget *cursor_theme_list = nullptr;
-    QSpinBox *size_input = nullptr;
+    NominalSizeSpinBox *size_input = nullptr;
+    QStringList theme_search_dirs;
+    QHash<QString, QList<int>> theme_nominal_sizes;
 };
 
 #endif // CURSORTHEMESETTINGS_H

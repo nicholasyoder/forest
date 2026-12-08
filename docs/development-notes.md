@@ -25,6 +25,27 @@ Biome's supervisor holds the Wayland socket across compositor crashes and runs
   for other `WAYLAND_DISPLAY`s) and showing a notification linking to session
   logs and `forest-report`.
 
+## Live cursor reload & activation environment marker
+
+When `forest-session` exports the session environment (no conflicting host/VT
+graphical session detected), it writes an atomic `0600` per-display marker
+`$XDG_RUNTIME_DIR/forest-session-env.<WAYLAND_DISPLAY>` containing its PID
+(removed on shutdown, and by `startforest-wayland`'s fallback if `forest-session`
+is killed).
+
+- `Appearance → Cursor` writes `~/.icons/default/index.theme` atomically via
+  `QSaveFile` (watched live by Biome), syncs GTK via `toolkitsync::applyCursorTheme()`,
+  updates `forest`'s launcher environment via `org.forest.reloadCursorEnvironment`,
+  and pushes `XCURSOR_THEME`/`XCURSOR_SIZE` to D-Bus `UpdateActivationEnvironment`
+  and systemd `SetEnvironment` only when the current `WAYLAND_DISPLAY`'s marker
+  exists and its PID is alive — so nested sessions never clobber the host.
+- `forest` (`setup()` + `reloadCursorEnvironment()`), `XdgActivation::launch()`,
+  `hotkeyconfig::executeCommand()`, `SupervisedProcess::start()`, and
+  `LockSupervisor::spawn()` all pick up the saved cursor env for child processes.
+- `cursorthemesettings` parses the selected theme's Xcursor binary TOC header
+  (`xcursorparse`) and snaps/steps the size picker only through nominal sizes the
+  theme ships.
+
 ## Recovering from a stuck lock
 
 From another VT, `pkill -KILL forest-lockscreen`: forest-locker respawns

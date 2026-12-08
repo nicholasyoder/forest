@@ -1,6 +1,7 @@
 add_library(system-settings MODULE
     aboutpage.cpp
     cursorthemesettings.cpp
+    xcursorparse.cpp
     diagnosticreport.cpp
     forestthemesettings.cpp
     hardwareinfo.cpp
@@ -16,6 +17,7 @@ add_library(system-settings MODULE
     mounts/sharedialog.cpp
     aboutpage.h
     cursorthemesettings.h
+    xcursorparse.h
     diagnosticreport.h
     forestthemesettings.h
     hardwareinfo.h
@@ -46,5 +48,7 @@ forest_link_outputs(system-settings)
 forest_link_fstyleloader(system-settings)
 forest_link_mounts(system-settings)
 forest_link_activation(system-settings)
+forest_link_forestbus(system-settings)
+forest_link_sessionenv(system-settings)
 
 install(TARGETS system-settings LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/forest/settings)

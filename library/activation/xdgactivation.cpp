@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "xdgactivation.h"
+#include "sessionenv.h"
 
 #include <QAction>
 #include <QDebug>
@@ -125,6 +126,7 @@ void XdgActivation::launch(const QString &program, const QStringList &arguments)
 
 void XdgActivation::launch(const std::function<void()> &start) {
     auto run = [start](const QString &token){
+        sessionenv::syncProcessCursorEnvFromIndex();
         // Unset otherwise, so our own launch token isn't passed on stale.
         if (token.isEmpty())
             qunsetenv("XDG_ACTIVATION_TOKEN");

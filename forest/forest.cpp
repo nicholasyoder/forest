@@ -5,6 +5,7 @@
 #include "layeroverlay.h"
 #include "menuanchor.h"
 #include "pluginutills.h"
+#include "sessionenv.h"
 #include "../library/fstyleloader/fstyleloader.h"
 #include "../library/fstyleloader/toolkitsync.h"
 #include "settings_upgrade_manager.h"
@@ -36,6 +37,7 @@ void forest::setup(){
     SettingsUpgradeManager upgrade_manager(this);
     upgrade_manager.perform_upgrades();
     toolkitsync::apply();
+    sessionenv::syncProcessCursorEnvFromIndex();
 
     qApp->setProperty("forestStartupOverlay", true); // read by the notification service
     const QList<QPointer<layeroverlay>> startup_overlays = layeroverlay::showOnAllScreens(Qt::black, layeroverlay::Layer::Overlay, "forest-startup");
@@ -103,6 +105,10 @@ void forest::setup(){
 
 void forest::loadstylesheet(){
     fstyleloader::apply("forest");
+}
+
+void forest::reloadCursorEnvironment(){
+    sessionenv::syncProcessCursorEnvFromIndex();
 }
 
 void forest::loadplugins(){

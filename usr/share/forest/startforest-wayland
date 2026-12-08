@@ -71,7 +71,7 @@ export XDPW_PERSIST_MODE="${XDPW_PERSIST_MODE:-transient}"
 # XCURSOR_THEME/XCURSOR_SIZE (SDL, XWayland GTK).
 INDEX_THEME="$HOME/.icons/default/index.theme"
 if [ -f "$INDEX_THEME" ]; then
-	XCURSOR_THEME_VALUE=$(sed -n 's/^Inherits=//p' "$INDEX_THEME" | head -1)
+	XCURSOR_THEME_VALUE=$(sed -n 's/^Inherits=//p' "$INDEX_THEME" | head -1 | cut -d, -f1)
 	XCURSOR_SIZE_VALUE=$(sed -n 's/^Size=//p' "$INDEX_THEME" | head -1)
 	[ -n "$XCURSOR_THEME_VALUE" ] && export XCURSOR_THEME="$XCURSOR_THEME_VALUE"
 	[ -n "$XCURSOR_SIZE_VALUE" ] && export XCURSOR_SIZE="$XCURSOR_SIZE_VALUE"
@@ -101,7 +101,12 @@ status=$?
 
 # Fallback if forest-session was killed before stopping its own session target.
 if [ -n "$TARGET_MARKER" ] && [ -f "$TARGET_MARKER" ]; then
+	ENV_DISPLAY=$(sed -n '2p' "$TARGET_MARKER")
 	rm -f "$TARGET_MARKER"
+	case "$ENV_DISPLAY" in
+		''|*/*|.|..) ;;
+		*) rm -f "$XDG_RUNTIME_DIR/forest-session-env.$ENV_DISPLAY" ;;
+	esac
 	systemctl --user stop forest-session.target
 	systemctl --user unset-environment WAYLAND_DISPLAY DISPLAY QT_WAYLAND_RECONNECT
 fi

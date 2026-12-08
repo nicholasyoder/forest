@@ -142,6 +142,12 @@ function(forest_link_clipboard target)
     target_link_libraries(${target} PRIVATE clipboard_shared)
 endfunction()
 
+# forest_link_sessionenv(target)
+# Links the sessionenv static library (activation-env session marker and cursor env sync)
+function(forest_link_sessionenv target)
+    target_link_libraries(${target} PRIVATE sessionenv)
+endfunction()
+
 # forest_add_applet_settings(applet SOURCES...)
 # Adds the <applet>-settings module: the applet's settings page, installed
 # beside the other settings plugins

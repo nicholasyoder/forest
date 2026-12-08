@@ -27,6 +27,7 @@ public:
 
 public slots:
     Q_SCRIPTABLE void loadstylesheet();
+    Q_SCRIPTABLE void reloadCursorEnvironment();
 
 private:
     void loadplugins();
