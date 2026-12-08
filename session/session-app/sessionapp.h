@@ -31,6 +31,7 @@ private:
     QSettings *settings = nullptr;
     QList<SupervisedProcess *> supervised;
     QString targetMarker;
+    QString activationEnvDisplay;
     bool ownsSessionTarget = false;
 };
 #endif // SESSIONAPP_H

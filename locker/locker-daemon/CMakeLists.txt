@@ -27,6 +27,7 @@ target_link_libraries(forest-locker PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets Qt6:
 forest_link_flogger(forest-locker)
 forest_link_layeroverlay(forest-locker)
 forest_link_miscutills(forest-locker)
+forest_link_sessionenv(forest-locker)
 target_link_libraries(forest-locker PRIVATE lockerconfig)
 
 install(TARGETS forest-locker RUNTIME DESTINATION bin)

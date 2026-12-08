@@ -14,12 +14,6 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 
 ## 0.15.0 — crash recovery, appearance & display polish (with Biome 0.7.0)
 
-- **Live cursor reload & nominal size snapping.** Push `XCURSOR_THEME` and
-  `XCURSOR_SIZE` to D-Bus `UpdateActivationEnvironment`, systemd
-  `SetEnvironment` (gated by a per-display session marker so nested sessions
-  never clobber the host), and child app launcher environments; parse Xcursor
-  binary TOCs in `cursorthemesettings` so the size picker steps only through
-  nominal sizes the theme actually ships.
 - **System Fonts settings page (`Appearance → Fonts`).** Replace the
   hardcoded `DejaVu Sans 10` / `JetBrains Mono 10` in `ForestPlatformTheme`
   with `Forest.conf` keys, synced live to Qt 6 apps, Biome titlebars (already

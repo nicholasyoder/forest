@@ -1,30 +1,110 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "cursorthemesettings.h"
+#include "xcursorparse.h"
+
+#include "forestbus.h"
+#include "sessionenv.h"
+#include "../../library/fstyleloader/toolkitsync.h"
 
 #include <QDir>
+#include <QFile>
 #include <QLabel>
-#include <QProcess>
-#include <QSettings>
+#include <QPainter>
 #include <QSignalBlocker>
+#include <QSpinBox>
 #include <QStandardPaths>
 
 #include <X11/Xcursor/Xcursor.h>
 
-namespace {
-constexpr int kDefaultCursorSize = 24;
-}
+class NominalSizeSpinBox : public QSpinBox
+{
+public:
+    explicit NominalSizeSpinBox(QWidget *parent = nullptr) : QSpinBox(parent)
+    {
+        setRange(xcursor::kMinFallbackSize, xcursor::kMaxFallbackSize);
+    }
 
-QString cursor_preview_names[] = {
-    "left_ptr",
-    "left_ptr_watch",
-    "wait",
-    "hand2",
-    "text",
-    "size_all",
-    "size_fdiag",
-    "cross"
+    void setAllowedSizes(const QList<int> &sizes)
+    {
+        m_sizes = sizes;
+        if (m_sizes.isEmpty())
+            setRange(xcursor::kMinFallbackSize, xcursor::kMaxFallbackSize);
+        else
+            setRange(m_sizes.first(), m_sizes.last());
+    }
+
+    void stepBy(int steps) override
+    {
+        if (m_sizes.isEmpty()) {
+            QSpinBox::stepBy(steps);
+            return;
+        }
+        setValue(xcursor::stepSize(value(), steps, m_sizes));
+    }
+
+protected:
+    StepEnabled stepEnabled() const override
+    {
+        if (m_sizes.isEmpty())
+            return QSpinBox::stepEnabled();
+        StepEnabled flags = StepNone;
+        if (value() < m_sizes.last())
+            flags |= StepUpEnabled;
+        if (value() > m_sizes.first())
+            flags |= StepDownEnabled;
+        return flags;
+    }
+
+    QValidator::State validate(QString &input, int &pos) const override
+    {
+        const QValidator::State base = QSpinBox::validate(input, pos);
+        if (m_sizes.isEmpty() || base == QValidator::Invalid)
+            return base;
+        // Mark off-grid numbers Intermediate so Enter/focus-out triggers fixup() snapping.
+        if (base == QValidator::Acceptable && !m_sizes.contains(valueFromText(input)))
+            return QValidator::Intermediate;
+        return base;
+    }
+
+    void fixup(QString &input) const override
+    {
+        if (m_sizes.isEmpty()) {
+            QSpinBox::fixup(input);
+            return;
+        }
+        QString stripped = input;
+        if (!prefix().isEmpty() && stripped.startsWith(prefix()))
+            stripped.remove(0, prefix().size());
+        if (!suffix().isEmpty() && stripped.endsWith(suffix()))
+            stripped.chop(suffix().size());
+        stripped = stripped.trimmed();
+
+        bool ok = false;
+        const int parsed = locale().toInt(stripped, &ok);
+        const int target = ok ? parsed : value();
+        const int snapped = xcursor::snapSize(target, m_sizes);
+        input = prefix() + textFromValue(snapped) + suffix();
+    }
+
+private:
+    QList<int> m_sizes;
 };
+
+namespace {
+
+const QString cursor_preview_names[] = {
+    QStringLiteral("left_ptr"),
+    QStringLiteral("left_ptr_watch"),
+    QStringLiteral("wait"),
+    QStringLiteral("hand2"),
+    QStringLiteral("text"),
+    QStringLiteral("size_all"),
+    QStringLiteral("size_fdiag"),
+    QStringLiteral("cross"),
+};
+
+} // namespace
 
 CursorThemeSettings::CursorThemeSettings(){
     settings_item = new settings_page("appearance/cursor", "Cursor", "preferences-desktop-mouse", 20);
@@ -32,17 +112,17 @@ CursorThemeSettings::CursorThemeSettings(){
     connect(settings_item, &settings_category::opened, this, &CursorThemeSettings::load_cursor_themes);
 
     QLabel *note_label = new QLabel(tr(
-        "Changes may not fully take effect until you log out and back in."));
+        "Changes apply immediately to new applications; some already-open apps may need to be reopened."));
     note_label->setObjectName("settingsNoteLabel");
     note_label->setWordWrap(true);
     settings_item->add_child(new settings_widget("", "", note_label));
 
-    size_input = new QSpinBox;
-    size_input->setMaximum(128);
+    size_input = new NominalSizeSpinBox;
+    size_input->setSuffix(tr(" px"));
     size_input->setKeyboardTracking(false); // one write per edit, not per keystroke
     connect(size_input, &QSpinBox::valueChanged, this, &CursorThemeSettings::set_cursor_size);
-    settings_widget *test_item = new settings_widget("Size", "", size_input);
-    settings_item->add_child(test_item);
+    settings_widget *size_item = new settings_widget("Size", "", size_input);
+    settings_item->add_child(size_item);
 
     cursor_theme_list = new ListWidget();
     cursor_theme_list->setMinimumHeight(5);
@@ -60,19 +140,21 @@ CursorThemeSettings::CursorThemeSettings(){
 void CursorThemeSettings::load_cursor_themes(){
     QStringList theme_list;
 
-    // Icon-theme roots: <datadir>/icons for each XDG data dir, plus legacy ~/.icons.
-    QStringList theme_dirs = {QDir::home().filePath(".icons")};
-    foreach (const QString &path, QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation))
-        theme_dirs.append(QDir(path).filePath("icons"));
-    theme_dirs.removeDuplicates();
-    foreach(QString dir_path, theme_dirs) {
+    // Icon-theme roots: legacy ~/.icons plus <datadir>/icons for each XDG data dir.
+    theme_search_dirs = {QDir::home().filePath(QStringLiteral(".icons"))};
+    for (const QString &path : QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation))
+        theme_search_dirs.append(QDir(path).filePath(QStringLiteral("icons")));
+    theme_search_dirs.removeDuplicates();
+
+    for (const QString &dir_path : std::as_const(theme_search_dirs)) {
         QDir dir(dir_path);
-        QStringList themes = dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
-        foreach(QString theme, themes) {
-            QString cursors_path = dir.filePath(theme + "/cursors");
-            if (QDir(cursors_path).exists()) {
-                if (!theme_list.contains(theme)) theme_list.append(theme);
-            }
+        const QStringList themes = dir.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
+        for (const QString &theme : themes) {
+            if (theme == QLatin1String("default"))
+                continue;
+            const QString cursors_path = dir.filePath(theme + QStringLiteral("/cursors"));
+            if (QDir(cursors_path).exists() && !theme_list.contains(theme))
+                theme_list.append(theme);
         }
     }
 
@@ -80,27 +162,57 @@ void CursorThemeSettings::load_cursor_themes(){
     // Loading must not write index.theme back.
     const QSignalBlocker blocker(size_input);
     cursor_theme_list->clear();
+    theme_nominal_sizes.clear();
 
-    // The Xcursor fallback theme file; set_cursor_theme() writes it, so it's also our saved state.
-    QSettings index_theme(
-        QDir::home().filePath(QStringLiteral(".icons/default/index.theme")), QSettings::IniFormat);
-    index_theme.beginGroup(QStringLiteral("Icon Theme"));
-    QString current_theme = index_theme.value(QStringLiteral("Inherits")).toString();
-    int current_size = index_theme.value(QStringLiteral("Size"), kDefaultCursorSize).toInt();
-    index_theme.endGroup();
+    const sessionenv::CursorConfig saved = sessionenv::readCursorConfig(sessionenv::defaultCursorIndexPath());
+    QString current_theme = saved.theme;
+    if (current_theme.isEmpty())
+        current_theme = qEnvironmentVariable("XCURSOR_THEME").trimmed();
 
-    foreach (QString theme, theme_list) {
-        QListWidgetItem *item = new QListWidgetItem(theme);
+    int current_size = saved.size;
+    if (current_size <= 0) {
+        bool ok = false;
+        const int env_size = qEnvironmentVariable("XCURSOR_SIZE").toInt(&ok);
+        current_size = (ok && env_size > 0) ? env_size : xcursor::kDefaultCursorSize;
+    }
+
+    for (const QString &theme : std::as_const(theme_list)) {
+        theme_nominal_sizes.insert(theme, xcursor::themeNominalSizes(theme, theme_search_dirs));
+        auto *item = new QListWidgetItem(theme);
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
         item->setCheckState(current_theme == theme ? Qt::Checked : Qt::Unchecked);
         QList<QPixmap> pixmaps;
-        for(const QString &cursor : cursor_preview_names){
+        for (const QString &cursor : cursor_preview_names)
             pixmaps.append(get_cursor_preview(theme, cursor));
-        }
         item->setIcon(QIcon(combine_pixmaps(pixmaps)));
         cursor_theme_list->addItem(item);
     }
-    size_input->setValue(current_size);
+
+    apply_sizes_for_theme(current_theme, current_size);
+}
+
+void CursorThemeSettings::apply_sizes_for_theme(const QString &theme, int requested_size)
+{
+    QList<int> sizes = theme_nominal_sizes.value(theme);
+    if (sizes.isEmpty() && !theme.isEmpty() && !theme_search_dirs.isEmpty()) {
+        sizes = xcursor::themeNominalSizes(theme, theme_search_dirs);
+        if (!sizes.isEmpty())
+            theme_nominal_sizes.insert(theme, sizes);
+    }
+
+    size_input->setAllowedSizes(sizes);
+    const int target = requested_size > 0 ? requested_size : xcursor::kDefaultCursorSize;
+    size_input->setValue(xcursor::snapSize(target, sizes));
+
+    if (sizes.isEmpty()) {
+        size_input->setToolTip(QString());
+    } else {
+        QStringList labels;
+        labels.reserve(sizes.size());
+        for (int s : std::as_const(sizes))
+            labels.append(QString::number(s));
+        size_input->setToolTip(tr("Available sizes: %1 px").arg(labels.join(QStringLiteral(", "))));
+    }
 }
 
 QPixmap CursorThemeSettings::get_cursor_preview(QString theme, QString cursor, int size){
@@ -124,21 +236,18 @@ QPixmap CursorThemeSettings::combine_pixmaps(QList<QPixmap> pixmaps){
     int new_width = 0;
     int new_height = 0;
 
-    // Calculate the size of the resulting pixmap
-    foreach(QPixmap pixmap, pixmaps){
+    for (const QPixmap &pixmap : pixmaps) {
         new_width += pixmap.width();
         new_height = qMax(new_height, pixmap.height());
     }
     new_width += padding*2;
 
-    // Create the resulting pixmap
     QPixmap result(new_width, new_height);
-    result.fill(Qt::transparent); // Fill with transparent color
+    result.fill(Qt::transparent);
 
-    // Draw the pixmaps onto the result
     QPainter painter(&result);
     int x = padding;
-    foreach(QPixmap pixmap, pixmaps){
+    for (const QPixmap &pixmap : pixmaps) {
         painter.drawPixmap(x, 0, pixmap);
         x += pixmap.width();
     }
@@ -146,8 +255,6 @@ QPixmap CursorThemeSettings::combine_pixmaps(QList<QPixmap> pixmaps){
     return result;
 }
 
-// Get currently check item and call set_cursor_theme
-// Called on size_input textChanged
 void CursorThemeSettings::set_cursor_size(){
     QListWidgetItem* current_theme_item = nullptr;
     for (int i = 0; i < cursor_theme_list->count(); ++i) {
@@ -157,28 +264,24 @@ void CursorThemeSettings::set_cursor_size(){
             break;
         }
     }
-    if(current_theme_item)
+    if (current_theme_item)
         set_cursor_theme(current_theme_item);
 }
 
 void CursorThemeSettings::set_cursor_theme(QListWidgetItem *item){
-    int size = size_input->value();
-    QString theme = item->text();
-
-    QString dirPath = QDir::home().path() + QStringLiteral("/.icons/default");
-    QDir().mkpath(dirPath); // ensure the existence of the ~/.icons/default dir
-    QFile indexTheme(dirPath + QStringLiteral("/index.theme"));
-    if(indexTheme.open(QIODevice::WriteOnly|QIODevice::Truncate)){
-        QTextStream(&indexTheme) <<
-        "[Icon Theme]\n" <<
-        "Name=Default\n" <<
-        "Comment=Default cursor theme\n" <<
-        "Inherits=" << theme << "\n" <<
-        "Size=" << size << "\n";
-        indexTheme.close();
+    const QString theme = item->text();
+    {
+        const QSignalBlocker blocker(size_input);
+        apply_sizes_for_theme(theme, size_input->value());
     }
+    const int size = size_input->value();
 
-    // The compositor watches index.theme; GTK on Wayland reads GSettings instead.
-    QProcess::startDetached("gsettings", {"set", "org.gnome.desktop.interface", "cursor-theme", theme});
-    QProcess::startDetached("gsettings", {"set", "org.gnome.desktop.interface", "cursor-size", QString::number(size)});
+    // Atomic save triggers Biome's index.theme watcher; GTK/portal follow via GSettings/ini.
+    sessionenv::writeCursorConfig(sessionenv::defaultCursorIndexPath(), theme, size);
+    toolkitsync::applyCursorTheme(theme, size);
+
+    // Update this process, the session's activation env (when owned), and forest's launchers.
+    sessionenv::applyCursorEnvToProcess(theme, size);
+    sessionenv::pushCursorActivationEnvironment(theme, size);
+    forestbus::callAsync(forestbus::shell, QStringLiteral("reloadCursorEnvironment"));
 }

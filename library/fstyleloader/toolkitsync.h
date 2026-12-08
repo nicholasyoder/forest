@@ -132,7 +132,7 @@ inline void updateGtkIni(const QString &path, const QMap<QString, QString> &upda
     }
 }
 
-inline void updateGtk2Key(const QString &key, const QString &value) {
+inline void updateGtk2Key(const QString &key, const QString &value, bool quote = true) {
     const QString path = QDir::home().filePath(QStringLiteral(".gtkrc-2.0"));
     QStringList origLines;
     bool existed = false;
@@ -146,7 +146,9 @@ inline void updateGtk2Key(const QString &key, const QString &value) {
         }
     }
     QStringList lines = origLines;
-    const QString replacement = key + QStringLiteral("=\"") + value + QLatin1Char('"');
+    const QString replacement = quote
+        ? (key + QStringLiteral("=\"") + value + QLatin1Char('"'))
+        : (key + QLatin1Char('=') + value);
     bool replaced = false;
     for (QString &line : lines) {
         const int eq = line.indexOf('=');
@@ -215,6 +217,24 @@ inline void applyIconTheme(const QString &iconTheme) {
         {QStringLiteral("gtk-icon-theme-name"), name},
     });
     detail::updateGtk2Key(QStringLiteral("gtk-icon-theme-name"), name);
+}
+
+inline void applyCursorTheme(const QString &cursorTheme, int cursorSize) {
+    if (cursorTheme.isEmpty() || cursorSize <= 0)
+        return;
+    const QString sizeStr = QString::number(cursorSize);
+    detail::gsettingsSet(QStringLiteral("cursor-theme"), cursorTheme);
+    detail::gsettingsSet(QStringLiteral("cursor-size"), sizeStr);
+
+    const QString cfg = detail::configHome();
+    const QMap<QString, QString> updates = {
+        {QStringLiteral("gtk-cursor-theme-name"), cursorTheme},
+        {QStringLiteral("gtk-cursor-theme-size"), sizeStr},
+    };
+    detail::updateGtkIni(cfg + QStringLiteral("/gtk-3.0/settings.ini"), updates);
+    detail::updateGtkIni(cfg + QStringLiteral("/gtk-4.0/settings.ini"), updates);
+    detail::updateGtk2Key(QStringLiteral("gtk-cursor-theme-name"), cursorTheme, true);
+    detail::updateGtk2Key(QStringLiteral("gtk-cursor-theme-size"), sizeStr, false);
 }
 
 inline void apply() {

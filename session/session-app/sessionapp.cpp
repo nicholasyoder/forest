@@ -2,6 +2,7 @@
 
 #include "sessionapp.h"
 #include "supervisedprocess.h"
+#include "sessionenv.h"
 
 #include <QCoreApplication>
 #include <QDBusArgument>
@@ -233,8 +234,13 @@ void SessionApp::setupActivationEnvironment()
     if (hasSystemd)
         envArgs << "--systemd";
     envArgs << "--all";
-    if (QProcess::execute("dbus-update-activation-environment", envArgs) != 0)
+    if (QProcess::execute("dbus-update-activation-environment", envArgs) != 0) {
         qWarning() << "Failed to export session environment to the activation environment";
+    } else if (sessionenv::writeActivationEnvMarker(qEnvironmentVariable("XDG_RUNTIME_DIR"),
+                                                    waylandDisplay,
+                                                    QCoreApplication::applicationPid())) {
+        activationEnvDisplay = waylandDisplay;
+    }
 
     if (!hasSystemd)
         return;
@@ -246,8 +252,11 @@ void SessionApp::setupActivationEnvironment()
         ownsSessionTarget = true;
         if (!targetMarker.isEmpty()) {
             QFile marker(targetMarker);
-            if (marker.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            if (marker.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
                 marker.write(QByteArray::number(QCoreApplication::applicationPid()) + '\n');
+                if (!activationEnvDisplay.isEmpty())
+                    marker.write(activationEnvDisplay.toUtf8() + '\n');
+            }
         }
     } else {
         qWarning() << "Failed to start forest-session.target";
@@ -279,6 +288,11 @@ void SessionApp::stopSession()
     for (SupervisedProcess *proc : std::as_const(supervised))
         proc->waitForStopped(500);
     supervised.clear();
+
+    if (!activationEnvDisplay.isEmpty()) {
+        sessionenv::removeActivationEnvMarker(qEnvironmentVariable("XDG_RUNTIME_DIR"), activationEnvDisplay);
+        activationEnvDisplay.clear();
+    }
 
     if (!ownsSessionTarget)
         return;

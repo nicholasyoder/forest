@@ -19,5 +19,6 @@ forest_link_layeroverlay(forest)
 forest_link_menuanchor(forest)
 forest_link_hotkeyconfig(forest)
 forest_link_forestbus(forest)
+forest_link_sessionenv(forest)
 
 install(TARGETS forest RUNTIME DESTINATION bin)

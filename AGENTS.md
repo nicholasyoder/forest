@@ -153,6 +153,7 @@ All in `library/` (except `panel-library`). They're linked into each plugin modu
 - **`mounts`** — `MountItem` / `MountsConfig` (`Mounts.conf`) JSON codecs and URI helpers (shared by `services-app`, the `devices` panel plugin, and `system-settings`)
 - **`volume`** (`volume_shared`) — `VolumeState` JSON codec and config keys (shared by `services-app`, the `volume` panel plugin, and `volume-settings`)
 - **`clipboard`** (`clipboard_shared`) — `ClipboardItem` JSON codec and config keys (shared by `services-app`, the `clipboard` panel plugin, and `clipboard-settings`)
+- **`sessionenv`** — per-display activation-environment ownership marker (`$XDG_RUNTIME_DIR/forest-session-env.<display>`), atomic `~/.icons/default/index.theme` I/O, and live `XCURSOR_THEME`/`XCURSOR_SIZE` sync to D-Bus, systemd, and child launcher environments
 - **`panel-library`** (`panel/panel-library`) — shared widgets and interfaces for panel plugins (`panelpluginterface`, `panelbutton`, `popup`, `panelanchor`, `graphwidget`, `graphmonitor`)
 
 Helper CMake functions in `cmake/ForestDeps.cmake` (e.g. `forest_link_flogger(target)`) link these static libs.
