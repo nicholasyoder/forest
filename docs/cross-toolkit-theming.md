@@ -14,16 +14,17 @@ Implemented (colors, accent, icons, fonts — control shapes are unscheduled):
   plugin, and Biome (`[Theme] dir/name/accent` in `Biome.conf`, styling
   decorations and Alt-Tab/snap highlights live).
 - **Qt 6 (`platformtheme/`, `QT_QPA_PLATFORMTHEME=forest`, replacing `qt6ct`):**
-  watches `Forest.conf` (`theme`, `accent_color`, `icon_theme`) and live-reloads
+  watches `Forest.conf` (`theme`, `accent_color`, `icon_theme`, `[fonts]`) and live-reloads
   `QPalette` (including `Highlight`, `Accent`, contrasting `HighlightedText`,
   and derived `Inactive`/`Disabled` roles), `colorScheme()`, fonts, icon theme,
   and symbolic / `current-color-scheme` SVG icon recoloring (`ForestIconEngine`).
 - **Settings UI:** Appearance → Theme (theme + accent presets, custom RGB colour
-  picker, reset to theme default) and Appearance → Icons.
+  picker, reset to theme default), Appearance → Icons, and Appearance → Fonts
+  (interface and monospace fonts with live previews).
 - **GTK / portal sync (`library/fstyleloader/toolkitsync.h`):** writes GSettings
   (`org.gnome.desktop.interface` `color-scheme`, nearest GNOME `accent-color`,
-  `gtk-theme`, `icon-theme`), `gtk-3.0/settings.ini`, `gtk-4.0/settings.ini`,
-  and `.gtkrc-2.0`.
+  `gtk-theme`, `icon-theme`, `font-name`, `document-font-name`, `monospace-font-name`),
+  `gtk-3.0/settings.ini`, `gtk-4.0/settings.ini`, and `.gtkrc-2.0`.
 
 Known gaps in the colors/accent stage:
 

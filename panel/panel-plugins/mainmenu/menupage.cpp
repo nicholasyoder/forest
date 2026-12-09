@@ -14,6 +14,7 @@ menupage::menupage(QList<menuitem*> items)
 
     itemVLayout->setContentsMargins(QMargins(0,0,0,0));
     itemVLayout->setSpacing(0);
+    itemVLayout->setAlignment(Qt::AlignTop);
     itemVLayout->setSizeConstraint(QLayout::SetMinAndMaxSize);
     scrollWidget->setLayout(itemVLayout);
     scrollWidget->setObjectName("mainMenuScroll");

@@ -123,7 +123,7 @@ Theme inheritance example — "Round-Dark" has `parent_themes=base,base-rounded,
 
 Biome reads the same layers (`biome.css` + `shared.css`) through `etc/biome/conf.d/50-forest.conf.in` (`[Theme] dir/name`); the theme page also writes `[Theme] name` and `accent` to the user's `Biome.conf` so decorations and highlights follow live.
 
-Cross-toolkit colors and icons: `platformtheme/` builds a Qt 6 `QPlatformTheme` plugin (`libforestplatformtheme.so`, `QT_QPA_PLATFORMTHEME=forest`) that reads `Forest.conf` (`theme`, `accent_color`, `icon_theme`) + `foresttheme` and live-reloads palette, `colorScheme()`, `QPalette::Accent`, fonts and icon theme across Qt 6 apps via `QFileSystemWatcher`. `library/fstyleloader/toolkitsync.h` syncs the same settings to GTK/libadwaita/browsers/Flatpaks via `gsettings` (`org.gnome.desktop.interface`, mirrored into `org.freedesktop.appearance` by `xdg-desktop-portal-gtk`) and `settings.ini` / `.gtkrc-2.0`.
+Cross-toolkit colors, icons, and fonts: `platformtheme/` builds a Qt 6 `QPlatformTheme` plugin (`libforestplatformtheme.so`, `QT_QPA_PLATFORMTHEME=forest`) that reads `Forest.conf` (`theme`, `accent_color`, `icon_theme`, `[fonts]`) + `foresttheme` and live-reloads palette, `colorScheme()`, `QPalette::Accent`, fonts and icon theme across Qt 6 apps via `QFileSystemWatcher`. `library/fstyleloader/toolkitsync.h` syncs the same settings to GTK/libadwaita/browsers/Flatpaks via `gsettings` (`org.gnome.desktop.interface`, mirrored into `org.freedesktop.appearance` by `xdg-desktop-portal-gtk`) and `settings.ini` / `.gtkrc-2.0`.
 
 Themes are selected from user-visible themes (those without `hidden=True`): `Circle-Dark`, `Circle-Light`, `Round-Dark`, `Round-Light`.
 

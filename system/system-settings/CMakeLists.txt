@@ -3,6 +3,7 @@ add_library(system-settings MODULE
     cursorthemesettings.cpp
     xcursorparse.cpp
     diagnosticreport.cpp
+    fontsettings.cpp
     forestthemesettings.cpp
     hardwareinfo.cpp
     hardwarepage.cpp
@@ -19,6 +20,7 @@ add_library(system-settings MODULE
     cursorthemesettings.h
     xcursorparse.h
     diagnosticreport.h
+    fontsettings.h
     forestthemesettings.h
     hardwareinfo.h
     hardwarepage.h

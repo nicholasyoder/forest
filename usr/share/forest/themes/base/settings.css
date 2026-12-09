@@ -355,3 +355,10 @@
 #brightnessValue {
     color: palette(placeholder-text);
 }
+
+#fontPreviewCaption {
+    color: palette(placeholder-text);
+    font-size: 8pt;
+    margin: 0px;
+    padding: 0px;
+}

@@ -49,8 +49,9 @@ QPalette buildPalette(const QString &dir, const QStringList &layers, Qt::ColorSc
 ForestPlatformTheme::ForestPlatformTheme()
     : QGenericUnixTheme()
     , m_helper(new QObject)
-    , m_systemFont(QStringLiteral("DejaVu Sans"), 10)
-    , m_fixedFont(QStringLiteral("JetBrains Mono"), 10)
+    // Avoid default-constructing QFont here: QFont() snapshots QGuiApplication::font() before platform_theme is set.
+    , m_systemFont(foresttheme::defaultSystemFontFamily(), static_cast<int>(foresttheme::defaultSystemFontSize()))
+    , m_fixedFont(foresttheme::defaultFixedFontFamily(), static_cast<int>(foresttheme::defaultFixedFontSize()))
 {
     m_fixedFont.setStyleHint(QFont::TypeWriter);
     reloadConfig();
@@ -78,12 +79,14 @@ QString ForestPlatformTheme::configFilePath()
     return QDir(configDirPath()).filePath(QStringLiteral("Forest.conf"));
 }
 
-bool ForestPlatformTheme::reloadConfig()
+bool ForestPlatformTheme::reloadConfig(bool *fontChanged)
 {
     QSettings conf(configFilePath(), QSettings::IniFormat);
     const QString themeName = conf.value(QStringLiteral("theme"), foresttheme::defaultTheme()).toString();
     const QString iconTheme = conf.value(QStringLiteral("icon_theme"), foresttheme::defaultIconTheme()).toString();
     const QColor accent(conf.value(QStringLiteral("accent_color")).toString());
+    const QFont systemFont = foresttheme::toQFont(foresttheme::readSystemFont(conf), false);
+    const QFont fixedFont = foresttheme::toQFont(foresttheme::readFixedFont(conf), true);
 
     const QString dir = foresttheme::defaultDir();
     const QStringList layers = foresttheme::chain(dir, themeName);
@@ -91,17 +94,24 @@ bool ForestPlatformTheme::reloadConfig()
     bool hasPalette = false;
     const QPalette pal = buildPalette(dir, layers, scheme, accent, &hasPalette);
 
+    const bool fontsDiffer = (systemFont != m_systemFont) || (fixedFont != m_fixedFont);
+    if (fontChanged)
+        *fontChanged = fontsDiffer;
+
     const bool changed = (themeName != m_themeName)
                       || (iconTheme != m_iconTheme)
                       || (scheme != m_colorScheme)
                       || (hasPalette != m_hasPalette)
-                      || (hasPalette && pal != m_palette);
+                      || (hasPalette && pal != m_palette)
+                      || fontsDiffer;
 
     m_themeName = themeName;
     m_iconTheme = iconTheme;
     m_colorScheme = scheme;
     m_hasPalette = hasPalette;
     m_palette = pal;
+    m_systemFont = systemFont;
+    m_fixedFont = fixedFont;
     return changed;
 }
 
@@ -138,20 +148,26 @@ void ForestPlatformTheme::watchConfigPaths()
 
 void ForestPlatformTheme::onConfigChanged()
 {
-    if (!reloadConfig())
+    bool fontChanged = false;
+    if (!reloadConfig(&fontChanged))
         return;
 
-    QWindowSystemInterface::handleThemeChange();
+    // Deliver synchronously so app_font, palette, and icon loader are updated before notifying widgets.
+    QWindowSystemInterface::handleThemeChange<QWindowSystemInterface::SynchronousDelivery>();
 
-    // Repaint windows after Qt's queued processThemeChanged() updates the icon loader and palette.
-    QTimer::singleShot(0, m_helper, []() {
-        QPixmapCache::clear();
-        for (QWindow *w : QGuiApplication::topLevelWindows()) {
-            QEvent ev(QEvent::ThemeChange);
-            QCoreApplication::sendEvent(w, &ev);
-            w->requestUpdate();
-        }
-    });
+    if (fontChanged && qGuiApp) {
+        // processThemeChanged() updates app_font without sending ApplicationFontChange to widgets.
+        QEvent fontEv(QEvent::ApplicationFontChange);
+        QCoreApplication::sendEvent(qGuiApp, &fontEv);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::ApplicationFontChange);
+    }
+
+    QPixmapCache::clear();
+    for (QWindow *w : QGuiApplication::topLevelWindows()) {
+        QEvent ev(QEvent::ThemeChange);
+        QCoreApplication::sendEvent(w, &ev);
+        w->requestUpdate();
+    }
 }
 
 const QPalette *ForestPlatformTheme::palette(Palette type) const
@@ -165,6 +181,7 @@ const QFont *ForestPlatformTheme::font(Font type) const
 {
     switch (type) {
     case SystemFont:
+    case TitleBarFont:
         return &m_systemFont;
     case FixedFont:
         return &m_fixedFont;

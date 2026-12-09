@@ -5,13 +5,11 @@ QMenu {
     padding: 7px;
     color: palette(text);
     icon-size: 22px;
-    font-size: 10pt; /* on ::item, Qt sizes items with the wrong font */
 }
 
 /* Text starts at padding-left + icon-size + 4, so padding-left = icon indent + gap - 4. */
 QMenu::item {
     min-height: 22px;
-    max-height: 22px;
     padding: 4px 12px;
     border: 1px solid transparent;
     color: palette(text);

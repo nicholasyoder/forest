@@ -1,13 +1,34 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "menuitem.h"
+#include <QFontMetrics>
+#include <QStyle>
 
 menuitem::menuitem(QUuid id, QIcon icon, QString text){
     itemID = id;
     itemIcon = icon;
     itemText = text;
     setContextMenuPolicy(Qt::CustomContextMenu);
+    setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     setObjectName("mainMenuItem");
+}
+
+QSize menuitem::sizeHint() const {
+    const QFontMetrics fm(font());
+    const int contentH = qMax(itemIconSize.height(), fm.height());
+    const int contentW = itemIconSize.width() + fm.horizontalAdvance(itemText) + 12;
+    QStyleOptionButton opt;
+    opt.initFrom(this);
+    opt.icon = itemIcon;
+    opt.text = itemText;
+    opt.iconSize = itemIconSize;
+    return style()->sizeFromContents(QStyle::CT_PushButton, &opt, QSize(contentW, contentH), this);
+}
+
+void menuitem::changeEvent(QEvent *event){
+    QFrame::changeEvent(event);
+    if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)
+        updateGeometry();
 }
 
 void menuitem::setState(ITEM_STATE state){

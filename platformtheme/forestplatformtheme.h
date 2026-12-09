@@ -26,7 +26,7 @@ public:
     QIconEngine *createIconEngine(const QString &iconName) const override;
 
 private:
-    bool reloadConfig();
+    bool reloadConfig(bool *fontChanged = nullptr);
     void startWatcher();
     void watchConfigPaths();
     void onConfigChanged();
