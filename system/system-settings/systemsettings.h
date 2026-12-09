@@ -8,6 +8,7 @@
 #include "aboutpage.h"
 #include "hardwarepage.h"
 #include "forestthemesettings.h"
+#include "fontsettings.h"
 #include "iconthemesettings.h"
 #include "cursorthemesettings.h"
 #include "displays/displayspage.h"
@@ -32,6 +33,7 @@ private:
     MountsPage *mounts_page = nullptr;
     CursorThemeSettings *cursor_theme_settings = nullptr;
     ForestThemeSettings *forest_theme_settings = nullptr;
+    FontSettings *font_settings = nullptr;
     IconThemeSettings *icon_theme_settings = nullptr;
     DisplaysPage *displays_page = nullptr;
     NightLightPage *night_light_page = nullptr;

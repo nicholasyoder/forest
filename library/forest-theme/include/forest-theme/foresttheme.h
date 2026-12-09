@@ -10,6 +10,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFont>
 #include <QList>
 #include <QPalette>
 #include <QSet>
@@ -25,6 +26,33 @@ namespace foresttheme {
 inline QString defaultDir() { return QStringLiteral("/usr/share/forest/themes"); }
 inline QString defaultTheme() { return QStringLiteral("Round-Dark"); }
 inline QString defaultIconTheme() { return QStringLiteral("Papirus"); }
+inline QString defaultSystemFontFamily() { return QStringLiteral("DejaVu Sans"); }
+inline constexpr double defaultSystemFontSize() { return 10.0; }
+inline QString defaultFixedFontFamily() { return QStringLiteral("JetBrains Mono"); }
+inline constexpr double defaultFixedFontSize() { return 10.0; }
+inline constexpr double kMinFontSize = 6.0;
+inline constexpr double kMaxFontSize = 36.0;
+
+struct FontSpec {
+    QString family;
+    double size = 10.0;
+    QString style;
+
+    bool operator==(const FontSpec &other) const {
+        return family == other.family && size == other.size && style == other.style;
+    }
+    bool operator!=(const FontSpec &other) const {
+        return !(*this == other);
+    }
+};
+
+inline FontSpec defaultSystemFont() {
+    return {defaultSystemFontFamily(), defaultSystemFontSize(), {}};
+}
+
+inline FontSpec defaultFixedFont() {
+    return {defaultFixedFontFamily(), defaultFixedFontSize(), {}};
+}
 
 struct Info {
     QString id;          // directory name (stored in config)
@@ -222,6 +250,135 @@ inline void applyAccent(QPalette &pal, const QColor &accent) {
     pal.setColor(QPalette::All, QPalette::Highlight, opaque);
     pal.setColor(QPalette::All, QPalette::Accent, opaque);
     pal.setColor(QPalette::All, QPalette::HighlightedText, highlightedTextFor(opaque));
+}
+
+namespace detail {
+
+inline QString sanitizeFontField(const QString &raw) {
+    QString out;
+    out.reserve(raw.size());
+    for (const QChar ch : raw) {
+        if (ch.unicode() < 0x20 || ch == QLatin1Char('"'))
+            continue;
+        out.append(ch);
+    }
+    return out.trimmed();
+}
+
+// Regular style names stay empty so QFont::styleName() doesn't suppress bold/italic matching.
+inline QString normalizeFontStyle(const QString &raw) {
+    const QString s = sanitizeFontField(raw);
+    if (s.isEmpty()
+        || s.compare(QLatin1String("Regular"), Qt::CaseInsensitive) == 0
+        || s.compare(QLatin1String("Normal"), Qt::CaseInsensitive) == 0
+        || s.compare(QLatin1String("Book"), Qt::CaseInsensitive) == 0
+        || s.compare(QLatin1String("Roman"), Qt::CaseInsensitive) == 0) {
+        return {};
+    }
+    return s;
+}
+
+inline double clampFontSize(double size, double fallback) {
+    if (!std::isfinite(size) || size <= 0.0)
+        return fallback;
+    return std::clamp(size, kMinFontSize, kMaxFontSize);
+}
+
+inline FontSpec normalizeFontSpec(const FontSpec &spec, const FontSpec &fallback) {
+    const QString family = sanitizeFontField(spec.family);
+    return {
+        family.isEmpty() ? fallback.family : family,
+        clampFontSize(spec.size, fallback.size),
+        normalizeFontStyle(spec.style),
+    };
+}
+
+inline FontSpec readFontSpec(const QSettings &conf, const QString &familyKey, const QString &sizeKey,
+                             const QString &styleKey, const FontSpec &fallback) {
+    const QString family = sanitizeFontField(conf.value(familyKey).toString());
+    bool ok = false;
+    const double rawSize = conf.value(sizeKey).toDouble(&ok);
+    const double size = ok ? clampFontSize(rawSize, fallback.size) : fallback.size;
+    const QString style = normalizeFontStyle(conf.value(styleKey).toString());
+    return {family.isEmpty() ? fallback.family : family, size, style};
+}
+
+inline void writeFontSpec(QSettings &conf, const QString &familyKey, const QString &sizeKey,
+                          const QString &styleKey, const FontSpec &spec, const FontSpec &fallback) {
+    const FontSpec norm = normalizeFontSpec(spec, fallback);
+    if (norm == fallback) {
+        conf.remove(familyKey);
+        conf.remove(sizeKey);
+        conf.remove(styleKey);
+        return;
+    }
+    conf.setValue(familyKey, norm.family);
+    if (std::floor(norm.size) == norm.size)
+        conf.setValue(sizeKey, static_cast<int>(norm.size));
+    else
+        conf.setValue(sizeKey, norm.size);
+    if (norm.style.isEmpty())
+        conf.remove(styleKey);
+    else
+        conf.setValue(styleKey, norm.style);
+}
+
+} // namespace detail
+
+inline FontSpec readSystemFont(const QSettings &conf) {
+    return detail::readFontSpec(conf, QStringLiteral("fonts/ui_family"),
+                                QStringLiteral("fonts/ui_size"),
+                                QStringLiteral("fonts/ui_style"),
+                                defaultSystemFont());
+}
+
+inline FontSpec readFixedFont(const QSettings &conf) {
+    return detail::readFontSpec(conf, QStringLiteral("fonts/fixed_family"),
+                                QStringLiteral("fonts/fixed_size"),
+                                QStringLiteral("fonts/fixed_style"),
+                                defaultFixedFont());
+}
+
+inline void writeSystemFont(QSettings &conf, const FontSpec &spec) {
+    detail::writeFontSpec(conf, QStringLiteral("fonts/ui_family"),
+                          QStringLiteral("fonts/ui_size"),
+                          QStringLiteral("fonts/ui_style"),
+                          spec, defaultSystemFont());
+}
+
+inline void writeFixedFont(QSettings &conf, const FontSpec &spec) {
+    detail::writeFontSpec(conf, QStringLiteral("fonts/fixed_family"),
+                          QStringLiteral("fonts/fixed_size"),
+                          QStringLiteral("fonts/fixed_style"),
+                          spec, defaultFixedFont());
+}
+
+inline QString formatFontSize(double size) {
+    const double clamped = detail::clampFontSize(size, defaultSystemFontSize());
+    if (std::floor(clamped) == clamped)
+        return QString::number(static_cast<int>(clamped));
+    return QString::number(clamped, 'g', 4);
+}
+
+inline QString pangoFontDescription(const FontSpec &spec) {
+    const FontSpec norm = detail::normalizeFontSpec(spec, defaultSystemFont());
+    const QString sizeStr = formatFontSize(norm.size);
+    if (norm.style.isEmpty())
+        return norm.family + QLatin1Char(' ') + sizeStr;
+    return norm.family + QLatin1Char(' ') + norm.style + QLatin1Char(' ') + sizeStr;
+}
+
+inline QFont toQFont(const FontSpec &spec, bool fixed = false) {
+    const FontSpec fallback = fixed ? defaultFixedFont() : defaultSystemFont();
+    const FontSpec norm = detail::normalizeFontSpec(spec, fallback);
+    // Use QFont(family), not QFont(), so calling this in a QPlatformTheme ctor doesn't snapshot app_font early.
+    QFont font(norm.family);
+    font.setPointSizeF(norm.size);
+    if (!norm.style.isEmpty())
+        font.setStyleName(norm.style);
+    if (fixed)
+        font.setStyleHint(QFont::TypeWriter);
+    return font;
 }
 
 } // namespace foresttheme

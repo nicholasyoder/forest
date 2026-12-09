@@ -6,8 +6,11 @@
 #include <QString>
 #include <QSettings>
 #include <QApplication>
+#include <QEvent>
+#include <QObject>
 #include <QPalette>
 #include <QStyle>
+#include <QTimer>
 #include <forest-theme/foresttheme.h>
 #include "forestoutlinestyle.h"
 
@@ -16,11 +19,12 @@ public:
     // Sets the app palette, then stylesheet, from the current theme.
     // Palette first: QStyleSheetStyle snapshots widget palettes when it polishes.
     static void apply(const QString &classname){
-        static bool style_set = false;
-        if (!style_set) {
+        if (!qApp->property("_forest_outline_style_set").toBool()) {
             qApp->setStyle(new ForestOutlineStyle); // resets the palette, so before applypalette
-            style_set = true;
+            qApp->setProperty("_forest_outline_style_set", true);
         }
+        qApp->setProperty("_forest_style_classname", classname);
+        installFontWatcher();
         applypalette();
         // shared.css is styling common to Forest and Biome (e.g. QMenu).
         qApp->setStyleSheet(foresttheme::stylesheet(themesdir(), themechain(), {classname, "shared"}));
@@ -39,6 +43,33 @@ public:
     }
 
 private:
+    // App-level QStyleSheetStyle doesn't re-propagate fonts to WA_StyleSheet children on ApplicationFontChange.
+    static void installFontWatcher(){
+        if (!qApp || qApp->findChild<QObject *>(QStringLiteral("_forestStyleFontWatcher"), Qt::FindDirectChildrenOnly))
+            return;
+        class FontWatcher : public QObject {
+        public:
+            explicit FontWatcher(QObject *parent) : QObject(parent) {
+                setObjectName(QStringLiteral("_forestStyleFontWatcher"));
+            }
+            bool eventFilter(QObject *, QEvent *event) override {
+                if (event->type() == QEvent::ApplicationFontChange && !pending) {
+                    pending = true;
+                    QTimer::singleShot(0, this, [this]() {
+                        pending = false;
+                        const QString cls = qApp->property("_forest_style_classname").toString();
+                        if (!cls.isEmpty())
+                            fstyleloader::apply(cls);
+                    });
+                }
+                return false;
+            }
+        private:
+            bool pending = false;
+        };
+        qApp->installEventFilter(new FontWatcher(qApp));
+    }
+
     static QString themesdir(){ return foresttheme::defaultDir(); }
 
     static QStringList themechain(){

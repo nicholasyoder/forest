@@ -26,8 +26,10 @@ public:
     void setIconSize(const QSize &size) {
         if (size == itemIconSize) return;
         itemIconSize = size;
+        updateGeometry();
         update();
     }
+    QSize sizeHint() const override;
 
 signals:
     void activated(QUuid id, ITEM_EVENT eventtype, QEvent *event);
@@ -40,12 +42,13 @@ public slots:
     void resetAfterDrag(){allowDrag = false; currentState = NORMAL; update();}
 
 protected:
-    void paintEvent(QPaintEvent *);
-    void enterEvent(QEnterEvent *event);
-    void leaveEvent(QEvent *event);
-    void mousePressEvent(QMouseEvent *event);
-    void mouseReleaseEvent(QMouseEvent *event);
-    void mouseMoveEvent(QMouseEvent *event);
+    void paintEvent(QPaintEvent *) override;
+    void changeEvent(QEvent *event) override;
+    void enterEvent(QEnterEvent *event) override;
+    void leaveEvent(QEvent *event) override;
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
 
 private:
     ITEM_STATE currentState = NORMAL;

@@ -19,7 +19,6 @@ QWidget#biomeTitlebar {
 QLabel#biomeTitle {
     background: transparent;
     color: palette(text);
-    font-size: 10pt;
     padding: 0px 6px;
 }
 
@@ -105,7 +104,6 @@ QToolButton#biomeSwitcherIcon[urgent="true"] {
 QLabel#biomeSwitcherTitleLabel {
     background: transparent;
     color: palette(text);
-    font-size: 10pt;
     padding-top: 10px;
     qproperty-alignment: AlignHCenter;
 }

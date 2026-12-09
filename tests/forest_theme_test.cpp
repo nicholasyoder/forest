@@ -7,11 +7,14 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QFont>
 #include <QPalette>
+#include <QSettings>
 #include <QTemporaryDir>
 #include <QTextStream>
 
 #include <cmath>
+#include <limits>
 
 namespace {
 
@@ -144,6 +147,82 @@ int main(int argc, char **argv) {
                 EXPECT(ratio >= 4.0, "highlightedTextFor contrast >= 4.0 across sRGB cube");
             }
         }
+    }
+
+    // Font config defaults, round-trip, normalization, clamping, and Pango/QFont conversion.
+    {
+        const QString fontConfPath = dir + "/Forest.conf";
+        QSettings emptyConf(fontConfPath, QSettings::IniFormat);
+        EXPECT(foresttheme::readSystemFont(emptyConf) == foresttheme::defaultSystemFont(),
+               "empty conf returns default system font");
+        EXPECT(foresttheme::readFixedFont(emptyConf) == foresttheme::defaultFixedFont(),
+               "empty conf returns default fixed font");
+
+        const foresttheme::FontSpec uiCustom{QStringLiteral("Inter"), 11.0, {}};
+        const foresttheme::FontSpec fixedCustom{QStringLiteral("Fira Code"), 10.5, QStringLiteral("Medium")};
+        foresttheme::writeSystemFont(emptyConf, uiCustom);
+        foresttheme::writeFixedFont(emptyConf, fixedCustom);
+        emptyConf.sync();
+
+        QSettings reread(fontConfPath, QSettings::IniFormat);
+        EXPECT(foresttheme::readSystemFont(reread) == uiCustom, "system font round-trips");
+        EXPECT(foresttheme::readFixedFont(reread) == fixedCustom, "fixed font with fractional size & style round-trips");
+        EXPECT(!reread.contains("fonts/ui_style"), "empty regular style omitted from config");
+
+        // Regular style aliases normalize to empty so QFont::styleName() stays unset.
+        foresttheme::writeSystemFont(reread, {QStringLiteral("Noto Sans"), 12.0, QStringLiteral("Regular")});
+        EXPECT(foresttheme::readSystemFont(reread).style.isEmpty(), "Regular style normalizes to empty");
+        foresttheme::writeSystemFont(reread, {QStringLiteral("Noto Sans"), 12.0, QStringLiteral("Book")});
+        EXPECT(foresttheme::readSystemFont(reread).style.isEmpty(), "Book style normalizes to empty");
+
+        // Resetting to defaults removes keys cleanly.
+        foresttheme::writeSystemFont(reread, foresttheme::defaultSystemFont());
+        foresttheme::writeFixedFont(reread, foresttheme::defaultFixedFont());
+        reread.sync();
+        QSettings afterReset(fontConfPath, QSettings::IniFormat);
+        EXPECT(!afterReset.contains("fonts/ui_family") && !afterReset.contains("fonts/ui_size"),
+               "default system font removes config keys");
+        EXPECT(!afterReset.contains("fonts/fixed_family") && !afterReset.contains("fonts/fixed_size"),
+               "default fixed font removes config keys");
+
+        // Out-of-range, non-numeric, and dirty inputs clamp or fall back safely.
+        QSettings badConf(dir + "/BadFonts.conf", QSettings::IniFormat);
+        badConf.setValue("fonts/ui_family", "   ");
+        badConf.setValue("fonts/ui_size", "notanumber");
+        badConf.setValue("fonts/fixed_family", "Hack\"\nEvil");
+        badConf.setValue("fonts/fixed_size", 200);
+        EXPECT(foresttheme::readSystemFont(badConf) == foresttheme::defaultSystemFont(),
+               "blank family and non-numeric size fall back to defaults");
+        const foresttheme::FontSpec clampedFixed = foresttheme::readFixedFont(badConf);
+        EXPECT(clampedFixed.family == QStringLiteral("HackEvil"), "control chars and quotes stripped from family");
+        EXPECT(clampedFixed.size == foresttheme::kMaxFontSize, "oversize font clamps to kMaxFontSize");
+
+        badConf.setValue("fonts/fixed_size", 2);
+        EXPECT(foresttheme::readFixedFont(badConf).size == foresttheme::kMinFontSize,
+               "tiny font clamps to kMinFontSize");
+        badConf.setValue("fonts/fixed_size", -5);
+        EXPECT(foresttheme::readFixedFont(badConf).size == foresttheme::defaultFixedFontSize(),
+               "negative size falls back to default");
+
+        // Pango descriptions and QFont construction.
+        EXPECT(foresttheme::pangoFontDescription(foresttheme::defaultSystemFont()) == QStringLiteral("DejaVu Sans 10"),
+               "default UI Pango string");
+        EXPECT(foresttheme::pangoFontDescription(foresttheme::defaultFixedFont()) == QStringLiteral("JetBrains Mono 10"),
+               "default monospace Pango string");
+        EXPECT(foresttheme::pangoFontDescription(fixedCustom) == QStringLiteral("Fira Code Medium 10.5"),
+               "fractional size and style Pango string");
+
+        const QFont qUi = foresttheme::toQFont({QStringLiteral("DejaVu Sans"), 11.0, QStringLiteral("Regular")}, false);
+        EXPECT(qUi.family() == QStringLiteral("DejaVu Sans") && qUi.pointSizeF() == 11.0 && qUi.styleName().isEmpty(),
+               "regular UI QFont keeps styleName empty");
+        const QFont qFixed = foresttheme::toQFont(fixedCustom, true);
+        EXPECT(qFixed.family() == QStringLiteral("Fira Code") && qFixed.pointSizeF() == 10.5
+               && qFixed.styleName() == QStringLiteral("Medium") && qFixed.styleHint() == QFont::TypeWriter,
+               "fixed QFont sets TypeWriter hint and non-regular styleName");
+        const QFont qNan = foresttheme::toQFont({QString(), std::numeric_limits<double>::quiet_NaN(), {}}, true);
+        EXPECT(qNan.family() == foresttheme::defaultFixedFontFamily()
+               && qNan.pointSizeF() == foresttheme::defaultFixedFontSize(),
+               "NaN size and empty family fall back safely");
     }
 
     return foresttest::finish("forest_theme");

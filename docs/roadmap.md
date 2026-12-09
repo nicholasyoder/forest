@@ -14,10 +14,6 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 
 ## 0.15.0 — crash recovery, appearance & display polish (with Biome 0.7.0)
 
-- **System Fonts settings page (`Appearance → Fonts`).** Replace the
-  hardcoded `DejaVu Sans 10` / `JetBrains Mono 10` in `ForestPlatformTheme`
-  with `Forest.conf` keys, synced live to Qt 6 apps, Biome titlebars (already
-  hooked to `QEvent::ThemeChange`), and GTK (`gsettings` + `settings.ini`).
 - **Theme preview cards, Undo toast & smart dark/light icon pairing.** Add
   painted theme preview cards and a hover-pausing Undo bar to
   `Appearance → Theme`; optionally resolve `<IconTheme>-Dark` /

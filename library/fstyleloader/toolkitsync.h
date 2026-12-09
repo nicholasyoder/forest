@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 //
-// Syncs Forest's theme (light/dark, accent) and icon theme to GTK and
-// xdg-desktop-portal-gtk (via GSettings and settings.ini / .gtkrc-2.0).
+// Syncs Forest's theme (light/dark, accent), icon theme, cursor theme, and fonts
+// to GTK and xdg-desktop-portal-gtk (via GSettings and settings.ini / .gtkrc-2.0).
 
 #pragma once
 
@@ -237,11 +237,29 @@ inline void applyCursorTheme(const QString &cursorTheme, int cursorSize) {
     detail::updateGtk2Key(QStringLiteral("gtk-cursor-theme-size"), sizeStr, false);
 }
 
+inline void applyFonts(const foresttheme::FontSpec &systemFont, const foresttheme::FontSpec &fixedFont) {
+    const QString uiFont = foresttheme::pangoFontDescription(systemFont);
+    const QString monoFont = foresttheme::pangoFontDescription(fixedFont);
+
+    detail::gsettingsSet(QStringLiteral("font-name"), uiFont);
+    detail::gsettingsSet(QStringLiteral("document-font-name"), uiFont);
+    detail::gsettingsSet(QStringLiteral("monospace-font-name"), monoFont);
+
+    const QString cfg = detail::configHome();
+    const QMap<QString, QString> updates = {
+        {QStringLiteral("gtk-font-name"), uiFont},
+    };
+    detail::updateGtkIni(cfg + QStringLiteral("/gtk-3.0/settings.ini"), updates);
+    detail::updateGtkIni(cfg + QStringLiteral("/gtk-4.0/settings.ini"), updates);
+    detail::updateGtk2Key(QStringLiteral("gtk-font-name"), uiFont, true);
+}
+
 inline void apply() {
     QSettings settings(QStringLiteral("Forest"), QStringLiteral("Forest"));
     applyTheme(settings.value(QStringLiteral("theme"), foresttheme::defaultTheme()).toString(),
                QColor(settings.value(QStringLiteral("accent_color")).toString()));
     applyIconTheme(settings.value(QStringLiteral("icon_theme"), foresttheme::defaultIconTheme()).toString());
+    applyFonts(foresttheme::readSystemFont(settings), foresttheme::readFixedFont(settings));
 }
 
 } // namespace toolkitsync
