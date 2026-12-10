@@ -3,6 +3,7 @@ Changelog
 ============
 
 * Unreleased
+  - Add GPU Monitor and VRAM Monitor panel applets (with AMD, NVIDIA, and best-effort Intel support), popups with live clocks, temperature, and power details, multi-GPU selection, and runtime-PM awareness so sleeping dGPUs stay asleep
   - Add a System Fonts settings page (Appearance → Fonts) to configure the interface and monospace fonts with live previews and reset to defaults, synced live across Forest, Qt 6 apps, Biome titlebars, and GTK
   - Integrate Biome's supervised crash recovery: run the session under `biome --supervise`, cleanly respawn the shell and screen locker after compositor restarts without losing lock state, and show a post-crash notification after unlock with quick actions to view logs or create a diagnostic report
   - Apply cursor theme and size changes live to newly launched apps and D-Bus/systemd activation environments (without affecting host sessions from nested runs), and snap the Cursor settings size picker to the nominal sizes shipped by the selected theme

@@ -30,12 +30,6 @@ rather than turning this file into a spec. Small fixes don't need a doc.
   (`color-scheme`, arbitrary RGB `accent-color`, `contrast`) from
   `Forest.conf`, wired via `Settings=forest` in `forest-portals.conf`, so
   GTK 4 / libadwaita / Flatpak apps and browsers follow custom accent colours.
-- **GPU usage & VRAM monitor applets.** Pair of `GraphMonitor` panel applets
-  (matching `cpumonitor` and `memorymonitor`) backed by a shared GPU metrics
-  helper supporting AMD (`amdgpu` DRM sysfs), NVIDIA (`dlopen`'d NVML), and
-  best-effort Intel (`xe`/`i915` via DRM queries/`fdinfo`), with popup details
-  (clocks/temperature/power where available), multi-GPU selection, and
-  runtime-PM awareness so sleeping dGPUs aren't woken on poll.
 
 ## 0.16.0 — panel overhaul, WM hotkeys & service tests (with Biome 0.8.0)
 

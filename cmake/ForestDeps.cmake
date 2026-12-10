@@ -148,6 +148,12 @@ function(forest_link_sessionenv target)
     target_link_libraries(${target} PRIVATE sessionenv)
 endfunction()
 
+# forest_link_gpumetrics(target)
+# Links the gpumetrics static library (AMD/NVIDIA/Intel GPU discovery and telemetry)
+function(forest_link_gpumetrics target)
+    target_link_libraries(${target} PRIVATE gpumetrics)
+endfunction()
+
 # forest_add_applet_settings(applet SOURCES...)
 # Adds the <applet>-settings module: the applet's settings page, installed
 # beside the other settings plugins

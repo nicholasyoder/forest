@@ -58,6 +58,11 @@ target_include_directories(cursor_env_test PRIVATE ${CMAKE_SOURCE_DIR})
 target_link_libraries(cursor_env_test PRIVATE sessionenv Qt6::Core Qt6::DBus)
 add_test(NAME unit.cursor_env COMMAND cursor_env_test)
 
+add_executable(gpu_test gpu_test.cpp)
+target_include_directories(gpu_test PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(gpu_test PRIVATE gpumetrics Qt6::Core)
+add_test(NAME unit.gpu COMMAND gpu_test)
+
 add_subdirectory(fuzz)
 
 find_package(Python3 COMPONENTS Interpreter)
