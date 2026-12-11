@@ -27,7 +27,7 @@ PanelSettings::PanelSettings()
 
 }
 
-AppletDelegate::AppletDelegate(QAbstractItemView *view) : QStyledItemDelegate(view), view(view){
+AppletDelegate::AppletDelegate(QAbstractItemView *view) : CheckListDelegate(view), view(view){
     style_source = new QToolButton(view->viewport());
     style_source->setObjectName("appletSettingsButton");
     style_source->setIcon(QIcon::fromTheme("configure"));
@@ -82,7 +82,7 @@ bool AppletDelegate::eventFilter(QObject *object, QEvent *event){
 }
 
 void AppletDelegate::paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const {
-    QStyledItemDelegate::paint(painter, option, index);
+    CheckListDelegate::paint(painter, option, index);
     if (!show_gear(index)) return;
 
     QStyleOptionToolButton opt;

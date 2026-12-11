@@ -5,6 +5,14 @@ target_include_directories(forest_theme_test PRIVATE ${CMAKE_SOURCE_DIR})
 target_link_libraries(forest_theme_test PRIVATE ForestTheme::ForestTheme Qt6::Core Qt6::Gui)
 add_test(NAME unit.forest_theme COMMAND forest_theme_test)
 
+add_executable(icon_theme_pair_test
+    icon_theme_pair_test.cpp
+    ${CMAKE_SOURCE_DIR}/system/system-settings/iconthemepair.cpp
+)
+target_include_directories(icon_theme_pair_test PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(icon_theme_pair_test PRIVATE Qt6::Core)
+add_test(NAME unit.icon_theme_pair COMMAND icon_theme_pair_test)
+
 add_executable(notifications_test
     notifications_test.cpp
     ${CMAKE_SOURCE_DIR}/services/services-app/notifications/notifyhelpers.cpp

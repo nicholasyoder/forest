@@ -14,12 +14,6 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 
 ## 0.15.0 — crash recovery, appearance & display polish (with Biome 0.7.0)
 
-- **Theme preview cards, Undo toast & smart dark/light icon pairing.** Add
-  painted theme preview cards and a hover-pausing Undo bar to
-  `Appearance → Theme`; optionally resolve `<IconTheme>-Dark` /
-  `<IconTheme>-Light` variants when switching dark/light Forest themes while
-  being careful not to break themes (like Papirus) whose symbolic icons
-  already recolour automatically via `ForestIconEngine`.
 - **Display layout neighbor-preserving repositioner.** When changing
   resolution, scale, or rotation in Displays settings, preserve facing edges
   and alignment with neighboring outputs using wlroots' exact truncated
@@ -91,6 +85,12 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 - **Wallpaper-derived accent colour.** Optional "From wallpaper" accent source
   (Wu+Celebi colour quantizer on downscaled wallpaper decode feeding
   `Forest.conf` `accent_color`).
+- **Theme preview cards.** Visual preview cards on `Appearance → Theme`.
+  Deferred until more themes exist: procedurally painting cards in
+  `forest-settings` from `[Palette]` drifts from actual per-theme QSS rules
+  (highlight placement, titlebar/panel styling), while offscreen QSS rendering
+  at thumbnail scale or per-theme preview assets bring maintenance/fidelity
+  tradeoffs.
 - **Native Bluetooth.** Standalone BlueZ session daemon + panel/settings UI
   (logind `Active`/`LockedHint` agent handling, per-adapter rfkill unblock,
   bounded discovery lease). Low priority while `blueman-applet` works fine.

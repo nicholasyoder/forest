@@ -46,7 +46,7 @@ private:
 
 // Paints a gear at the right of rows whose item has a settings page path in
 // SettingsPathRole, and turns clicks on it into gearClicked().
-class AppletDelegate : public QStyledItemDelegate {
+class AppletDelegate : public CheckListDelegate {
     Q_OBJECT
 public:
     static constexpr int SettingsPathRole = Qt::UserRole + 1;

@@ -18,7 +18,8 @@ Implemented (colors, accent, icons, fonts — control shapes are unscheduled):
   `QPalette` (including `Highlight`, `Accent`, contrasting `HighlightedText`,
   and derived `Inactive`/`Disabled` roles), `colorScheme()`, fonts, icon theme,
   and symbolic / `current-color-scheme` SVG icon recoloring (`ForestIconEngine`).
-- **Settings UI:** Appearance → Theme (theme + accent presets, custom RGB colour
+- **Settings UI:** Appearance → Theme (theme list, hover-pausing Undo bar,
+  optional dark/light icon theme pairing, accent presets, custom RGB colour
   picker, reset to theme default), Appearance → Icons, and Appearance → Fonts
   (interface and monospace fonts with live previews).
 - **GTK / portal sync (`library/fstyleloader/toolkitsync.h`):** writes GSettings
