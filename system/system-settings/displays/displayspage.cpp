@@ -74,7 +74,11 @@ DisplaysPage::DisplaysPage(){
     // One box: the arrangement on top, disabled outputs in a strip below it.
     canvas = new ArrangementCanvas;
     connect(canvas, &ArrangementCanvas::selected, this, &DisplaysPage::select);
-    connect(canvas, &ArrangementCanvas::moved, this, &DisplaysPage::edit);
+    connect(canvas, &ArrangementCanvas::moved, this, [this](OutputLayout layout){
+        for (OutputConfig &config : layout)
+            if (config.enabled) config.setPosition = true;
+        edit(layout);
+    });
     disabledSeparator = new QFrame;
     disabledSeparator->setObjectName("displaysSeparator");
     disabledSeparator->hide();
@@ -147,8 +151,8 @@ DisplaysPage::DisplaysPage(){
     connect(enabledCheck, &QCheckBox::toggled, this, &DisplaysPage::setEnabled);
     connect(resolutionCombo, &QComboBox::activated, this, &DisplaysPage::setResolution);
     connect(refreshCombo, &QComboBox::activated, this, &DisplaysPage::setRefresh);
-    connect(scaleCombo, &QComboBox::activated, this, &DisplaysPage::setScale);
-    connect(scaleCombo->lineEdit(), &QLineEdit::editingFinished, this, &DisplaysPage::setScale);
+    connect(scaleCombo, &QComboBox::activated, this, [this]{ setScale(true); });
+    connect(scaleCombo->lineEdit(), &QLineEdit::editingFinished, this, [this]{ setScale(false); });
     connect(transformCombo, &QComboBox::activated, this, &DisplaysPage::setTransform);
 
     settings_widget_group *output_group = new settings_widget_group;
@@ -565,6 +569,20 @@ void DisplaysPage::runTest(){
     }
     manager->test(working, [this, generation](OutputManager::Result result){
         if (generation != testGeneration) return;
+        // If a re-enabled head's remembered position no longer connects, fall back to the canvas position.
+        if (result == OutputManager::Failed){
+            bool hadOmittedPos = false;
+            for (OutputConfig &config : working){
+                if (config.enabled && !config.setPosition){
+                    config.setPosition = true;
+                    hadOmittedPos = true;
+                }
+            }
+            if (hadOmittedPos){
+                runTest();
+                return;
+            }
+        }
         testOk = result == OutputManager::Succeeded;
         if (result == OutputManager::Failed)
             setError(tr("Your displays or graphics hardware don't support this configuration."));
@@ -834,7 +852,7 @@ void DisplaysPage::setRefresh(int index){
     edit(working);
 }
 
-void DisplaysPage::setScale(){
+void DisplaysPage::setScale(bool explicitPick){
     OutputConfig *config = selectedConfig();
     if (!config) return;
     QString text = scaleCombo->currentText();
@@ -846,17 +864,19 @@ void DisplaysPage::setScale(){
         return;
     }
     const double scale = percent / 100;
-    if (std::abs(scale - config->scale) < 0.005) return;
+    if ((!explicitPick || config->setScale) && std::abs(scale - config->scale) < 0.005) return;
     const QRect before = outputs::layoutRect(*config);
     config->scale = scale;
+    config->setScale = true;
     edit(layoutedit::resized(working, selected, before));
 }
 
 void DisplaysPage::setTransform(int index){
     OutputConfig *config = selectedConfig();
-    if (!config || index == config->transform) return;
+    if (!config || (config->setTransform && index == config->transform)) return;
     const QRect before = outputs::layoutRect(*config);
     config->transform = index;
+    config->setTransform = true;
     edit(layoutedit::resized(working, selected, before));
 }
 

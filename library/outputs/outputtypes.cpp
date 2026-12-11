@@ -108,6 +108,12 @@ OutputLayout currentLayout(const OutputState &state){
         config.pos = head.pos;
         config.transform = head.transform;
         config.adaptiveSync = head.adaptiveSync;
+        if (!head.enabled){
+            config.setPosition = false;
+            config.setScale = false;
+            config.setTransform = false;
+            config.setAdaptiveSync = false;
+        }
         layout << config;
     }
     return layout;
@@ -230,7 +236,7 @@ int pickPrimary(const QString &saved, const QStringList &names, const QList<QPoi
 QString layoutToJson(const OutputLayout &layout, const QString &primary){
     QJsonArray array;
     for (const OutputConfig &config : layout){
-        array.append(QJsonObject{
+        QJsonObject entry{
             {"connector", config.connector},
             {"enabled", config.enabled},
             {"mode", modeToString(config.size, config.refresh)},
@@ -239,7 +245,12 @@ QString layoutToJson(const OutputLayout &layout, const QString &primary){
             {"y", config.pos.y()},
             {"transform", transformToString(config.transform)},
             {"adaptive_sync", config.adaptiveSync},
-        });
+        };
+        if (!config.setPosition) entry["omit_position"] = true;
+        if (!config.setScale) entry["omit_scale"] = true;
+        if (!config.setTransform) entry["omit_transform"] = true;
+        if (!config.setAdaptiveSync) entry["omit_adaptive_sync"] = true;
+        array.append(entry);
     }
     const QJsonObject object{{"outputs", array}, {"primary", primary}};
     return QString::fromUtf8(QJsonDocument(object).toJson(QJsonDocument::Compact));
@@ -261,6 +272,10 @@ bool layoutFromJson(const QString &json, OutputLayout *layout, QString *primary)
         config.pos = QPoint(object["x"].toInt(), object["y"].toInt());
         config.transform = transformFromString(object["transform"].toString());
         config.adaptiveSync = object["adaptive_sync"].toBool();
+        config.setPosition = !object["omit_position"].toBool(false);
+        config.setScale = !object["omit_scale"].toBool(false);
+        config.setTransform = !object["omit_transform"].toBool(false);
+        config.setAdaptiveSync = !object["omit_adaptive_sync"].toBool(false);
         result << config;
     }
     *layout = result;

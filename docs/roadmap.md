@@ -14,11 +14,6 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 
 ## 0.15.0 — crash recovery, appearance & display polish (with Biome 0.7.0)
 
-- **Display layout neighbor-preserving repositioner.** When changing
-  resolution, scale, or rotation in Displays settings, preserve facing edges
-  and alignment with neighboring outputs using wlroots' exact truncated
-  logical size, and omit unchanged scale/transform/position when re-enabling
-  a disabled head so the compositor restores remembered settings.
 - **Forest Settings portal backend.** Implement
   `org.freedesktop.impl.portal.Settings` exposing `org.freedesktop.appearance`
   (`color-scheme`, arbitrary RGB `accent-color`, `contrast`) from

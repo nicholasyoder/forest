@@ -174,10 +174,13 @@ void OutputManager::submit(const Request &request){
             zwlr_output_configuration_head_v1_set_mode(ch, mode->object());
         else
             zwlr_output_configuration_head_v1_set_custom_mode(ch, it->size.width(), it->size.height(), it->refresh);
-        zwlr_output_configuration_head_v1_set_position(ch, it->pos.x(), it->pos.y());
-        zwlr_output_configuration_head_v1_set_transform(ch, it->transform);
-        zwlr_output_configuration_head_v1_set_scale(ch, wl_fixed_from_double(it->scale));
-        if (m_state.adaptiveSyncSupported)
+        if (it->setPosition)
+            zwlr_output_configuration_head_v1_set_position(ch, it->pos.x(), it->pos.y());
+        if (it->setTransform)
+            zwlr_output_configuration_head_v1_set_transform(ch, it->transform);
+        if (it->setScale)
+            zwlr_output_configuration_head_v1_set_scale(ch, wl_fixed_from_double(it->scale));
+        if (m_state.adaptiveSyncSupported && it->setAdaptiveSync)
             zwlr_output_configuration_head_v1_set_adaptive_sync(ch, it->adaptiveSync
                 ? ZWLR_OUTPUT_HEAD_V1_ADAPTIVE_SYNC_STATE_ENABLED
                 : ZWLR_OUTPUT_HEAD_V1_ADAPTIVE_SYNC_STATE_DISABLED);

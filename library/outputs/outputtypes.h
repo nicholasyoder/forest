@@ -51,6 +51,11 @@ struct OutputConfig {
     QPoint pos;
     int transform = 0;
     bool adaptiveSync = false;
+    // False omits the protocol setter so the compositor keeps its remembered value.
+    bool setPosition = true;
+    bool setScale = true;
+    bool setTransform = true;
+    bool setAdaptiveSync = true;
 };
 
 using OutputLayout = QList<OutputConfig>;

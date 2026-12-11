@@ -123,7 +123,7 @@ private:
 
     void setResolution(int index);
     void setRefresh(int index);
-    void setScale();
+    void setScale(bool explicitPick);
     void setTransform(int index);
     void setEnabled(bool enabled);
     void setPrimary(int index);
