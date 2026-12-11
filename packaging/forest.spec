@@ -28,6 +28,7 @@ BuildRequires:  systemd-devel
 BuildRequires:  systemd-rpm-macros
 BuildRequires:  pkgconfig(gio-2.0)
 BuildRequires:  python3
+BuildRequires:  dbus-daemon
 
 Requires:       biome >= 0.4.0
 Requires:       python3
@@ -107,6 +108,7 @@ install -pm 0644 man/*.1 %{buildroot}%{_mandir}/man1/
 %{_bindir}/forest-screenshot
 %{_bindir}/forest-share-picker
 %{_bindir}/forest-report
+%{_libexecdir}/xdg-desktop-portal-forest
 %{_libdir}/forest/
 %{_libdir}/qt6/plugins/platformthemes/libforestplatformtheme.so
 %dir %{_sysconfdir}/forest
@@ -119,6 +121,8 @@ install -pm 0644 man/*.1 %{buildroot}%{_mandir}/man1/
 %config(noreplace) %{_sysconfdir}/xdg/xdg-desktop-portal-wlr/Forest
 %{_datadir}/wayland-sessions/Forest.desktop
 %{_datadir}/xdg-desktop-portal/forest-portals.conf
+%{_datadir}/xdg-desktop-portal/portals/forest.portal
+%{_datadir}/dbus-1/services/org.freedesktop.impl.portal.desktop.forest.service
 %{_datadir}/applications/forest-screenshot.desktop
 %{_datadir}/applications/forest-settings.desktop
 %{_datadir}/applications/org.forest.Forest.desktop
@@ -129,6 +133,7 @@ install -pm 0644 man/*.1 %{buildroot}%{_mandir}/man1/
 %{_datadir}/themes/Forest/
 %{_datadir}/polkit-1/actions/org.forest.login.policy
 %{_userunitdir}/forest-session.target
+%{_userunitdir}/xdg-desktop-portal-forest.service
 %dir %{_sharedstatedir}/forest
 %dir %{_sharedstatedir}/forest/login
 %ghost %config(noreplace) %{_sysconfdir}/forest/Login.conf

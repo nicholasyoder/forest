@@ -283,6 +283,7 @@ def build_bundle(
 
     portal_candidates = [
         (share_dir / "xdg-desktop-portal" / "forest-portals.conf", "system/portals/forest-portals.conf"),
+        (share_dir / "xdg-desktop-portal" / "portals" / "forest.portal", "system/portals/forest.portal"),
         (share_dir / "xdg-desktop-portal" / "biome-portals.conf", "system/portals/biome-portals.conf"),
         (etc_dir / "xdg" / "xdg-desktop-portal-wlr" / "Forest", "system/portals/xdg-desktop-portal-wlr-Forest"),
     ]

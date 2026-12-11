@@ -7,6 +7,7 @@ usr/bin/forest-lockscreen
 usr/bin/forest-screenshot
 usr/bin/forest-share-picker
 usr/bin/forest-report
+usr/libexec/xdg-desktop-portal-forest
 usr/lib/*/forest
 usr/lib/*/qt6/plugins/platformthemes/libforestplatformtheme.so
 etc/forest/Forest.conf
@@ -17,6 +18,8 @@ etc/biome/conf.d/50-forest.conf
 etc/xdg/xdg-desktop-portal-wlr/Forest
 usr/share/wayland-sessions
 usr/share/xdg-desktop-portal/forest-portals.conf
+usr/share/xdg-desktop-portal/portals/forest.portal
+usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.forest.service
 usr/share/applications
 usr/share/forest/pics
 usr/share/forest/power-manager.desktop
@@ -26,4 +29,5 @@ usr/share/wallpapers/forest
 usr/share/themes
 usr/share/polkit-1/actions
 usr/lib/systemd/user/forest-session.target
+usr/lib/systemd/user/xdg-desktop-portal-forest.service
 var/lib/forest/login

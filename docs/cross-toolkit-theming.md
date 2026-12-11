@@ -22,22 +22,21 @@ Implemented (colors, accent, icons, fonts — control shapes are unscheduled):
   optional dark/light icon theme pairing, accent presets, custom RGB colour
   picker, reset to theme default), Appearance → Icons, and Appearance → Fonts
   (interface and monospace fonts with live previews).
-- **GTK / portal sync (`library/fstyleloader/toolkitsync.h`):** writes GSettings
+- **Settings portal backend (`portal/`, `xdg-desktop-portal-forest`):**
+  D-Bus/systemd-activated `org.freedesktop.impl.portal.Settings` backend
+  exposing `org.freedesktop.appearance` (`color-scheme`, arbitrary RGB
+  `accent-color`, `contrast`) from `Forest.conf` with live `SettingChanged`
+  updates, stacked ahead of `gtk` (`Settings=forest;gtk` in
+  `forest-portals.conf`) so GTK 4, libadwaita, Flatpak apps, and browsers
+  follow custom accent colours while keeping `org.gnome.desktop.interface`
+  (fonts, icons, cursors) for sandboxed GTK apps.
+- **GTK sync (`library/fstyleloader/toolkitsync.h`):** writes GSettings
   (`org.gnome.desktop.interface` `color-scheme`, nearest GNOME `accent-color`,
   `gtk-theme`, `icon-theme`, `font-name`, `document-font-name`, `monospace-font-name`),
   `gtk-3.0/settings.ini`, `gtk-4.0/settings.ini`, and `.gtkrc-2.0`.
 
 Known gaps in the colors/accent stage:
 
-- **GTK 4 / libadwaita / Flatpak / browsers accent colour:** `xdg-desktop-portal-gtk`
-  (1.15.3) only exposes `color-scheme` and `contrast` on
-  `org.freedesktop.appearance` — it omits `accent-color`. Because libadwaita and
-  GTK 4 prefer the portal over GSettings whenever `xdg-desktop-portal` is
-  running (only falling back to `org.gnome.desktop.interface accent-color` with
-  `ADW_DISABLE_PORTAL=1`), they report `system-supports-accent-colors = false`
-  and stay blue. Fixing this (and supporting arbitrary RGB rather than GNOME's
-  9-colour enum) requires a Forest `org.freedesktop.impl.portal.Settings`
-  backend (tracked in `docs/roadmap.md`).
 - **GTK 3 accent colour:** GTK 3's built-in `Adwaita` / `Adwaita-dark` hardcodes
   literal `#15539e` / `#3584e4` blue hex values throughout its CSS and does not
   read `accent-color`. GTK 3 apps (e.g. `gnome-disks`) stay blue on built-in
@@ -117,11 +116,8 @@ ignores the GTK theme name. Options, most to least supported:
 
 1. **Officially supported:** color scheme (dark/light), accent color
    (libadwaita 1.6+) and contrast, read from the xdg-desktop-portal Settings
-   interface. **This is the chosen approach.** Note that when
-   `xdg-desktop-portal` is running, libadwaita reads `accent-color` from the
-   portal and ignores GSettings; since `xdg-desktop-portal-gtk` omits
-   `org.freedesktop.appearance` `accent-color`, a Forest Settings portal
-   backend is required for libadwaita accents to actually apply.
+   interface. **This is the chosen approach**, served by
+   `xdg-desktop-portal-forest` (`portal/`) with arbitrary RGB accent colours.
 2. **`~/.config/gtk-4.0/gtk.css` recoloring:** layered on top of libadwaita's
    stylesheet; redefining its named colors (`window_bg_color`,
    `headerbar_bg_color`, etc.) is fairly robust. Unsupported but low-risk.
@@ -145,11 +141,10 @@ ignores the GTK theme name. Options, most to least supported:
   toolkits, so they're cheap.
 - **Delivering settings on Wayland:** GTK and Qt both read `color-scheme`,
   `accent-color` and `contrast` (`org.freedesktop.appearance`) from the
-  portal Settings interface. Today `toolkitsync.h` + `xdg-desktop-portal-gtk`
-  only delivers `color-scheme` and `contrast` on that interface (not
-  `accent-color`); a Forest Settings portal backend (on the roadmap) will cover
-  all three, including arbitrary RGB accents. That's the standard interface, so
-  it fits the Forest/Biome decoupling goal.
+  portal Settings interface. `xdg-desktop-portal-forest` serves all three
+  (including arbitrary RGB accents) while stacking ahead of `gtk`
+  (`Settings=forest;gtk`) so Flatpak GTK apps retain `org.gnome.desktop.interface`.
+  That's the standard interface, so it fits the Forest/Biome decoupling goal.
 
 ## Achievable tiers
 

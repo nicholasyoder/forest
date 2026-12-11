@@ -1,0 +1,11 @@
+[Unit]
+Description=Portal service (Forest implementation)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=org.freedesktop.impl.portal.desktop.forest
+ExecStart=@CMAKE_INSTALL_FULL_LIBEXECDIR@/xdg-desktop-portal-forest
+Restart=on-failure
+Slice=session.slice
