@@ -390,19 +390,6 @@ void ForestThemeSettings::load_desktop_themes()
     sync_icon_pairing_ui();
 }
 
-ForestThemeSettings::UndoSnapshot ForestThemeSettings::capture_snapshot() const
-{
-    QSettings settings(QStringLiteral("Forest"), QStringLiteral("Forest"));
-    UndoSnapshot snap;
-    snap.valid = true;
-    snap.theme = settings.value(QStringLiteral("theme"), foresttheme::defaultTheme()).toString();
-    snap.hasAccent = settings.contains(QStringLiteral("accent_color"));
-    snap.accent = QColor(settings.value(QStringLiteral("accent_color")).toString());
-    snap.hasIconTheme = settings.contains(QStringLiteral("icon_theme"));
-    snap.iconTheme = settings.value(QStringLiteral("icon_theme"), foresttheme::defaultIconTheme()).toString();
-    return snap;
-}
-
 QString ForestThemeSettings::theme_display_name(const QString &theme_id) const
 {
     for (int i = 0; i < forest_theme_list->count(); ++i) {
@@ -416,15 +403,20 @@ QString ForestThemeSettings::theme_display_name(const QString &theme_id) const
 void ForestThemeSettings::set_desktop_theme(QListWidgetItem *theme_item)
 {
     const QString new_theme = theme_item->data(Qt::UserRole).toString();
-    const UndoSnapshot before = capture_snapshot();
+    QSettings settings(QStringLiteral("Forest"), QStringLiteral("Forest"));
+
+    UndoSnapshot before;
+    before.valid = true;
+    before.theme = settings.value(QStringLiteral("theme"), foresttheme::defaultTheme()).toString();
     if (new_theme == before.theme)
         return;
+    before.hadIconTheme = settings.contains(QStringLiteral("icon_theme"));
+    before.iconTheme = settings.value(QStringLiteral("icon_theme"), foresttheme::defaultIconTheme()).toString();
 
     const QString dir = foresttheme::defaultDir();
     const Qt::ColorScheme oldScheme = foresttheme::colorScheme(dir, foresttheme::chain(dir, before.theme));
     const Qt::ColorScheme newScheme = foresttheme::colorScheme(dir, foresttheme::chain(dir, new_theme));
 
-    QSettings settings(QStringLiteral("Forest"), QStringLiteral("Forest"));
     settings.setValue(QStringLiteral("theme"), new_theme);
 
     QString pairedIcon;
@@ -439,6 +431,7 @@ void ForestThemeSettings::set_desktop_theme(QListWidgetItem *theme_item)
         if (resolved != before.iconTheme) {
             settings.setValue(QStringLiteral("icon_theme"), resolved);
             pairedIcon = resolved;
+            before.restoreIconTheme = true;
         }
     }
     settings.sync();
@@ -458,17 +451,17 @@ void ForestThemeSettings::set_desktop_theme(QListWidgetItem *theme_item)
 
 void ForestThemeSettings::set_accent_color(const QColor &color)
 {
-    const UndoSnapshot before = capture_snapshot();
-    const QColor theme_default = themeDefaultAccent(before.theme);
+    QSettings settings(QStringLiteral("Forest"), QStringLiteral("Forest"));
+    const QString theme = settings.value(QStringLiteral("theme"), foresttheme::defaultTheme()).toString();
+    const QColor theme_default = themeDefaultAccent(theme);
     const bool resetToDefault = !color.isValid() || (theme_default.isValid() && color == theme_default);
 
-    const QString oldStored = before.hasAccent && before.accent.isValid()
-        ? before.accent.name(QColor::HexRgb) : QString();
+    const QColor existing(settings.value(QStringLiteral("accent_color")).toString());
+    const QString oldStored = existing.isValid() ? existing.name(QColor::HexRgb) : QString();
     const QString newStored = resetToDefault ? QString() : color.name(QColor::HexRgb);
     if (oldStored == newStored)
         return;
 
-    QSettings settings(QStringLiteral("Forest"), QStringLiteral("Forest"));
     if (resetToDefault)
         settings.remove(QStringLiteral("accent_color"));
     else
@@ -476,11 +469,6 @@ void ForestThemeSettings::set_accent_color(const QColor &color)
     settings.sync();
 
     apply_theme_and_accent();
-
-    undo_snapshot = before;
-    undo_bar->showMessage(resetToDefault
-        ? tr("Accent color reset to theme default")
-        : tr("Accent color updated"));
 }
 
 void ForestThemeSettings::set_match_icon_theme(bool enabled)
@@ -489,19 +477,19 @@ void ForestThemeSettings::set_match_icon_theme(bool enabled)
     settings.setValue(QLatin1String(kMatchIconThemeKey), enabled);
 
     if (enabled) {
-        const UndoSnapshot before = capture_snapshot();
+        const QString theme = settings.value(QStringLiteral("theme"), foresttheme::defaultTheme()).toString();
+        const QString currentIcon = settings.value(
+            QStringLiteral("icon_theme"), foresttheme::defaultIconTheme()).toString();
         const QString dir = foresttheme::defaultDir();
-        const Qt::ColorScheme scheme = foresttheme::colorScheme(dir, foresttheme::chain(dir, before.theme));
+        const Qt::ColorScheme scheme = foresttheme::colorScheme(dir, foresttheme::chain(dir, theme));
         if (scheme != Qt::ColorScheme::Unknown) {
             const auto installed = iconthemepair::discoverThemes();
             const QString resolved = iconthemepair::resolveVariant(
-                before.iconTheme, scheme == Qt::ColorScheme::Dark, installed);
-            if (resolved != before.iconTheme) {
+                currentIcon, scheme == Qt::ColorScheme::Dark, installed);
+            if (resolved != currentIcon) {
                 settings.setValue(QStringLiteral("icon_theme"), resolved);
                 settings.sync();
                 toolkitsync::applyIconTheme(resolved);
-                undo_snapshot = before;
-                undo_bar->showMessage(tr("Icon theme switched to %1").arg(resolved));
                 sync_icon_pairing_ui();
                 return;
             }
@@ -521,24 +509,24 @@ void ForestThemeSettings::undo_last_change()
     undo_snapshot.valid = false;
 
     QSettings settings(QStringLiteral("Forest"), QStringLiteral("Forest"));
-    const QString currentIcon = settings.value(
-        QStringLiteral("icon_theme"), foresttheme::defaultIconTheme()).toString();
-
     settings.setValue(QStringLiteral("theme"), restore.theme);
-    if (restore.hasAccent && restore.accent.isValid())
-        settings.setValue(QStringLiteral("accent_color"), restore.accent.name(QColor::HexRgb));
-    else
-        settings.remove(QStringLiteral("accent_color"));
 
-    if (restore.hasIconTheme)
-        settings.setValue(QStringLiteral("icon_theme"), restore.iconTheme);
-    else
-        settings.remove(QStringLiteral("icon_theme"));
+    QString iconToApply;
+    if (restore.restoreIconTheme) {
+        const QString currentIcon = settings.value(
+            QStringLiteral("icon_theme"), foresttheme::defaultIconTheme()).toString();
+        if (restore.hadIconTheme)
+            settings.setValue(QStringLiteral("icon_theme"), restore.iconTheme);
+        else
+            settings.remove(QStringLiteral("icon_theme"));
+        const QString restoredIcon = restore.hadIconTheme ? restore.iconTheme : foresttheme::defaultIconTheme();
+        if (restoredIcon != currentIcon)
+            iconToApply = restoredIcon;
+    }
     settings.sync();
 
-    const QString restoredIcon = restore.hasIconTheme ? restore.iconTheme : foresttheme::defaultIconTheme();
-    if (restoredIcon != currentIcon)
-        toolkitsync::applyIconTheme(restoredIcon);
+    if (!iconToApply.isEmpty())
+        toolkitsync::applyIconTheme(iconToApply);
 
     apply_theme_and_accent();
 }

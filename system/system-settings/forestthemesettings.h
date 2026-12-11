@@ -39,13 +39,11 @@ private:
     struct UndoSnapshot {
         bool valid = false;
         QString theme;
-        bool hasAccent = false;
-        QColor accent;
-        bool hasIconTheme = false;
+        bool restoreIconTheme = false;
+        bool hadIconTheme = false;
         QString iconTheme;
     };
 
-    UndoSnapshot capture_snapshot() const;
     QString theme_display_name(const QString &theme_id) const;
     void apply_theme_and_accent();
     void sync_theme_list();
