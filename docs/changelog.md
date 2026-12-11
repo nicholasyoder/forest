@@ -2,7 +2,7 @@
 Changelog
 ============
 
-* Unreleased
+* Release 0.15.0 - 2026-12-11
   - Add a Forest Settings portal backend (`xdg-desktop-portal-forest`) exposing color scheme, arbitrary RGB accent colour, and contrast over `org.freedesktop.appearance` so GTK 4, libadwaita, Flatpak apps, and browsers follow Forest's theme and custom accent colour live
   - Preserve facing edges and alignment with neighboring displays when changing resolution, scale, or orientation in Displays settings without creating overlaps, and omit unchanged scale, orientation, and position when re-enabling a disabled display so the compositor restores remembered settings
   - Add a hover-pausing Undo bar and optional dark/light icon theme variant pairing to Appearance → Theme, and draw a contrasting checkmark inside checked settings list indicators

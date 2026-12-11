@@ -1,3 +1,17 @@
+forest (0.15.0) unstable; urgency=medium
+
+  * Add a Forest Settings portal backend (`xdg-desktop-portal-forest`) exposing color scheme, arbitrary RGB accent colour, and contrast over `org.freedesktop.appearance` so GTK 4, libadwaita, Flatpak apps, and browsers follow Forest's theme and custom accent colour live
+  * Preserve facing edges and alignment with neighboring displays when changing resolution, scale, or orientation in Displays settings without creating overlaps, and omit unchanged scale, orientation, and position when re-enabling a disabled display so the compositor restores remembered settings
+  * Add a hover-pausing Undo bar and optional dark/light icon theme variant pairing to Appearance → Theme, and draw a contrasting checkmark inside checked settings list indicators
+  * Add GPU Monitor and VRAM Monitor panel applets (with AMD, NVIDIA, and best-effort Intel support), popups with live clocks, temperature, and power details, multi-GPU selection, and runtime-PM awareness so sleeping dGPUs stay asleep
+  * Add a System Fonts settings page (Appearance → Fonts) to configure the interface and monospace fonts with live previews and reset to defaults, synced live across Forest, Qt 6 apps, Biome titlebars, and GTK
+  * Integrate Biome's supervised crash recovery: run the session under `biome --supervise`, cleanly respawn the shell and screen locker after compositor restarts without losing lock state, and show a post-crash notification after unlock with quick actions to view logs or create a diagnostic report
+  * Apply cursor theme and size changes live to newly launched apps and D-Bus/systemd activation environments (without affecting host sessions from nested runs), and snap the Cursor settings size picker to the nominal sizes shipped by the selected theme
+  * Fix `forest-settings` aborting on exit due to a double free in the Sensors settings plugin
+
+ -- Nicholas Yoder <nicholasyoder@proton.me>  Fri, 11 Dec 2026 00:00:00 -0500
+
+
 forest (0.14.0) unstable; urgency=medium
 
   * Reduce idle shell memory and capture overhead: virtualize the Clipboard popup list with a bounded thumbnail cache, release idle panel popups' backing buffers, trim startup memory, and damage-gate and throttle taskbar window preview captures

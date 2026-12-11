@@ -1,5 +1,5 @@
 Name:           forest
-Version:        0.14.0
+Version:        0.15.0
 Release:        1%{?dist}
 Summary:        Lightweight Qt-based desktop environment
 
@@ -30,7 +30,7 @@ BuildRequires:  pkgconfig(gio-2.0)
 BuildRequires:  python3
 BuildRequires:  dbus-daemon
 
-Requires:       biome >= 0.4.0
+Requires:       biome >= 0.7.0
 Requires:       python3
 Requires:       xdg-desktop-portal
 Requires:       xdg-desktop-portal-gtk
@@ -62,7 +62,7 @@ to encounter partially implemented features.
 Summary:        greetd greeter using the Forest theme system
 Requires:       %{name} = %{version}-%{release}
 Requires:       greetd
-Requires:       biome >= 0.4.0
+Requires:       biome >= 0.7.0
 Recommends:     xorg-x11-xinit
 Recommends:     xorg-x11-server-Xorg
 
@@ -162,6 +162,16 @@ install -pm 0644 man/*.1 %{buildroot}%{_mandir}/man1/
 %{_mandir}/man1/forest-greeter.1*
 
 %changelog
+* Fri Dec 11 2026 Nicholas Yoder <nicholasyoder@proton.me> - 0.15.0-1
+- Add a Forest Settings portal backend (`xdg-desktop-portal-forest`) exposing color scheme, arbitrary RGB accent colour, and contrast over `org.freedesktop.appearance` so GTK 4, libadwaita, Flatpak apps, and browsers follow Forest's theme and custom accent colour live
+- Preserve facing edges and alignment with neighboring displays when changing resolution, scale, or orientation in Displays settings without creating overlaps, and omit unchanged scale, orientation, and position when re-enabling a disabled display so the compositor restores remembered settings
+- Add a hover-pausing Undo bar and optional dark/light icon theme variant pairing to Appearance → Theme, and draw a contrasting checkmark inside checked settings list indicators
+- Add GPU Monitor and VRAM Monitor panel applets (with AMD, NVIDIA, and best-effort Intel support), popups with live clocks, temperature, and power details, multi-GPU selection, and runtime-PM awareness so sleeping dGPUs stay asleep
+- Add a System Fonts settings page (Appearance → Fonts) to configure the interface and monospace fonts with live previews and reset to defaults, synced live across Forest, Qt 6 apps, Biome titlebars, and GTK
+- Integrate Biome's supervised crash recovery: run the session under `biome --supervise`, cleanly respawn the shell and screen locker after compositor restarts without losing lock state, and show a post-crash notification after unlock with quick actions to view logs or create a diagnostic report
+- Apply cursor theme and size changes live to newly launched apps and D-Bus/systemd activation environments (without affecting host sessions from nested runs), and snap the Cursor settings size picker to the nominal sizes shipped by the selected theme
+- Fix `forest-settings` aborting on exit due to a double free in the Sensors settings plugin
+
 * Sun Dec 06 2026 Nicholas Yoder <nicholasyoder@proton.me> - 0.14.0-1
 - Reduce idle shell memory and capture overhead: virtualize the Clipboard popup list with a bounded thumbnail cache, release idle panel popups' backing buffers, trim startup memory, and damage-gate and throttle taskbar window preview captures
 - Fix battery, tray, polkit, and accent contrast bugs: show Bluetooth headset batteries, stop repeated low-battery alerts on peripheral reconnects or voltage dips, fall back to a tray item's menu when left-click activation fails while bounding tray icon cache and decode sizes, stop polkit from looping on silent PAM failures, and pick contrasting text on custom accents using WCAG luminance

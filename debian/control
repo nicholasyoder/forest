@@ -9,7 +9,7 @@ Rules-Requires-Root: no
 
 Package: forest
 Architecture: amd64
-Depends: ${shlibs:Depends}, ${misc:Depends}, biome (>= 0.4.0), python3, xdg-desktop-portal, xdg-desktop-portal-gtk, gtk2-engines-murrine, papirus-icon-theme, xdg-user-dirs, libglib2.0-bin, qterminal, pcmanfm-qt, polkitd, pkexec, upower
+Depends: ${shlibs:Depends}, ${misc:Depends}, biome (>= 0.7.0), python3, xdg-desktop-portal, xdg-desktop-portal-gtk, gtk2-engines-murrine, papirus-icon-theme, xdg-user-dirs, libglib2.0-bin, qterminal, pcmanfm-qt, polkitd, pkexec, upower
 Recommends: gvfs, gvfs-backends, gvfs-fuse, sshfs, lxqt-openssh-askpass, xdg-desktop-portal-wlr
 Replaces: forest-greeter (<< 0.9.0)
 Breaks: forest-greeter (<< 0.9.0)
@@ -20,7 +20,7 @@ Description: lightweight Qt-based desktop environment
 
 Package: forest-greeter
 Architecture: amd64
-Depends: ${shlibs:Depends}, ${misc:Depends}, forest, greetd, biome (>= 0.4.0)
+Depends: ${shlibs:Depends}, ${misc:Depends}, forest, greetd, biome (>= 0.7.0)
 Recommends: xinit, xserver-xorg
 Description: greetd greeter using the Forest theme system
  A Qt-based login greeter for the greetd display manager,
