@@ -125,6 +125,198 @@ int main(int argc, char **argv) {
         OutputLayout enabled = layoutedit::enable(withDisabled, "DP-2");
         EXPECT(enabled[1].enabled && enabled[1].pos == QPoint(1920, 0) && outputs::isConnected(enabled),
             "enable() places output adjacent to rightmost");
+
+        auto hasAnyOverlap = [](const OutputLayout &l) {
+            for (int i = 0; i < l.size(); ++i) {
+                if (!l[i].enabled) continue;
+                const QRect a = outputs::layoutRect(l[i]);
+                for (int j = i + 1; j < l.size(); ++j) {
+                    if (!l[j].enabled) continue;
+                    if (a.intersects(outputs::layoutRect(l[j]))) return true;
+                }
+            }
+            return false;
+        };
+
+        // Bottom-aligned side-by-side: scaling left monitor preserves bottom edge alignment.
+        {
+            OutputLayout lay = {
+                makeOutput("DP-1", "k1", QSize(1920, 1080), 60000, {0, 360}),
+                makeOutput("DP-2", "k2", QSize(2560, 1440), 60000, {1920, 0}),
+            };
+            const QRect before = outputs::layoutRect(lay[0]);
+            lay[0].scale = 1.5; // 1280x720
+            const OutputLayout res = layoutedit::resized(lay, "DP-1", before);
+            const QRect r0 = outputs::layoutRect(res[0]);
+            const QRect r1 = outputs::layoutRect(res[1]);
+            EXPECT(outputs::isConnected(res) && !hasAnyOverlap(res), "bottom-aligned scale stays connected without overlap");
+            EXPECT(r0.x() + r0.width() == r1.x() && r0.y() + r0.height() == r1.y() + r1.height(),
+                "bottom-aligned scale preserves facing edge and bottom alignment");
+        }
+
+        // Bottom-aligned side-by-side: rotating left monitor to 90 deg keeps bottom alignment.
+        {
+            OutputLayout lay = {
+                makeOutput("DP-1", "k1", QSize(1920, 1080), 60000, {0, 360}),
+                makeOutput("DP-2", "k2", QSize(2560, 1440), 60000, {1920, 0}),
+            };
+            const QRect before = outputs::layoutRect(lay[0]);
+            lay[0].transform = 1; // 1080x1920
+            const OutputLayout res = layoutedit::resized(lay, "DP-1", before);
+            const QRect r0 = outputs::layoutRect(res[0]);
+            const QRect r1 = outputs::layoutRect(res[1]);
+            EXPECT(r0 == QRect(0, 0, 1080, 1920) && r1 == QRect(1080, 480, 2560, 1440),
+                "rotating bottom-aligned monitor preserves facing edge and bottom alignment");
+        }
+
+        // Center-aligned side-by-side: scaling right monitor keeps vertical center alignment.
+        {
+            OutputLayout lay = {
+                makeOutput("DP-1", "k1", QSize(2560, 1440), 60000, {0, 0}),
+                makeOutput("DP-2", "k2", QSize(1920, 1080), 60000, {2560, 180}),
+            };
+            const QRect before = outputs::layoutRect(lay[1]);
+            lay[1].scale = 1.5; // 1280x720
+            const OutputLayout res = layoutedit::resized(lay, "DP-2", before);
+            EXPECT(res[0].pos == QPoint(0, 0) && res[1].pos == QPoint(2560, 360),
+                "scaling center-aligned monitor preserves center alignment");
+        }
+
+        // Right-aligned stacked with fractional scale (wlroots truncated width 2560/1.5 = 1706).
+        {
+            OutputLayout lay = {
+                makeOutput("DP-1", "k1", QSize(1920, 1080), 60000, {640, 0}),
+                makeOutput("DP-2", "k2", QSize(2560, 1440), 60000, {0, 1080}),
+            };
+            const QRect before = outputs::layoutRect(lay[1]);
+            lay[1].scale = 1.5; // 1706x960
+            const OutputLayout res = layoutedit::resized(lay, "DP-2", before);
+            const QRect r0 = outputs::layoutRect(res[0]);
+            const QRect r1 = outputs::layoutRect(res[1]);
+            EXPECT(r0 == QRect(0, 0, 1920, 1080) && r1 == QRect(214, 1080, 1706, 960),
+                "fractional-scale stacked resize preserves right edge with truncated width");
+        }
+
+        // L-shape (A above B, C right of B): shrinking/growing A must not overlap or detach C.
+        {
+            OutputLayout lay = {
+                makeOutput("A", "ka", QSize(1920, 1080), 60000, {0, 0}),
+                makeOutput("B", "kb", QSize(1920, 1080), 60000, {0, 1080}),
+                makeOutput("C", "kc", QSize(1920, 1080), 60000, {1920, 1080}),
+            };
+            const QRect before = outputs::layoutRect(lay[0]);
+            lay[0].scale = 1.5; // 1280x720
+            const OutputLayout shrunk = layoutedit::resized(lay, "A", before);
+            EXPECT(outputs::isConnected(shrunk) && !hasAnyOverlap(shrunk), "L-shape shrink has no overlap");
+            EXPECT(shrunk[0].pos == QPoint(0, 0) && shrunk[1].pos == QPoint(0, 720) && shrunk[2].pos == QPoint(1920, 720),
+                "L-shape shrink moves B and C together without overlapping B");
+
+            OutputLayout lay2 = {
+                makeOutput("A", "ka", QSize(1920, 1080), 60000, {0, 0}),
+                makeOutput("B", "kb", QSize(1920, 1080), 60000, {0, 1080}),
+                makeOutput("C", "kc", QSize(1920, 1080), 60000, {1920, 1080}),
+            };
+            lay2[0].size = QSize(2560, 1440);
+            const OutputLayout grown = layoutedit::resized(lay2, "A", before);
+            EXPECT(outputs::isConnected(grown) && !hasAnyOverlap(grown), "L-shape grow has no overlap");
+            EXPECT(grown[1].pos == QPoint(0, 1440) && grown[2].pos == QPoint(1920, 1440),
+                "L-shape grow keeps B and C touching");
+        }
+
+        // T-shape (A + B on top, C below both): shrinking A keeps C below B with no overlap.
+        {
+            OutputLayout lay = {
+                makeOutput("A", "ka", QSize(1920, 1080), 60000, {0, 0}),
+                makeOutput("B", "kb", QSize(1920, 1080), 60000, {1920, 0}),
+                makeOutput("C", "kc", QSize(1920, 1080), 60000, {960, 1080}),
+            };
+            const QRect before = outputs::layoutRect(lay[0]);
+            lay[0].scale = 1.5; // 1280x720
+            const OutputLayout res = layoutedit::resized(lay, "A", before);
+            EXPECT(outputs::isConnected(res) && !hasAnyOverlap(res), "T-shape shrink stays connected without overlap");
+            EXPECT(res[1].pos == QPoint(1280, 0) && res[2].pos.y() == 1080,
+                "T-shape shrink keeps B touching A and C flush below B");
+        }
+
+        // 2x2 grid: shrinking A preserves all 4 facing edges without overlap.
+        {
+            OutputLayout lay = {
+                makeOutput("A", "ka", QSize(1920, 1080), 60000, {0, 0}),
+                makeOutput("B", "kb", QSize(1920, 1080), 60000, {1920, 0}),
+                makeOutput("C", "kc", QSize(1920, 1080), 60000, {0, 1080}),
+                makeOutput("D", "kd", QSize(1920, 1080), 60000, {1920, 1080}),
+            };
+            const QRect before = outputs::layoutRect(lay[0]);
+            lay[0].scale = 1.5; // 1280x720
+            const OutputLayout res = layoutedit::resized(lay, "A", before);
+            EXPECT(outputs::isConnected(res) && !hasAnyOverlap(res), "2x2 grid shrink stays connected without overlap");
+            const QRect rA = outputs::layoutRect(res[0]);
+            const QRect rB = outputs::layoutRect(res[1]);
+            const QRect rC = outputs::layoutRect(res[2]);
+            const QRect rD = outputs::layoutRect(res[3]);
+            EXPECT(rA.x() + rA.width() == rB.x() && rA.y() + rA.height() == rC.y()
+                   && rB.y() + rB.height() == rD.y() && rC.x() + rC.width() == rD.x(),
+                "2x2 grid shrink preserves all four facing edges");
+        }
+
+        // Staggered neighbor whose top drops below resized bottom keeps its overlap depth (no 1px snap).
+        {
+            OutputLayout lay = {
+                makeOutput("A", "ka", QSize(1920, 1080), 60000, {0, 0}),
+                makeOutput("B", "kb", QSize(1920, 1080), 60000, {1920, 800}),
+            };
+            const QRect before = outputs::layoutRect(lay[0]);
+            lay[0].scale = 1.5; // 1280x720
+            const OutputLayout res = layoutedit::resized(lay, "A", before);
+            EXPECT(res[0].pos == QPoint(0, 0) && res[1].pos == QPoint(1280, 440),
+                "staggered shrink preserves 280px overlap instead of 1px edge snap");
+        }
+
+        // Mirrored pair + third monitor: shrinking one mirror must not crush third onto the other mirror.
+        {
+            OutputLayout lay = {
+                makeOutput("A", "ka", QSize(1920, 1080), 60000, {0, 0}),
+                makeOutput("B", "kb", QSize(1920, 1080), 60000, {0, 0}),
+                makeOutput("C", "kc", QSize(1920, 1080), 60000, {1920, 0}),
+            };
+            const QRect before = outputs::layoutRect(lay[0]);
+            lay[0].scale = 1.5; // 1280x720
+            const OutputLayout res = layoutedit::resized(lay, "A", before);
+            EXPECT(outputs::isConnected(res) && res[0].pos == QPoint(0, 0) && res[1].pos == QPoint(0, 0)
+                   && res[2].pos == QPoint(1920, 0),
+                "shrinking one mirrored output keeps mirror at origin and C clear of B");
+        }
+
+        // Disabled heads omit unchanged scale/transform/position/adaptiveSync until explicitly edited.
+        {
+            OutputState st;
+            st.heads << makeHead("DP-1", "Dell", "U2720Q", "SN1", QSize(1920, 1080), 60000, {0, 0}, true);
+            st.heads << makeHead("DP-2", "LG", "27GL850", "SN2", QSize(3840, 2160), 60000, {0, 0}, false);
+            OutputLayout cur = outputs::currentLayout(st);
+            EXPECT(cur[0].setPosition && cur[0].setScale && cur[0].setTransform && cur[0].setAdaptiveSync,
+                "enabled head keeps explicit setter flags");
+            EXPECT(!cur[1].setPosition && !cur[1].setScale && !cur[1].setTransform && !cur[1].setAdaptiveSync,
+                "disabled head clears setter flags so compositor restores remembered state");
+
+            OutputLayout re = layoutedit::enable(cur, "DP-2");
+            EXPECT(re[1].enabled && !re[1].setPosition && !re[1].setScale && !re[1].setTransform && !re[1].setAdaptiveSync,
+                "layoutedit::enable() preserves omitted setter flags");
+            re[1].setScale = true;
+            re[1].scale = 2.0;
+
+            const QString json = outputs::layoutToJson(re, "DP-1");
+            EXPECT(!json.contains("omit_scale") && json.contains("omit_position")
+                   && json.contains("omit_transform") && json.contains("omit_adaptive_sync"),
+                "layoutToJson emits omit_* only for omitted fields");
+            OutputLayout parsed;
+            QString prim;
+            EXPECT(outputs::layoutFromJson(json, &parsed, &prim) && parsed.size() == 2,
+                "layoutFromJson parses omit_* flags");
+            EXPECT(parsed[0].setPosition && parsed[0].setScale && parsed[0].setTransform && parsed[0].setAdaptiveSync,
+                "enabled head stays explicit after JSON round-trip");
+            EXPECT(!parsed[1].setPosition && parsed[1].setScale && !parsed[1].setTransform && !parsed[1].setAdaptiveSync,
+                "re-enabled head preserves partial omit_* flags across JSON round-trip");
+        }
     }
 
     // --- nightlightmath: temperatureToRgb / fillGammaTable / evaluateSchedule ---
