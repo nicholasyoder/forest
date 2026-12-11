@@ -6,6 +6,8 @@
 #include <QPainter>
 #include <QStyledItemDelegate>
 
+#include "listwidget.h"
+
 class WideIconDelegate : public QStyledItemDelegate {
 public:
     WideIconDelegate(QObject *parent = nullptr, QSize size = QSize(32, 32))
@@ -28,11 +30,17 @@ public:
         calculateRects(opt, &checkRect, &iconRect, &textRect);
 
         if (index.flags() & Qt::ItemIsUserCheckable) {
+            const bool checked = index.data(Qt::CheckStateRole).toInt() == Qt::Checked;
             QStyleOptionButton checkBoxOption;
+            checkBoxOption.palette = opt.palette;
             checkBoxOption.rect = checkRect;
-            checkBoxOption.state = opt.state;
-            checkBoxOption.state |= index.data(Qt::CheckStateRole).toInt() > 0 ? QStyle::State_On : QStyle::State_Off;
+            checkBoxOption.state = opt.state | (checked ? QStyle::State_On : QStyle::State_Off);
             style->drawControl(QStyle::CE_CheckBox, &checkBoxOption, painter, opt.widget);
+            if (checked) {
+                const QRect ind = style->subElementRect(QStyle::SE_CheckBoxIndicator, &checkBoxOption, opt.widget);
+                ListWidget::paintCheckmark(painter, ind.isValid() ? ind : checkRect,
+                                           opt.palette, opt.state & QStyle::State_Enabled);
+            }
         }
 
         if (opt.features & QStyleOptionViewItem::HasDecoration) {

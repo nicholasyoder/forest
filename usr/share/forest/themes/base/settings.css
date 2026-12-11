@@ -362,3 +362,36 @@
     margin: 0px;
     padding: 0px;
 }
+
+#themeIconPairHint {
+    color: palette(placeholder-text);
+    font-size: 8pt;
+}
+
+#themeUndoBar {
+    background: palette(base);
+    border: 1px solid palette(mid);
+    border-radius: 4px;
+    margin-top: 6px;
+}
+
+#themeUndoLabel {
+    color: palette(text);
+}
+
+#themeUndoDismissButton {
+    background: transparent;
+    border: 1px solid transparent;
+    border-radius: 3px;
+    padding: 2px;
+    min-width: 22px;
+    min-height: 22px;
+}
+
+#themeUndoDismissButton:hover {
+    border-color: palette(mid);
+}
+
+#themeUndoDismissButton:pressed {
+    background: palette(button);
+}

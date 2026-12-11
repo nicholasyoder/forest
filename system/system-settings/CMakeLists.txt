@@ -7,6 +7,7 @@ add_library(system-settings MODULE
     forestthemesettings.cpp
     hardwareinfo.cpp
     hardwarepage.cpp
+    iconthemepair.cpp
     iconthemesettings.cpp
     loginsettings.cpp
     systemsettings.cpp
@@ -24,6 +25,7 @@ add_library(system-settings MODULE
     forestthemesettings.h
     hardwareinfo.h
     hardwarepage.h
+    iconthemepair.h
     iconthemesettings.h
     wideicondelegate.h
     loginsettings.h
