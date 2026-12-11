@@ -81,6 +81,7 @@ add_subdirectory(locker)
 add_subdirectory(screenshot)
 add_subdirectory(sharepicker)
 add_subdirectory(platformtheme)
+add_subdirectory(portal)
 
 option(FOREST_BUILD_TESTS "Build unit tests, replayable fuzzers, and invariant checks" ON)
 if(FOREST_BUILD_TESTS)

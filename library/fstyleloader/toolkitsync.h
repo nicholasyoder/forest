@@ -188,8 +188,8 @@ inline void applyTheme(const QString &themeName, const QColor &accentOverride = 
     const QString gtkTheme = dark ? QStringLiteral("Adwaita-dark") : QStringLiteral("Adwaita");
     const QString preferDark = dark ? QStringLiteral("1") : QStringLiteral("0");
 
-    // xdg-desktop-portal-gtk mirrors color-scheme (not accent-color) into
-    // org.freedesktop.appearance; accent-color is still written for direct GSettings readers.
+    // org.freedesktop.appearance is served by xdg-desktop-portal-forest; GSettings is
+    // still written for direct GSettings readers and org.gnome.desktop.interface in Flatpaks.
     detail::gsettingsSet(QStringLiteral("color-scheme"),
                          dark ? QStringLiteral("prefer-dark") : QStringLiteral("prefer-light"));
     detail::gsettingsSet(QStringLiteral("accent-color"), accent);

@@ -71,6 +71,15 @@ target_include_directories(gpu_test PRIVATE ${CMAKE_SOURCE_DIR})
 target_link_libraries(gpu_test PRIVATE gpumetrics Qt6::Core)
 add_test(NAME unit.gpu COMMAND gpu_test)
 
+add_executable(settings_portal_test
+    settings_portal_test.cpp
+    ${CMAKE_SOURCE_DIR}/portal/settingsportal.cpp
+    ${CMAKE_SOURCE_DIR}/portal/settingsportal.h
+)
+target_include_directories(settings_portal_test PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(settings_portal_test PRIVATE ForestTheme::ForestTheme Qt6::Core Qt6::Gui Qt6::DBus)
+add_test(NAME unit.settings_portal COMMAND settings_portal_test)
+
 add_subdirectory(fuzz)
 
 find_package(Python3 COMPONENTS Interpreter)

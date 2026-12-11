@@ -25,7 +25,7 @@ a `file INSTALL cannot set permissions on "/etc/forest"` error: that step needs
 root and runs last, so it's expected and harmless unless something under
 `etc/forest/` or `etc/pam.d/` actually changed (then the user has to install
 that part manually). Keep new `install()` rules above the `/etc` ones in the
-top-level `CMakeLists.txt`, with prefix-relative destinations. Systemd units, the polkit policy and the Qt 6 platform-theme plugin reach the live system only through hand-made symlinks (`/usr/lib/systemd/user/forest-session.target`, `/usr/share/polkit-1/actions/org.forest.login.policy`, `/usr/lib64/qt6/plugins/platformthemes/libforestplatformtheme.so`); a new file there needs one too.
+top-level `CMakeLists.txt`, with prefix-relative destinations. Systemd units, D-Bus service files, portal descriptors, the polkit policy and the Qt 6 platform-theme plugin reach the live system only through hand-made symlinks (`/usr/lib/systemd/user/forest-session.target`, `/usr/lib/systemd/user/xdg-desktop-portal-forest.service`, `/usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.forest.service`, `/usr/share/xdg-desktop-portal/portals/forest.portal`, `/usr/libexec/xdg-desktop-portal-forest`, `/usr/share/polkit-1/actions/org.forest.login.policy`, `/usr/lib64/qt6/plugins/platformthemes/libforestplatformtheme.so`); a new file there needs one too.
 
 Run unit tests, replayable fuzz targets, and invariant checks with:
 ```sh
@@ -70,6 +70,7 @@ The desktop session runs as several independent processes:
 - **`forest-logout`** — standalone fullscreen dialog for power actions.
 - **`forest-locker`** — idle/lock daemon supervised by `forest-session`: dim, display power, logind lock/sleep, `org.freedesktop.ScreenSaver`. Runs **`forest-lockscreen`** (`ext-session-lock-v1` + PAM) to lock. Split in two (like swayidle + swaylock) so a crashing lock UI can't leave the session stuck locked or the displays dark; the daemon respawns it. Deliberately no `org.forest.Locker`: locking goes only through logind `Session.Lock`, `org.freedesktop.ScreenSaver` and `loginctl lock-session`, so other lockers work with Forest and vice versa.
 - **`forest-settings`** — standalone settings app. Loads every settings plugin in `<libdir>/forest/settings/` and shows their pages in a category tree. Single instance: owns `org.forest.Settings`; later launches forward their path and `XDG_ACTIVATION_TOKEN` to `OpenPage` and exit.
+- **`xdg-desktop-portal-forest`** (`portal/`, installed to `<libexecdir>`) — D-Bus/systemd-activated `org.freedesktop.impl.portal.Settings` backend owning `org.freedesktop.impl.portal.desktop.forest`. Watches `Forest.conf` and serves `org.freedesktop.appearance` (`color-scheme`, arbitrary RGB `accent-color`, `contrast`) with live `SettingChanged` signals, stacked ahead of `gtk` via `Settings=forest;gtk` in `forest-portals.conf`.
 
 There is a **two-tier plugin system** used by both `forest` and the panel.
 
@@ -123,7 +124,7 @@ Theme inheritance example — "Round-Dark" has `parent_themes=base,base-rounded,
 
 Biome reads the same layers (`biome.css` + `shared.css`) through `etc/biome/conf.d/50-forest.conf.in` (`[Theme] dir/name`); the theme page also writes `[Theme] name` and `accent` to the user's `Biome.conf` so decorations and highlights follow live.
 
-Cross-toolkit colors, icons, and fonts: `platformtheme/` builds a Qt 6 `QPlatformTheme` plugin (`libforestplatformtheme.so`, `QT_QPA_PLATFORMTHEME=forest`) that reads `Forest.conf` (`theme`, `accent_color`, `icon_theme`, `[fonts]`) + `foresttheme` and live-reloads palette, `colorScheme()`, `QPalette::Accent`, fonts and icon theme across Qt 6 apps via `QFileSystemWatcher`. `library/fstyleloader/toolkitsync.h` syncs the same settings to GTK/libadwaita/browsers/Flatpaks via `gsettings` (`org.gnome.desktop.interface`, mirrored into `org.freedesktop.appearance` by `xdg-desktop-portal-gtk`) and `settings.ini` / `.gtkrc-2.0`.
+Cross-toolkit colors, icons, and fonts: `platformtheme/` builds a Qt 6 `QPlatformTheme` plugin (`libforestplatformtheme.so`, `QT_QPA_PLATFORMTHEME=forest`) that reads `Forest.conf` (`theme`, `accent_color`, `icon_theme`, `[fonts]`) + `foresttheme` and live-reloads palette, `colorScheme()`, `QPalette::Accent`, fonts and icon theme across Qt 6 apps via `QFileSystemWatcher`. `portal/` (`xdg-desktop-portal-forest`) exposes `org.freedesktop.appearance` (`color-scheme`, arbitrary RGB `accent-color`, `contrast`) via `org.freedesktop.impl.portal.Settings` (`Settings=forest;gtk`), and `library/fstyleloader/toolkitsync.h` syncs the same settings to GTK/Flatpaks via `gsettings` (`org.gnome.desktop.interface`) and `settings.ini` / `.gtkrc-2.0`.
 
 Themes are selected from user-visible themes (those without `hidden=True`): `Circle-Dark`, `Circle-Light`, `Round-Dark`, `Round-Light`.
 

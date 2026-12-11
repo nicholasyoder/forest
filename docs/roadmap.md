@@ -12,14 +12,6 @@ Kept at bullet-list altitude deliberately: when a feature needs detailed notes
 ahead of implementation, put them in `docs/<topic>.md` and link from here
 rather than turning this file into a spec. Small fixes don't need a doc.
 
-## 0.15.0 — crash recovery, appearance & display polish (with Biome 0.7.0)
-
-- **Forest Settings portal backend.** Implement
-  `org.freedesktop.impl.portal.Settings` exposing `org.freedesktop.appearance`
-  (`color-scheme`, arbitrary RGB `accent-color`, `contrast`) from
-  `Forest.conf`, wired via `Settings=forest` in `forest-portals.conf`, so
-  GTK 4 / libadwaita / Flatpak apps and browsers follow custom accent colours.
-
 ## 0.16.0 — panel overhaul, WM hotkeys & service tests (with Biome 0.8.0)
 
 - **Library, CMake & config-list cleanup**
