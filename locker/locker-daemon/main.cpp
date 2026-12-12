@@ -4,7 +4,7 @@
 
 #include "flogger.h"
 #include "locker.h"
-#include "miscutills.h"
+#include "signalutil.h"
 
 int main(int argc, char *argv[])
 {
@@ -12,7 +12,7 @@ int main(int argc, char *argv[])
     qunsetenv("QT_WAYLAND_RECONNECT");
 
     // SIGTERM/SIGINT quit cleanly; exit 0 (forest-session won't restart us) unless locked.
-    const sigset_t quitMask = block_signals({SIGTERM, SIGINT});
+    const sigset_t quitMask = signalutil::block({SIGTERM, SIGINT});
 
     // QApplication rather than QGuiApplication: the dim overlay is a QWidget.
     QApplication app(argc, argv);
@@ -20,7 +20,7 @@ int main(int argc, char *argv[])
     app.setQuitOnLastWindowClosed(false);
     FLogger::install("locker");
 
-    watch_signals(quitMask, &app, [] { QCoreApplication::quit(); });
+    signalutil::watch(quitMask, &app, [] { QCoreApplication::quit(); });
 
     Locker locker;
     locker.start();

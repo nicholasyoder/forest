@@ -107,7 +107,7 @@ void mainmenu::loadUI(){
 
     searchBox->setPlaceholderText("Search...");
     searchBox->setObjectName("mainMenuSearch");
-    connect(searchBox, SIGNAL(textChanged(QString)), this, SLOT(search(QString)));
+    connect(searchBox, &QLineEdit::textChanged, this, &mainmenu::search);
 
     pBox = new popup(mainHLayout, this, CenteredOnWidget);
     pBox->setObjectName("mainMenuPopup");

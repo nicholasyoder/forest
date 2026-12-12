@@ -13,7 +13,7 @@
 
 #include <LayerShellQt/Window>
 
-#include "miscutills.h"
+#include "screentracker.h"
 
 struct ActionData {
     QString key;
@@ -86,7 +86,7 @@ void logoutmanager::setup(){
     closehlayout->addStretch(5);
     iconbutton *closebt = new iconbutton(QIcon::fromTheme("dialog-close"), 16, 16);
     closebt->setObjectName("logoutCloseButton");
-    connect(closebt, SIGNAL(clicked()), this, SLOT(cancel()));
+    connect(closebt, &iconbutton::clicked, this, &logoutmanager::cancel);
     closehlayout->addWidget(closebt);
     basevlayout->addLayout(closehlayout);
     QHBoxLayout *actionshlayout = new QHBoxLayout;

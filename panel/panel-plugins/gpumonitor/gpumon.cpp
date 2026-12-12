@@ -6,7 +6,7 @@
 
 #include "gpumonitorconfig.h"
 #include "gpupopup.h"
-#include "miscutills.h"
+#include "colorconfig.h"
 
 gpumon::gpumon() : GraphMonitor(QLatin1String(gpumonitorconfig::settings_app)) {}
 
@@ -38,7 +38,7 @@ void gpumon::onPopupAboutToShow()
 QList<QColor> gpumon::loadSeriesSettings(const QSettings &settings)
 {
     namespace cfg = gpumonitorconfig;
-    const QColor fg = miscutills::read_color(settings, cfg::foregroundcolor, cfg::foregroundcolor_default);
+    const QColor fg = colorconfig::read(settings, cfg::foregroundcolor, cfg::foregroundcolor_default);
     if (popupContent)
         popupContent->setColors(fg, backgroundColor());
 

@@ -139,7 +139,10 @@ All in `library/` (except `panel-library`). They're linked into each plugin modu
 - **`forestbus`** — header-only Forest session D-Bus endpoint constants and async call/signal helpers (`forestbus.h`)
 - **`fstyleloader`** — theme CSS loading (header-only implementation in `.h`)
 - **`flogger`** — logging setup; call `FLogger::install("appname")` at startup
-- **`miscutills`** — color utilities, signal helpers, `RunOnce`, `ScreenTracker` (screen-change tracking + `primary()` screen)
+- **`waylandutil`** — header-only Wayland extension teardown (`releaseExtension`) and per-module leaked singleton (`global<T>`) helpers
+- **`colorconfig`** — tolerant `#AARRGGBB` / legacy color parsing and `QSettings` read/write helpers
+- **`screentracker`** — `ScreenTracker` (debounced screen-change tracking + `primary()` screen policy)
+- **`signalutil`** — header-only POSIX `signalfd` event-loop helpers (`block`, `watch`)
 - **`wallpaper`** — shared wallpaper config, rendering, slideshow `WallpaperSource`, and `WallpaperView` widget (used by desktop, greeter, lockscreen, and settings)
 - **`pluginutills`** — app plugin path resolution, settings plugin interface
 - **`menuanchor`** — xdg_positioner placement for `QMenu`s (see Menus above)
@@ -158,7 +161,7 @@ All in `library/` (except `panel-library`). They're linked into each plugin modu
 - **`gpumetrics`** — shared GPU discovery and telemetry helper (AMD `amdgpu` sysfs/hwmon, NVIDIA `dlopen`'d NVML, best-effort Intel `xe`/`i915` DRM queries + `fdinfo`, runtime-PM aware) used by `gpumonitor` and `vrammonitor`
 - **`panel-library`** (`panel/panel-library`) — shared widgets and interfaces for panel plugins (`panelpluginterface`, `panelbutton`, `popup`, `panelanchor`, `graphwidget`, `graphmonitor`)
 
-Helper CMake functions in `cmake/ForestDeps.cmake` (e.g. `forest_link_flogger(target)`) link these static libs.
+Helper CMake functions in `cmake/ForestDeps.cmake` (`forest_add_app_plugin`, `forest_add_panel_applet`, `forest_add_settings_plugin`, `forest_add_applet_settings`, `forest_generate_wayland_protocol_client`) declare plugin modules and Wayland protocol bindings; internal libraries export `PUBLIC`/`INTERFACE` include directories so targets link them directly.
 
 ### Install Layout
 
@@ -170,6 +173,9 @@ Mirrors the final system layout under `build/`:
 - Config → `etc/forest/`
 - Data/themes/wallpapers → `usr/share/forest/`
 
-### Settings Storage
+### Settings Storage & Upgrades
 
-All components use `QSettings("Forest", "Forest")` — this maps to `~/.config/Forest/Forest.conf` on the user's system.
+All components use `QSettings("Forest", "Forest")` (or component files like `Panel.conf`, `Session.conf`, `Quicklaunch.conf`) under `~/.config/Forest/`.
+
+- **Prefer `SettingsUpgradeManager` over legacy fallbacks:** when a config schema changes, migrate existing user files once in `forest/settings_upgrade_manager.cpp` rather than leaving legacy-format fallback paths in runtime readers or settings pages.
+- **How to add an upgrade during development:** register `upgrade_X_Y_Z()` for the next target release, keep it idempotent, and bump `version=` in `etc/forest/Forest.conf.in` to that target version right away so dev/staging builds run it immediately (`check.docs_versions` permits `Forest.conf.in` to lead while `docs/changelog.md` has `* Unreleased`). If later commits in the same release add more steps to `upgrade_X_Y_Z()`, lower `version=` in local `~/.config/Forest/Forest.conf` to re-run it.

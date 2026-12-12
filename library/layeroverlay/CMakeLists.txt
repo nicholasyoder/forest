@@ -5,7 +5,6 @@ add_library(layeroverlay STATIC
 
 set_target_properties(layeroverlay PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
-pkg_get_variable(WAYLAND_PROTOCOLS_DATADIR wayland-protocols pkgdatadir)
 # xdg-shell: layer-shell's get_popup references xdg_popup_interface.
 qt6_generate_wayland_protocol_client_sources(layeroverlay FILES
     "${WAYLAND_PROTOCOLS_DATADIR}/stable/xdg-shell/xdg-shell.xml"
@@ -17,6 +16,6 @@ qt6_generate_wayland_protocol_client_sources(layeroverlay FILES
 target_compile_options(layeroverlay PRIVATE -include wayland-client-protocol.h)
 
 # WaylandClientPrivate for QWaylandScreen::output() (public only from Qt 6.9).
-target_link_libraries(layeroverlay PUBLIC Qt6::Gui PRIVATE Qt6::WaylandClient Qt6::WaylandClientPrivate)
+target_link_libraries(layeroverlay PUBLIC Qt6::Gui PRIVATE Qt6::WaylandClient Qt6::WaylandClientPrivate waylandutil)
 target_include_directories(layeroverlay PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 

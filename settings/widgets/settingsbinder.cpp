@@ -3,7 +3,7 @@
 #include "settingsbinder.h"
 #include "colorbutton.h"
 #include "forestbus.h"
-#include "miscutills.h"
+#include "colorconfig.h"
 #include "settingsrow.h"
 
 #include <QAbstractButton>
@@ -56,7 +56,7 @@ void SettingsBinder::bind(QWidget *widget, const QString &key, const QVariant &d
     if (!effective.to_widget && !effective.to_stored && prop.metaType().id() == QMetaType::QColor) {
         const QColor fallback = default_value.value<QColor>();
         effective = {
-            [fallback](const QVariant &stored){ return QVariant(miscutills::parse_color(stored, fallback)); },
+            [fallback](const QVariant &stored){ return QVariant(colorconfig::parse(stored, fallback)); },
             [](const QVariant &shown){ return QVariant(shown.value<QColor>().name(QColor::HexArgb)); },
         };
     }
@@ -68,7 +68,14 @@ void SettingsBinder::bind(QWidget *widget, const QString &key, const QVariant &d
 
 void SettingsBinder::changed(QWidget *row, std::function<void(QSettings&)> write, bool immediate){
     if (loading) return;
-    writers.append({row, write});
+    for (auto &entry : writers) {
+        if (entry.first == row) {
+            entry.second = std::move(write);
+            schedule(immediate);
+            return;
+        }
+    }
+    writers.append({row, std::move(write)});
     schedule(immediate);
 }
 
@@ -76,10 +83,10 @@ void SettingsBinder::bind_color(ColorButton *button, const QString &color_key,
                                 const QColor &default_color, const QString &legacy_opacity_key){
     bind_custom(button, &ColorButton::colorChanged,
         [=](QSettings &settings){
-            button->setColor(miscutills::read_color(settings, color_key, default_color, legacy_opacity_key));
+            button->setColor(colorconfig::read(settings, color_key, default_color, legacy_opacity_key));
         },
         [=](QSettings &settings){
-            miscutills::write_color(settings, color_key, button->color(), legacy_opacity_key);
+            colorconfig::write(settings, color_key, button->color(), legacy_opacity_key);
         });
 }
 

@@ -12,7 +12,7 @@
 #include <QStandardPaths>
 
 #include "wallpapereditor.h"
-#include "../../library/loginui/loginconfig.h"
+#include "loginconfig.h"
 
 LoginSettings::LoginSettings(){
     settings_item = new settings_page("appearance/lock-screen", "Login & Lock Wallpaper", "system-lock-screen", 15);

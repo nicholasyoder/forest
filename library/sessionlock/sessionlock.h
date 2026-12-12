@@ -7,6 +7,8 @@
 
 #include <memory>
 
+#include "waylandutil.h"
+
 class QWindow;
 
 namespace sessionlock {
@@ -48,6 +50,7 @@ private:
     std::unique_ptr<LockObject> m_lock;
     bool m_locked = false;
 
+    friend Lock *waylandutil::global<Lock>();
     friend class Manager;
     friend class LockObject;
 };

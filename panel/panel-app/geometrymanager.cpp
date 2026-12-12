@@ -8,7 +8,7 @@
 #include <QWindow>
 #include <LayerShellQt/Window>
 
-#include "miscutills.h"
+#include "screentracker.h"
 
 GeometryManager::GeometryManager(QWidget *panel) : panel_widget(panel) {
     build_shell();
@@ -67,7 +67,7 @@ void GeometryManager::set_fixed_size(int size){
 }
 
 void GeometryManager::set_panel_position(QString position){
-    panel_position = position;
+    panel_position = std::move(position);
 }
 
 void GeometryManager::set_reserve_screen_space(bool reserve){

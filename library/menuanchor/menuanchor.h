@@ -25,6 +25,7 @@ void anchorMenuAtPoint(QMenu *menu, QWidget *anchor, QPoint pos);
 // App-wide filter: translucency for rounded QSS menus, and submenu anchoring.
 class MenuFilter : public QObject
 {
+    Q_OBJECT
 public:
     using QObject::QObject;
 

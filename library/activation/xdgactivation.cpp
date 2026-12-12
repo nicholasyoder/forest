@@ -43,12 +43,10 @@ protected:
 };
 
 XdgActivation *XdgActivation::instance() {
-    // Leaked on purpose: Wayland objects must not outlive the display at exit.
-    static XdgActivation *s_instance = new XdgActivation;
-    return s_instance;
+    return waylandutil::global<XdgActivation>();
 }
 
-XdgActivation::XdgActivation() : QWaylandClientExtensionTemplate<XdgActivation>(1) {
+XdgActivation::XdgActivation() : QWaylandClientExtensionTemplate(1) {
     qApp->installEventFilter(this);
 }
 

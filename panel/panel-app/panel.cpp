@@ -67,24 +67,21 @@ void panel::loadsettings(){
 
 void panel::loadplugins(){
     int sindex = 1;//for styling individual separators
-    settings->beginGroup("plugins");
-    foreach(QString key, settings->childGroups()){
-        if (settings->value(key+"/enabled", false).toBool()){
-            QString path = settings->value(key+"/path").toString();
-            if (path == "separator"){
-                QFrame *sepframe = new QFrame;
-                sepframe->setObjectName("panelSeparator");
-                sepframe->setProperty("SeparatorIndex", sindex);
-                wlayout->addWidget(sepframe);
-                sindex++;
-                pluglist.append(nullptr);
-            }
-            else {
-                addplugin(path);
-            }
+    for (const panelconfig::PluginEntry &entry : panelconfig::readPlugins(*settings)){
+        if (!entry.enabled)
+            continue;
+        if (entry.path == "separator"){
+            QFrame *sepframe = new QFrame;
+            sepframe->setObjectName("panelSeparator");
+            sepframe->setProperty("SeparatorIndex", sindex);
+            wlayout->addWidget(sepframe);
+            sindex++;
+            pluglist.append(nullptr);
+        }
+        else {
+            addplugin(entry.path);
         }
     }
-    settings->endGroup();
 
     if (numofstretchplugs == 0)
         wlayout->addStretch(1);

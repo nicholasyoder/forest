@@ -11,9 +11,10 @@
 
 #include "qwayland-ext-idle-notify-v1.h"
 
-class IdleNotifier : public QWaylandClientExtensionTemplate<IdleNotifier>, public QtWayland::ext_idle_notifier_v1 {
+class IdleNotifier : public QWaylandClientExtensionTemplate<IdleNotifier, &QtWayland::ext_idle_notifier_v1::destroy>,
+                     public QtWayland::ext_idle_notifier_v1 {
 public:
-    IdleNotifier() : QWaylandClientExtensionTemplate<IdleNotifier>(1) { initialize(); }
+    IdleNotifier() : QWaylandClientExtensionTemplate(1) { initialize(); }
 };
 
 class IdleNotification : public QtWayland::ext_idle_notification_v1 {

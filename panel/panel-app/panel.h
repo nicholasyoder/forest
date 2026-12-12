@@ -9,8 +9,8 @@
 #include <QSettings>
 #include <QtDBus>
 
-#include "../../library/pluginutills/app_plugin_interface.h"
-#include "../panel-library/panelpluginterface.h"
+#include "app_plugin_interface.h"
+#include "panelpluginterface.h"
 #include "autohidemanager.h"
 #include "geometrymanager.h"
 

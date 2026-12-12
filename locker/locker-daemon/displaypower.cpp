@@ -14,10 +14,11 @@
 
 #include "qwayland-wlr-output-power-management-unstable-v1.h"
 
-class OutputPowerManager : public QWaylandClientExtensionTemplate<OutputPowerManager>,
+class OutputPowerManager : public QWaylandClientExtensionTemplate<OutputPowerManager,
+                               &QtWayland::zwlr_output_power_manager_v1::destroy>,
                            public QtWayland::zwlr_output_power_manager_v1 {
 public:
-    OutputPowerManager() : QWaylandClientExtensionTemplate<OutputPowerManager>(1) { initialize(); }
+    OutputPowerManager() : QWaylandClientExtensionTemplate(1) { initialize(); }
 };
 
 class OutputPower : public QtWayland::zwlr_output_power_v1 {

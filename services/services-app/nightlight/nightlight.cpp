@@ -45,14 +45,11 @@ bool writeAll(int fd, const void *buf, size_t len) {
 
 } // namespace
 
-class GammaControlManager : public QWaylandClientExtensionTemplate<GammaControlManager>,
+class GammaControlManager : public QWaylandClientExtensionTemplate<GammaControlManager,
+                                &QtWayland::zwlr_gamma_control_manager_v1::destroy>,
                             public QtWayland::zwlr_gamma_control_manager_v1 {
 public:
-    GammaControlManager() : QWaylandClientExtensionTemplate<GammaControlManager>(1) { initialize(); }
-    ~GammaControlManager() override {
-        if (isActive())
-            destroy();
-    }
+    GammaControlManager() : QWaylandClientExtensionTemplate(1) { initialize(); }
 };
 
 class GammaOutput : public QtWayland::zwlr_gamma_control_v1 {

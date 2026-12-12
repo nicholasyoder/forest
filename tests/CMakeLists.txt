@@ -31,13 +31,18 @@ target_include_directories(hotkeyconfig_test PRIVATE ${CMAKE_SOURCE_DIR})
 target_link_libraries(hotkeyconfig_test PRIVATE hotkeyconfig forestbus PkgConfig::XKBCOMMON Qt6::Core Qt6::Gui)
 add_test(NAME unit.hotkeyconfig COMMAND hotkeyconfig_test)
 
+add_executable(record_lists_test record_lists_test.cpp)
+target_include_directories(record_lists_test PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(record_lists_test PRIVATE hotkeyconfig sessionconfig Qt6::Core)
+add_test(NAME unit.record_lists COMMAND record_lists_test)
+
 add_executable(settings_upgrade_test
     settings_upgrade_test.cpp
     ${CMAKE_SOURCE_DIR}/forest/settings_upgrade_manager.cpp
     ${CMAKE_SOURCE_DIR}/forest/settings_upgrade_manager.h
 )
 target_include_directories(settings_upgrade_test PRIVATE ${CMAKE_SOURCE_DIR})
-target_link_libraries(settings_upgrade_test PRIVATE hotkeyconfig forestbus Qt6::Core)
+target_link_libraries(settings_upgrade_test PRIVATE hotkeyconfig forestbus sessionconfig Qt6::Core)
 add_test(NAME unit.settings_upgrade COMMAND settings_upgrade_test)
 
 add_executable(fileops_test fileops_test.cpp)

@@ -12,7 +12,7 @@
 #include <QVBoxLayout>
 
 #include "graphmonitorconfig.h"
-#include "miscutills.h"
+#include "colorconfig.h"
 #include "panelanchor.h"
 #include "popup.h"
 #include "xdgactivation.h"
@@ -103,7 +103,7 @@ void GraphMonitor::loadSettings()
     namespace cfg = graphmonitorconfig;
     settings->sync();
 
-    backColor = miscutills::read_color(*settings, cfg::backgroundcolor,
+    backColor = colorconfig::read(*settings, cfg::backgroundcolor,
                                        cfg::backgroundcolor_default, cfg::backgroundopacity);
     const QList<QColor> seriesColors = loadSeriesSettings(*settings);
     gwidget->setupgraphs(seriesColors, backColor);

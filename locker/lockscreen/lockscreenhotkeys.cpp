@@ -27,38 +27,27 @@ LockScreenHotkeys::~LockScreenHotkeys()
 void LockScreenHotkeys::load()
 {
     QSettings settings("Forest", "Forest");
-    settings.beginGroup("hotkeys");
-    for (const QString &id : settings.childGroups()) {
-        settings.beginGroup(id);
-        const bool allowed = settings.value(hotkeyconfig::kAllowOnLockscreenKey, false).toBool();
-        if (!allowed) {
-            settings.endGroup();
+    for (const HotkeyEntry &cfg : hotkeyconfig::readHotkeys(settings)) {
+        if (!cfg.allowOnLockscreen)
             continue;
-        }
 
-        const QString trigger = hotkeyconfig::readTrigger(settings);
-        const QString action = settings.value("action").toString();
-        const std::optional<ParsedTrigger> parsed = hotkeyconfig::parseTrigger(trigger);
-        if (action.isEmpty() || !parsed || parsed->keysym == 0
-            || !hotkeyconfig::triggerRefusal(trigger).isEmpty()) {
-            qWarning() << "lockscreen: skipping unusable lock-screen hotkey" << id << trigger;
-            settings.endGroup();
+        const std::optional<ParsedTrigger> parsed = hotkeyconfig::parseTrigger(cfg.trigger);
+        if (cfg.action.isEmpty() || !parsed || parsed->keysym == 0
+            || !hotkeyconfig::triggerRefusal(cfg.trigger).isEmpty()) {
+            qWarning() << "lockscreen: skipping unusable lock-screen hotkey" << cfg.id << cfg.trigger;
             continue;
         }
 
         Entry entry;
-        entry.id = id;
+        entry.id = cfg.id;
         entry.trigger = *parsed;
-        if (auto dbus = hotkeyconfig::parseDBusAction(action))
+        if (auto dbus = hotkeyconfig::parseDBusAction(cfg.action))
             entry.dbusAction = std::move(dbus);
         else
-            entry.command = action;
-        if (settings.value(hotkeyconfig::kRepeatKey, false).toBool()) {
-            entry.repeatIntervalMs = qMax(
-                settings.value(hotkeyconfig::kRepeatIntervalKey, hotkeyconfig::kDefaultRepeatIntervalMs).toInt(), 0);
-        }
+            entry.command = cfg.action;
+        if (cfg.repeat)
+            entry.repeatIntervalMs = qMax(cfg.repeatInterval, 0);
         m_entries.append(std::move(entry));
-        settings.endGroup();
     }
     qInfo() << "lockscreen: loaded" << m_entries.size() << "lock-screen hotkeys";
 }

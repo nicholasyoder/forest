@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "sensorwidget.h"
-#include "miscutills.h"
+#include "colorconfig.h"
 #include "sensorsconfig.h"
 #include "sensorspopup.h"
 #include <QSettings>
@@ -58,7 +58,7 @@ void SensorWidget::setupPlug(QBoxLayout *layout, QList<QAction*> itemlist){
     connect(pbutton, &panelbutton::rightclicked, this, [this]{ popupMenuOnLauncher(pmenu, pbutton, CenteredOnWidget); });
 
     timer=new QTimer(this);
-    connect(timer,SIGNAL(timeout()),this,SLOT(updateSensor()));
+    connect(timer, &QTimer::timeout, this, &SensorWidget::updateSensor);
 
     loadSettings();
 }
@@ -102,7 +102,7 @@ void SensorWidget::loadSettings(){
     barspacing = settings.value(cfg::barspacing, cfg::barspacing_default).toInt();
     margin = settings.value(cfg::margin, cfg::margin_default).toInt();
     maxtemp = qMax(1, settings.value(cfg::maxtemp, cfg::maxtemp_default).toInt());
-    backcolor = miscutills::read_color(settings, cfg::backcolor, cfg::backcolor_default);
+    backcolor = colorconfig::read(settings, cfg::backcolor, cfg::backcolor_default);
 
     if (popupContent)
         popupContent->configure(backcolor, maxtemp, warningtemp, criticaltemp, mFahrenheit, mTimeUpdat);

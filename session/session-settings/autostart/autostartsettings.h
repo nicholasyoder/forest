@@ -3,35 +3,47 @@
 #ifndef AUTOSTARTSETTINGS_H
 #define AUTOSTARTSETTINGS_H
 
+#include <QList>
 #include <QObject>
-#include <QString>
+#include <QStringList>
+#include <QWidget>
 
 #include "settings_plugin_interface.h"
 
-class AutostartSettingItem : public QObject {
+class QLineEdit;
+class QVBoxLayout;
+class SettingsBinder;
+
+class AutostartListWidget : public QWidget {
     Q_OBJECT
 public:
-    AutostartSettingItem(QString id) : item_id(id) {}
+    explicit AutostartListWidget(QWidget *parent = nullptr);
+
+    void setCommands(const QStringList &commands);
+    QStringList commands() const;
+    void addEmptyRow();
+
 signals:
-    void item_changed();
-public slots:
-    void remove();
-    void save(const QString &command);
+    void changedImmediate();
+    void changedDebounced();
+
 private:
-    QString item_id;
+    void appendRow(const QString &command, bool focus);
+
+    QVBoxLayout *m_layout = nullptr;
+    QList<QLineEdit *> m_edits;
 };
 
 class AutostartSettings : public QObject {
     Q_OBJECT
 public:
     AutostartSettings();
-    settings_page* get_settings_item() { return settings_item; }
-private slots:
-    void load_settings();
-    void reload_settings();
-    void add_item();
+    settings_page *get_settings_item() { return settings_item; }
+
 private:
     settings_page *settings_item = nullptr;
+    SettingsBinder *binder = nullptr;
+    AutostartListWidget *list_widget = nullptr;
 };
 
 #endif // AUTOSTARTSETTINGS_H

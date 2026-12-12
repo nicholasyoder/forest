@@ -255,6 +255,11 @@ DisplaysPage::DisplaysPage(){
     refreshBrightness();
 }
 
+DisplaysPage::~DisplaysPage(){
+    if (manager)
+        manager->release();
+}
+
 bool DisplaysPage::ready() const{
     return manager && manager->isReady();
 }

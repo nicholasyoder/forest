@@ -2,7 +2,7 @@
 needDefaults=false
 theme=@FOREST_DEFAULT_THEME@
 icon_theme=@FOREST_DEFAULT_ICON_THEME@
-version=0.15.0
+version=0.16.0
 
 [desktop]
 iconsize=48
@@ -11,62 +11,64 @@ showicons=true
 wallpaper=/usr/share/wallpapers/forest/forest.jpg
 
 [hotkeys]
-item-0001\action="DBUS:bus=Session,service=org.forest,path=/org/forest/panel/mainmenu,interface=org.forest.panel.mainmenu,method=showmenu"
-item-0001\description=Show menu
-item-0001\trigger=CTRL+escape
-item-0002\action=loginctl lock-session
-item-0002\description=Lock screen
-item-0002\trigger=LOGO+l
-item-0003\action="DBUS:bus=Session,service=org.forest,path=/org/forest/showdesktop,interface=org.forest.showdesktop,method=toggle"
-item-0003\description=Show Desktop
-item-0003\trigger=LOGO+d
-item-0004\action=pcmanfm-qt
-item-0004\description=File Manager
-item-0004\trigger=LOGO+e
-item-0005\action=qterminal
-item-0005\description=Terminal
-item-0005\trigger=LOGO+q
-item-0006\action="DBUS:bus=Session,service=org.forest,path=/org/forest/volume,interface=org.forest.volume,method=toggleMute"
-item-0006\allow_on_lockscreen=true
-item-0006\description=Toggle Muted
-item-0006\trigger=xf86audiomute
-item-0007\action="DBUS:bus=Session,service=org.forest,path=/org/forest/volume,interface=org.forest.volume,method=volumeUp"
-item-0007\allow_on_lockscreen=true
-item-0007\description=Volume Up
-item-0007\trigger=xf86audioraisevolume
-item-0007\repeat=true
-item-0008\action="DBUS:bus=Session,service=org.forest,path=/org/forest/volume,interface=org.forest.volume,method=volumeDown"
-item-0008\allow_on_lockscreen=true
-item-0008\description=Volume Down
-item-0008\trigger=xf86audiolowervolume
-item-0008\repeat=true
-item-0009\action="DBUS:bus=Session,service=org.forest,path=/org/forest/brightness,interface=org.forest.brightness,method=brightnessDown"
-item-0009\allow_on_lockscreen=true
-item-0009\description=Brightness Down
-item-0009\trigger=xf86monbrightnessdown
-item-0009\repeat=true
-item-0010\action="DBUS:bus=Session,service=org.forest,path=/org/forest/brightness,interface=org.forest.brightness,method=brightnessUp"
-item-0010\allow_on_lockscreen=true
-item-0010\description=Brightness Up
-item-0010\trigger=xf86monbrightnessup
-item-0010\repeat=true
-item-0011\action=forest-screenshot
-item-0011\description=screenshot fullscreen
-item-0011\trigger=LOGO+s
-item-0012\action=forest-screenshot --region
-item-0012\description=screenshot region
-item-0012\trigger=CTRL+LOGO+s
-item-0013\action="DBUS:bus=Session,service=org.forest,path=/org/forest/panel/mainmenu,interface=org.forest.panel.mainmenu,method=togglemenu"
-item-0013\description=Show menu - Meta key
-item-0013\trigger=LOGO
-item-0014\action="DBUS:bus=Session,service=org.forest,path=/org/forest/panel/clipboard,interface=org.forest.panel.clipboard,method=toggle"
-item-0014\description=Clipboard history
-item-0014\trigger=LOGO+v
+1\action="DBUS:bus=Session,service=org.forest,path=/org/forest/panel/mainmenu,interface=org.forest.panel.mainmenu,method=showmenu"
+1\description=Show menu
+1\trigger=CTRL+escape
+2\action=loginctl lock-session
+2\description=Lock screen
+2\trigger=LOGO+l
+3\action="DBUS:bus=Session,service=org.forest,path=/org/forest/showdesktop,interface=org.forest.showdesktop,method=toggle"
+3\description=Show Desktop
+3\trigger=LOGO+d
+4\action=pcmanfm-qt
+4\description=File Manager
+4\trigger=LOGO+e
+5\action=qterminal
+5\description=Terminal
+5\trigger=LOGO+q
+6\action="DBUS:bus=Session,service=org.forest,path=/org/forest/volume,interface=org.forest.volume,method=toggleMute"
+6\allow_on_lockscreen=true
+6\description=Toggle Muted
+6\trigger=xf86audiomute
+7\action="DBUS:bus=Session,service=org.forest,path=/org/forest/volume,interface=org.forest.volume,method=volumeUp"
+7\allow_on_lockscreen=true
+7\description=Volume Up
+7\repeat=true
+7\trigger=xf86audioraisevolume
+8\action="DBUS:bus=Session,service=org.forest,path=/org/forest/volume,interface=org.forest.volume,method=volumeDown"
+8\allow_on_lockscreen=true
+8\description=Volume Down
+8\repeat=true
+8\trigger=xf86audiolowervolume
+9\action="DBUS:bus=Session,service=org.forest,path=/org/forest/brightness,interface=org.forest.brightness,method=brightnessDown"
+9\allow_on_lockscreen=true
+9\description=Brightness Down
+9\repeat=true
+9\trigger=xf86monbrightnessdown
+10\action="DBUS:bus=Session,service=org.forest,path=/org/forest/brightness,interface=org.forest.brightness,method=brightnessUp"
+10\allow_on_lockscreen=true
+10\description=Brightness Up
+10\repeat=true
+10\trigger=xf86monbrightnessup
+11\action=forest-screenshot
+11\description=screenshot fullscreen
+11\trigger=LOGO+s
+12\action=forest-screenshot --region
+12\description=screenshot region
+12\trigger=CTRL+LOGO+s
+13\action="DBUS:bus=Session,service=org.forest,path=/org/forest/panel/mainmenu,interface=org.forest.panel.mainmenu,method=togglemenu"
+13\description=Show menu - Meta key
+13\trigger=LOGO
+14\action="DBUS:bus=Session,service=org.forest,path=/org/forest/panel/clipboard,interface=org.forest.panel.clipboard,method=toggle"
+14\description=Clipboard history
+14\trigger=LOGO+v
+size=14
 
 [plugins]
-plug-0000\enabled=true
-plug-0000\name=desktop
-plug-0001\enabled=true
-plug-0001\name=panel
-plug-0002\enabled=true
-plug-0002\name=services
+1\enabled=true
+1\name=desktop
+2\enabled=true
+2\name=panel
+3\enabled=true
+3\name=services
+size=3

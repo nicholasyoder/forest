@@ -5,7 +5,7 @@
 
 #include "forestbus.h"
 #include "sessionenv.h"
-#include "../../library/fstyleloader/toolkitsync.h"
+#include "toolkitsync.h"
 
 #include <QDir>
 #include <QFile>

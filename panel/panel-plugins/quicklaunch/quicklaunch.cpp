@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "quicklaunch.h"
+#include "quicklaunchconfig.h"
 #include "forestbus.h"
 #include "xdgactivation.h"
 
@@ -51,11 +52,14 @@ void quicklaunch::dragEnterEvent(QDragEnterEvent *event){
 
 void quicklaunch::dropEvent(QDropEvent *event){
     if (event->mimeData()->hasUrls()){
-        QList<QUrl> urls = event->mimeData()->urls();
-        foreach (QUrl url, urls){
+        settings->sync();
+        QStringList paths = quicklaunchconfig::readLaunchers(*settings);
+        for (const QUrl &url : event->mimeData()->urls()){
             if (url.isLocalFile())
-                settings->setValue("launchers/launch-" + padwithzeros(nextkeynumber()), url.toLocalFile());
+                paths.append(url.toLocalFile());
         }
+        quicklaunchconfig::writeLaunchers(*settings, paths);
+        settings->sync();
 
         event->acceptProposedAction();
         reloadlaunchers();
@@ -75,7 +79,11 @@ void quicklaunch::reloadlaunchers(){
 }
 
 void quicklaunch::addlauncher(QString desktopfilepath){
-    settings->setValue("launchers/launch-"+padwithzeros(nextkeynumber()), desktopfilepath);
+    settings->sync();
+    QStringList paths = quicklaunchconfig::readLaunchers(*settings);
+    paths.append(desktopfilepath);
+    quicklaunchconfig::writeLaunchers(*settings, paths);
+    settings->sync();
     reloadlaunchers();
 }
 
@@ -100,29 +108,28 @@ void quicklaunch::movelauncher(launcher *l, bool up){
 }
 
 void quicklaunch::savelaunchermove(){
-    settings->sync();
+    QStringList paths;
+    paths.reserve(launcherlist.count());
     for (int c = 0; c < launcherlist.count(); c++){
         launcherlist.at(c)->lnum = c;
-        settings->setValue("launchers/launch-" + padwithzeros(c), launcherlist.at(c)->dfilepath);
+        paths.append(launcherlist.at(c)->dfilepath);
     }
+    quicklaunchconfig::writeLaunchers(*settings, paths);
+    settings->sync();
 }
 
 void quicklaunch::loadlaunchers(){
     settings->sync();
-    settings->beginGroup("launchers");
-
     int c = 0;
-    foreach(QString key, settings->childKeys()){
-        launcher *launch = new launcher(c, settings->value(key).toString());//, menuitemlist);
-        connect(launch, SIGNAL(moved(launcher*, bool)), this, SLOT(movelauncher(launcher*, bool)));
-        connect(launch, SIGNAL(movefinished()), this, SLOT(savelaunchermove()));
+    for (const QString &path : quicklaunchconfig::readLaunchers(*settings)){
+        launcher *launch = new launcher(c, path);
+        connect(launch, &launcher::moved, this, &quicklaunch::movelauncher);
+        connect(launch, &launcher::movefinished, this, &quicklaunch::savelaunchermove);
         connect(launch, &launcher::rightclicked, this, &quicklaunch::showpopupmenu);
         basehlayout->addWidget(launch);
         launcherlist.append(launch);
-
         c++;
     }
-    settings->endGroup();
 }
 
 void quicklaunch::showpopupmenu(int launchernum){
@@ -131,28 +138,10 @@ void quicklaunch::showpopupmenu(int launchernum){
 }
 
 void quicklaunch::removelauncher(){
-    settings->remove("launchers");
     launcher *l = launcherlist.at(currentlauncher);
     l->close();
     launcherlist.removeAt(currentlauncher);
     delete l;
 
     savelaunchermove();
-}
-
-// One past the highest stored key, so it never overwrites an existing entry.
-int quicklaunch::nextkeynumber(){
-    settings->beginGroup("launchers");
-    int next = 0;
-    foreach (QString key, settings->childKeys())
-        next = qMax(next, key.mid(key.lastIndexOf('-') + 1).toInt() + 1);
-    settings->endGroup();
-    return next;
-}
-
-QString quicklaunch::padwithzeros(int number){
-    if (number < 10) return "000" + QString::number(number);
-    else if (number < 100) return "00" + QString::number(number);
-    else if (number < 1000) return "0" + QString::number(number);
-    else return QString::number(number);
 }

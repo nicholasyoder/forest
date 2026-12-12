@@ -11,7 +11,6 @@
 
 #include "outputmanager.h"
 #include "displayprofiles.h"
-#include "miscutills/miscutills.h"
 
 class ConfirmCards;
 class IdentifyCards;
@@ -26,6 +25,7 @@ class Displays : public QObject
     Q_CLASSINFO("D-Bus Interface", "org.forest.displays")
 
 public:
+    ~Displays() override;
     void setup();
 
 public slots:
@@ -93,7 +93,7 @@ private:
     bool started = false;
     int applying = 0; // applies in flight; the live layout is in flux
     // Some DP monitors drop off for ~1 s when powered off; that mustn't count as a hotplug.
-    RunOnce hotplugDebounce{3000};
+    QTimer hotplugDebounce;
     // An apply wakes blanked outputs, so auto-picks wait for the wake.
     bool displaysOff = false;
     QDBusServiceWatcher displayPowerWatcher;

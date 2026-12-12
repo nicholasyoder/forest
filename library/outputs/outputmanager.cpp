@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "outputmanager.h"
+#include "waylandutil.h"
 
 #include <QDebug>
 
@@ -18,7 +19,7 @@ class OutputMode : public QtWayland::zwlr_output_mode_v1{
 public:
     OutputMode(struct ::zwlr_output_mode_v1 *object, OutputHead *head)
         : QtWayland::zwlr_output_mode_v1(object), m_head(head){}
-    ~OutputMode(){
+    ~OutputMode() override{
         // `release` is v3+; older objects can only be dropped client-side.
         if (proxyVersion(object()) >= ZWLR_OUTPUT_MODE_V1_RELEASE_SINCE_VERSION)
             release();
@@ -42,7 +43,7 @@ class OutputHead : public QtWayland::zwlr_output_head_v1{
 public:
     OutputHead(struct ::zwlr_output_head_v1 *object, OutputManager *manager)
         : QtWayland::zwlr_output_head_v1(object), m_manager(manager){}
-    ~OutputHead(){
+    ~OutputHead() override{
         qDeleteAll(m_modes);
         if (proxyVersion(object()) >= ZWLR_OUTPUT_HEAD_V1_RELEASE_SINCE_VERSION)
             release();
@@ -110,7 +111,7 @@ class OutputConfiguration : public QObject, public QtWayland::zwlr_output_config
 public:
     OutputConfiguration(struct ::zwlr_output_configuration_v1 *object, uint32_t serial)
         : QtWayland::zwlr_output_configuration_v1(object), serial(serial){}
-    ~OutputConfiguration(){
+    ~OutputConfiguration() override{
         // Configuration heads die with the configuration; only the proxies remain.
         for (struct ::zwlr_output_configuration_head_v1 *head : heads)
             wl_proxy_destroy(reinterpret_cast<wl_proxy *>(head));
@@ -142,6 +143,11 @@ OutputManager::OutputManager(QObject *parent)
 
 OutputManager::~OutputManager(){
     qDeleteAll(m_heads);
+}
+
+void OutputManager::release(){
+    m_releasing = true;
+    waylandutil::releaseExtension(this);
 }
 
 void OutputManager::apply(const OutputLayout &layout, const Callback &callback){
@@ -230,7 +236,8 @@ void OutputManager::zwlr_output_manager_v1_done(uint32_t serial){
 
 void OutputManager::zwlr_output_manager_v1_finished(){
     // No destructor request; the proxy is destroyed client-side only.
-    qWarning() << "OutputManager: compositor finished the output manager";
+    if (!m_releasing)
+        qWarning() << "OutputManager: compositor finished the output manager";
     qDeleteAll(m_heads);
     m_heads.clear();
     m_ready = false;
@@ -238,6 +245,8 @@ void OutputManager::zwlr_output_manager_v1_finished(){
     // No `done` will come for these.
     for (const Request &request : std::exchange(m_waitingForDone, {}))
         if (request.callback) request.callback(Failed);
+    if (m_releasing)
+        deleteLater();
 }
 
 #include "outputmanager.moc"

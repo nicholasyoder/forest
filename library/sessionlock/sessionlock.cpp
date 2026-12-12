@@ -126,9 +126,7 @@ public:
 
 Lock *Lock::instance()
 {
-    // Leaked on purpose: Wayland objects must not outlive the display at exit.
-    static Lock *s_instance = new Lock;
-    return s_instance;
+    return waylandutil::global<Lock>();
 }
 
 Lock::Lock() = default;

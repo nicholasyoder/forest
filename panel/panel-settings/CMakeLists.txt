@@ -1,14 +1,8 @@
-add_library(panel-settings MODULE
-    panelsettings.cpp
-    panelsettings.h
+forest_add_settings_plugin(panel-settings
+    SOURCES
+        panelsettings.cpp
+        panelsettings.h
+    LIBS
+        panel-library
+        forestbus
 )
-
-target_compile_definitions(panel-settings PRIVATE PLUG_LIBRARY QT_DEPRECATED_WARNINGS)
-
-target_link_libraries(panel-settings PRIVATE Qt6::Widgets Qt6::DBus)
-forest_link_panel_library(panel-settings)
-forest_link_settings_widgets(panel-settings)
-forest_link_pluginutills(panel-settings)
-forest_link_miscutills(panel-settings)
-
-install(TARGETS panel-settings LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/forest/settings)

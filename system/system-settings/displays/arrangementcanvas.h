@@ -17,6 +17,7 @@
 // changes the check state, so clicking never deselects.
 class OutputBox : public QPushButton
 {
+    Q_OBJECT
 public:
     explicit OutputBox(QWidget *parent = nullptr);
     void setConnected(bool connected);

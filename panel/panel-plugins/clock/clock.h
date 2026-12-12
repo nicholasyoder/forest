@@ -11,7 +11,6 @@
 #include <QCalendarWidget>
 #include <QTimer>
 #include <QDebug>
-#include <QtDBus>
 
 #include "panelpluginterface.h"
 #include "panelbutton.h"

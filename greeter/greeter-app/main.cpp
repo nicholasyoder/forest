@@ -3,7 +3,7 @@
 #include "greeter.h"
 #include "flogger.h"
 
-#include "../../library/fstyleloader/fstyleloader.h"
+#include "fstyleloader.h"
 
 #include <QApplication>
 

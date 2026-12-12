@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "sessionapp.h"
+#include "sessionconfig.h"
 #include "supervisedprocess.h"
 #include "sessionenv.h"
 
@@ -306,19 +307,14 @@ void SessionApp::stopSession()
 }
 
 void SessionApp::launch_autostart_commands(){
-    settings->beginGroup("Autostart");
-    QStringList items = settings->childGroups();
-    foreach(QString item, items){
-        settings->beginGroup(item);
-        QString command = settings->value("command").toString();
-        startProcess(command);
-        settings->endGroup();
+    for (const QString &command : sessionconfig::readAutostartCommands(*settings)){
+        if (!command.trimmed().isEmpty())
+            startProcess(command);
     }
-    settings->endGroup();
 }
 
 void SessionApp::launch_autostart_xdg(){
-    if (!settings->value("launch_xdg_autostart", true).toBool())
+    if (!settings->value(sessionconfig::kLaunchXdgAutostart, sessionconfig::kLaunchXdgAutostartDefault).toBool())
         return;
     XdgDesktopFileList fileList = XdgAutoStart::desktopFileList();
     foreach (XdgDesktopFile xdgfile, fileList)

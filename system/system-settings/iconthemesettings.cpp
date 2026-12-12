@@ -18,7 +18,7 @@
 #include <algorithm>
 
 #include <forest-theme/foresttheme.h>
-#include "../../library/fstyleloader/toolkitsync.h"
+#include "toolkitsync.h"
 
 namespace {
 

@@ -25,7 +25,7 @@
 
 #include "global_settings.h"
 
-#include "../../library/pluginutills/app_plugin_interface.h"
+#include "app_plugin_interface.h"
 #include "fileops.h"
 
 class desktop : public QObject, app_plugin_interface

@@ -4,7 +4,7 @@
 
 #include <QSettings>
 
-#include "miscutills.h"
+#include "colorconfig.h"
 #include "vrammonitorconfig.h"
 #include "vrampopup.h"
 
@@ -38,8 +38,8 @@ void vrammon::onPopupAboutToShow()
 QList<QColor> vrammon::loadSeriesSettings(const QSettings &settings)
 {
     namespace cfg = vrammonitorconfig;
-    const QColor vram = miscutills::read_color(settings, cfg::vramcolor, cfg::vramcolor_default);
-    const QColor gtt = miscutills::read_color(settings, cfg::gttcolor, cfg::gttcolor_default);
+    const QColor vram = colorconfig::read(settings, cfg::vramcolor, cfg::vramcolor_default);
+    const QColor gtt = colorconfig::read(settings, cfg::gttcolor, cfg::gttcolor_default);
     if (popupContent)
         popupContent->setColors(vram, gtt, backgroundColor());
 

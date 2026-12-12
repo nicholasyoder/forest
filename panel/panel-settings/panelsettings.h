@@ -12,8 +12,7 @@
 #include <QStyledItemDelegate>
 #include <QToolButton>
 
-#include "miscutills.h"
-#include "../../library/pluginutills/settings_plugin_interface.h"
+#include "settings_plugin_interface.h"
 
 // ReorderListener is an event filter for QListWidget
 // The reordered signal is emitted whenever the list items are reordered via drag and drop
@@ -86,7 +85,6 @@ public slots:
 
 private:
     void sync_applet_visibility();
-    QString padwithzeros(int number);
     settings_page *panel_page = nullptr;
     ListWidget *applet_list_w = nullptr;
 };

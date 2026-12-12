@@ -2,7 +2,7 @@
 
 #include "desktop.h"
 #include "forestbus.h"
-#include "miscutills.h"
+#include "screentracker.h"
 #include "xdgactivation.h"
 #include "../desktopconfig.h"
 
@@ -357,7 +357,7 @@ void desktop::createfolder(){
         dirname = sdir + QString::number(c);
     }
     else{
-        dirname = sdir;
+        dirname = std::move(sdir);
     }
 
     if (!dir.mkdir(dirname)){
@@ -379,7 +379,7 @@ void desktop::createfile(){
         filename = sfile + QString::number(c);
     }
     else{
-        filename = sfile;
+        filename = std::move(sfile);
     }
 
     QFile f(filename);

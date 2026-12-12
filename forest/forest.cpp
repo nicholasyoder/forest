@@ -6,8 +6,8 @@
 #include "menuanchor.h"
 #include "pluginutills.h"
 #include "sessionenv.h"
-#include "../library/fstyleloader/fstyleloader.h"
-#include "../library/fstyleloader/toolkitsync.h"
+#include "fstyleloader.h"
+#include "toolkitsync.h"
 #include "settings_upgrade_manager.h"
 
 #include <LayerShellQt/Window>

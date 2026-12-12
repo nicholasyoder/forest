@@ -539,7 +539,7 @@ bool ClipboardService::captureImage(const QMap<QString, QByteArray> &mimeData,
 
     QByteArray pngBytes;
     if (imageMime == QLatin1String("image/png")) {
-        pngBytes = rawImage;
+        pngBytes = std::move(rawImage);
     } else {
         QBuffer buf(&pngBytes);
         buf.open(QIODevice::WriteOnly);

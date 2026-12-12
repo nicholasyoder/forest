@@ -3,7 +3,7 @@
 #ifndef SYSTEMSETTINGS_H
 #define SYSTEMSETTINGS_H
 
-#include "../../library/pluginutills/settings_plugin_interface.h"
+#include "settings_plugin_interface.h"
 
 #include "aboutpage.h"
 #include "hardwarepage.h"

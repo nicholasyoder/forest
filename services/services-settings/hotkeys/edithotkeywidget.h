@@ -7,7 +7,6 @@
 #include <QListWidgetItem>
 #include <QKeyEvent>
 #include <QDebug>
-#include "miscutills.h"
 
 class HotkeyData{
 public:

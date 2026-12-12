@@ -27,9 +27,8 @@ set_target_properties(toplevels PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(toplevels PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(toplevels PUBLIC Qt6::Core Qt6::Gui Qt6::DBus Qt6::WaylandClient)
 # WaylandClientPrivate for the display's wl_shm.
-target_link_libraries(toplevels PRIVATE Qt6::WaylandClientPrivate)
+target_link_libraries(toplevels PRIVATE Qt6::WaylandClientPrivate waylandutil)
 
-pkg_get_variable(WAYLAND_PROTOCOLS_DATADIR wayland-protocols pkgdatadir)
 qt6_generate_wayland_protocol_client_sources(toplevels FILES
     ${CMAKE_SOURCE_DIR}/protocol/wlr-foreign-toplevel-management-unstable-v1.xml
     "${WAYLAND_PROTOCOLS_DATADIR}/staging/ext-foreign-toplevel-list/ext-foreign-toplevel-list-v1.xml"

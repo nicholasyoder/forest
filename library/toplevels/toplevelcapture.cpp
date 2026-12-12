@@ -3,6 +3,7 @@
 #include "toplevelcapture.h"
 
 #include "extforeigntoplevelhandle.h"
+#include "waylandutil.h"
 
 #include <QTransform>
 #include <QWaylandClientExtension>
@@ -21,39 +22,26 @@
 
 namespace {
 
-class SourceManager : public QWaylandClientExtensionTemplate<SourceManager>,
+class SourceManager : public QWaylandClientExtensionTemplate<SourceManager,
+                          &QtWayland::ext_foreign_toplevel_image_capture_source_manager_v1::destroy>,
                       public QtWayland::ext_foreign_toplevel_image_capture_source_manager_v1 {
 public:
-    SourceManager() : QWaylandClientExtensionTemplate<SourceManager>(1) {}
+    SourceManager() : QWaylandClientExtensionTemplate(1) {}
 };
 
-class OutputSourceManager : public QWaylandClientExtensionTemplate<OutputSourceManager>,
+class OutputSourceManager : public QWaylandClientExtensionTemplate<OutputSourceManager,
+                                &QtWayland::ext_output_image_capture_source_manager_v1::destroy>,
                             public QtWayland::ext_output_image_capture_source_manager_v1 {
 public:
-    OutputSourceManager() : QWaylandClientExtensionTemplate<OutputSourceManager>(1) {}
+    OutputSourceManager() : QWaylandClientExtensionTemplate(1) {}
 };
 
-class CopyManager : public QWaylandClientExtensionTemplate<CopyManager>,
+class CopyManager : public QWaylandClientExtensionTemplate<CopyManager,
+                        &QtWayland::ext_image_copy_capture_manager_v1::destroy>,
                     public QtWayland::ext_image_copy_capture_manager_v1 {
 public:
-    CopyManager() : QWaylandClientExtensionTemplate<CopyManager>(1) {}
+    CopyManager() : QWaylandClientExtensionTemplate(1) {}
 };
-
-// Created once the QApplication exists; they bind on the first event-loop pass.
-SourceManager *sourceManager() {
-    static SourceManager *m = new SourceManager;
-    return m;
-}
-
-OutputSourceManager *outputSourceManager() {
-    static OutputSourceManager *m = new OutputSourceManager;
-    return m;
-}
-
-CopyManager *copyManager() {
-    static CopyManager *m = new CopyManager;
-    return m;
-}
 
 constexpr uint32_t WL_SHM_ARGB8888 = 0;
 constexpr uint32_t WL_SHM_XRGB8888 = 1;
@@ -374,17 +362,17 @@ ToplevelCapture::ToplevelCapture(wl_output *output, QObject *parent)
 }
 
 void ToplevelCapture::preload() {
-    sourceManager();
-    outputSourceManager();
-    copyManager();
+    waylandutil::global<SourceManager>();
+    waylandutil::global<OutputSourceManager>();
+    waylandutil::global<CopyManager>();
 }
 
 bool ToplevelCapture::isSupported() {
-    return sourceManager()->isActive() && copyManager()->isActive();
+    return waylandutil::global<SourceManager>()->isActive() && waylandutil::global<CopyManager>()->isActive();
 }
 
 bool ToplevelCapture::isOutputSupported() {
-    return outputSourceManager()->isActive() && copyManager()->isActive();
+    return waylandutil::global<OutputSourceManager>()->isActive() && waylandutil::global<CopyManager>()->isActive();
 }
 
 void ToplevelCapture::start() {
@@ -392,14 +380,14 @@ void ToplevelCapture::start() {
     if (d->started || !(forOutput ? isOutputSupported() : (d->handle && isSupported())))
         return;
     ::ext_image_capture_source_v1 *source = forOutput
-        ? outputSourceManager()->create_source(d->output)
-        : sourceManager()->create_source(d->handle->object());
+        ? waylandutil::global<OutputSourceManager>()->create_source(d->output)
+        : waylandutil::global<SourceManager>()->create_source(d->handle->object());
     if (!source) {
         emit failed();
         return;
     }
     d->started = true;
-    d->session = new CaptureSession(copyManager()->create_session(source, 0), d);
+    d->session = new CaptureSession(waylandutil::global<CopyManager>()->create_session(source, 0), d);
     // The session keeps the source alive.
     ext_image_capture_source_v1_destroy(source);
 }

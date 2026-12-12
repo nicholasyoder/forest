@@ -36,8 +36,8 @@ void deskswitch::setupbts(){
     for (int index = 0; index < workspaces->count(); index++){
         deskbutton *bt = new deskbutton(index);
         basehlayout->addWidget(bt);
-        connect(bt, SIGNAL(clicked(int)), this, SLOT(switchtodesk(int)));
-        connect(this, SIGNAL(activate(int)), bt, SLOT(setactive(int)));
+        connect(bt, &deskbutton::clicked, this, &deskswitch::switchtodesk);
+        connect(this, &deskswitch::activate, bt, &deskbutton::setactive);
         dbuttons << bt;
     }
 }

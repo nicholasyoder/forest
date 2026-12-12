@@ -341,17 +341,17 @@ void ShareDialog::updatePreview() {
         const QString host = rawHost.isEmpty() ? QString() : mounts::normalizeSshfsHost(rawHost, &err);
         if (!rawHost.isEmpty() && host.isEmpty()) {
             isError = true;
-            text = err;
+            text = std::move(err);
         } else {
             const QString user = mounts::normalizeSshfsUser(m_userEdit->text(), &err);
             if (!err.isEmpty()) {
                 isError = true;
-                text = err;
+                text = std::move(err);
             } else {
                 const QString remotePath = mounts::normalizeSshfsRemotePath(m_pathEdit->text(), &err);
                 if (!err.isEmpty()) {
                     isError = true;
-                    text = err;
+                    text = std::move(err);
                 } else if (rawHost.isEmpty()) {
                     text = tr("Enter a server address and local mount point.");
                 } else if (rawMp.isEmpty()) {
@@ -360,7 +360,7 @@ void ShareDialog::updatePreview() {
                     const QString mountPoint = mounts::normalizeSshfsMountPoint(rawMp, &err);
                     if (mountPoint.isEmpty()) {
                         isError = true;
-                        text = err;
+                        text = std::move(err);
                     } else if (m_usedSshfsMountPoints.contains(mountPoint)) {
                         isError = true;
                         text = tr("Another saved SSHFS mount already uses %1.")
@@ -393,7 +393,7 @@ void ShareDialog::updatePreview() {
             text = tr("Enter a server address to preview the share URI.");
         } else {
             isError = true;
-            text = err;
+            text = std::move(err);
         }
     }
 

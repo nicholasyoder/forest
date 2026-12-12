@@ -10,7 +10,7 @@
 
 #include "colorbutton.h"
 #include "listwidget.h"
-#include "../../library/pluginutills/settings_plugin_interface.h"
+#include "settings_plugin_interface.h"
 
 class QAbstractButton;
 class QCheckBox;

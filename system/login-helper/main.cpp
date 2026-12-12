@@ -19,7 +19,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#include "../../library/loginui/loginconfig.h"
+#include "loginconfig.h"
 
 namespace {
 

@@ -19,7 +19,7 @@
 
 #include <functional>
 
-#include "../../../library/pluginutills/settings_plugin_interface.h"
+#include "settings_plugin_interface.h"
 #include "displayprofiles.h"
 #include "outputmanager.h"
 
@@ -29,6 +29,7 @@ class DisabledOutputs;
 // Elides instead of widening its row (monitor descriptions can be very long).
 class ElidingLabel : public QLabel
 {
+    Q_OBJECT
 public:
     void setFullText(const QString &text){fullText = text; setToolTip(text); updateGeometry(); elide();}
     QSize minimumSizeHint() const override{return QSize(0, QLabel::minimumSizeHint().height());}
@@ -71,6 +72,7 @@ class DisplaysPage : public QObject
 
 public:
     DisplaysPage();
+    ~DisplaysPage() override;
 
     settings_page* get_settings_item(){ return settings_item; }
 

@@ -14,11 +14,6 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 
 ## 0.16.0 — panel overhaul, WM hotkeys & service tests (with Biome 0.8.0)
 
-- **Library, CMake & config-list cleanup**
-  ([detail](review-2026-11.md#library-cleanup),
-  [record-lists](review-2026-11.md#record-lists)). Wayland extension teardown,
-  break up `miscutills`, CMake helpers, and migrate hand-numbered `item-NNNN`
-  QSettings groups to `beginWriteArray`. Best landed ahead of `applet-api-v4`.
 - **Multi-instance applet API** ([detail](review-2026-11.md#applet-api-v4)).
   Applet factory, applet names in `Panel.conf`, "Add applet", host-owned
   context menus, per-panel edge context. Prerequisite for multiple panels.

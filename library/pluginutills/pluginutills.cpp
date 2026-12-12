@@ -4,24 +4,20 @@
 
 #include <QSettings>
 
-pluginutills::pluginutills()
-{
-
-}
+pluginutills::pluginutills() = default;
 
 QStringList pluginutills::get_plugin_paths(){
     QStringList paths;
-    QString plugin_base_path = QString(FOREST_LIB_DIR) + "/";
-    QSettings settings = QSettings("Forest","Forest");
-    settings.beginGroup("plugins");
-    foreach(QString key, settings.childGroups()){
-        if (!settings.value(key+"/enabled", false).toBool())
+    const QString plugin_base_path = QString(FOREST_LIB_DIR) + "/";
+    QSettings settings("Forest", "Forest");
+    const int count = settings.beginReadArray(QStringLiteral("plugins"));
+    for (int i = 0; i < count; ++i) {
+        settings.setArrayIndex(i);
+        if (!settings.value(QStringLiteral("enabled"), false).toBool())
             continue;
-
-        QString plugin_name = settings.value(key+"/name").toString();
-        QString plugin_path = plugin_base_path + "lib" + plugin_name + "-app.so";
-        paths.append(plugin_path);
+        const QString plugin_name = settings.value(QStringLiteral("name")).toString();
+        paths.append(plugin_base_path + "lib" + plugin_name + "-app.so");
     }
-    settings.endGroup();
+    settings.endArray();
     return paths;
 }
