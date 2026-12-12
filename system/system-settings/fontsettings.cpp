@@ -14,7 +14,7 @@
 #include <cmath>
 
 #include "settingsrow.h"
-#include "../../library/fstyleloader/toolkitsync.h"
+#include "toolkitsync.h"
 
 // Re-applies its preview font after app-level QSS repolishes overwrite child widget fonts.
 class FontSampleLabel : public QLabel {

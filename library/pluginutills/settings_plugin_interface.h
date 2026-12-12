@@ -6,20 +6,21 @@
 #include <QHash>
 #include <QObject>
 #include <QPointer>
-#include <QWidget>
-#include <QUuid>
 #include <QStringList>
+#include <QUuid>
+#include <QWidget>
 
 // Base settings item class with name and optional description
 class settings_item : public QObject {
     Q_OBJECT
 public:
-    settings_item(QString name, QString description = ""){ set_name(name); set_description(description); item_id = QUuid::createUuid(); }
-    void set_name(QString name){ item_name = name; }
-    void set_description(QString description){ item_description = description; }
-    QString name(){ return item_name; }
-    QString description(){ return item_description; }
-    QUuid id(){ return item_id; }
+    explicit settings_item(const QString &name, const QString &description = QString())
+        : item_name(name), item_description(description), item_id(QUuid::createUuid()) {}
+    void set_name(const QString &name) { item_name = name; }
+    void set_description(const QString &description) { item_description = description; }
+    const QString &name() const { return item_name; }
+    const QString &description() const { return item_description; }
+    const QUuid &id() const { return item_id; }
 private:
     QString item_name;
     QString item_description;
@@ -30,30 +31,34 @@ private:
 class settings_category : public settings_item {
     Q_OBJECT
 public:
-    settings_category(QString name, QString description = "", QString icon = "")
-        : settings_item(name, description) { set_icon(icon); }
-    ~settings_category(){ clear(); }
-    void set_icon(QString icon){ item_icon = icon; }
-    void add_child(settings_item *child){ item_children.append(child); }
-    void clear(){ foreach(settings_item* item, item_children){ delete item; } item_children.clear(); }
-    QString icon(){ return item_icon; }
-    QList<settings_item*> child_items(){ return item_children; }
+    explicit settings_category(const QString &name, const QString &description = QString(),
+                               const QString &icon = QString())
+        : settings_item(name, description), item_icon(icon) {}
+    ~settings_category() override { clear(); }
+    void set_icon(const QString &icon) { item_icon = icon; }
+    void add_child(settings_item *child) { item_children.append(child); }
+    void clear() {
+        qDeleteAll(item_children);
+        item_children.clear();
+    }
+    const QString &icon() const { return item_icon; }
+    const QList<settings_item *> &child_items() const { return item_children; }
 signals:
     void opened();
-    void updated(QUuid id, QList<settings_item*> new_child_items);
+    void updated(const QUuid &id, const QList<settings_item *> &new_child_items);
 public slots:
-    void notify_opened(){ emit opened(); }
-    void notify_updated(){ emit updated(id(), child_items()); }
+    void notify_opened() { emit opened(); }
+    void notify_updated() { emit updated(id(), child_items()); }
 private:
     QString item_icon;
-    QList<settings_item*> item_children;
+    QList<settings_item *> item_children;
 };
 
 // Group of widgets; the optional title is shown above it and searched.
 class settings_widget_group : public settings_category {
     Q_OBJECT
 public:
-    settings_widget_group(QString title = "") : settings_category(title) {}
+    explicit settings_widget_group(const QString &title = QString()) : settings_category(title) {}
 };
 
 // Settings row: name on the left (description below it), widget on the right; unnamed rows are full width.
@@ -61,24 +66,31 @@ public:
 class settings_widget : public settings_item {
     Q_OBJECT
 public:
-    settings_widget(QString name, QString description = "", QWidget *widget = nullptr, bool custom = false)
-        : settings_item(name, description) { set_widget(widget); set_custom(custom); }
-    ~settings_widget(){
-        if (staging_parent) staging_parent->deleteLater();
-        if (item_widget) item_widget->deleteLater();
+    explicit settings_widget(const QString &name, const QString &description = QString(),
+                             QWidget *widget = nullptr, bool custom = false)
+        : settings_item(name, description) {
+        set_widget(widget);
+        set_custom(custom);
     }
-    QWidget* widget(){ return item_widget.data(); }
-    bool is_custom(){ return custom_widget; }
-    void set_widget(QWidget *widget){
+    ~settings_widget() override {
+        if (staging_parent)
+            staging_parent->deleteLater();
+        if (item_widget)
+            item_widget->deleteLater();
+    }
+    QWidget *widget() const { return item_widget.data(); }
+    bool is_custom() const { return custom_widget; }
+    void set_widget(QWidget *widget) {
         item_widget = widget;
         // Keep unattached controls in a hidden parent until SettingsManager reparents them,
         // so setVisible(true) before first open doesn't pop them up as top-level windows.
         if (widget && !widget->parentWidget()) {
-            if (!staging_parent) staging_parent = new QWidget;
+            if (!staging_parent)
+                staging_parent = new QWidget;
             widget->setParent(staging_parent);
         }
     }
-    void set_custom(bool custom){ custom_widget = custom; }
+    void set_custom(bool custom) { custom_widget = custom; }
 private:
     QPointer<QWidget> item_widget; // the row frame may already have deleted it
     QPointer<QWidget> staging_parent;
@@ -89,14 +101,15 @@ private:
 class settings_page : public settings_category {
     Q_OBJECT
 public:
-    settings_page(QString path, QString name, QString icon = "", int order = 0)
-        : settings_category(name, "", icon), page_path(path), page_order(order) {}
-    QString path(){ return page_path; }
-    int order(){ return page_order; }
-    QStringList keywords(){ return page_keywords; }
-    void set_keywords(QStringList keywords){ page_keywords = keywords; }
+    settings_page(const QString &path, const QString &name,
+                  const QString &icon = QString(), int order = 0)
+        : settings_category(name, QString(), icon), page_path(path), page_order(order) {}
+    const QString &path() const { return page_path; }
+    int order() const { return page_order; }
+    const QStringList &keywords() const { return page_keywords; }
+    void set_keywords(const QStringList &keywords) { page_keywords = keywords; }
     const QHash<QString, bool> &child_visibility() const { return child_vis; }
-    void set_child_visible(const QString &path, bool visible){
+    void set_child_visible(const QString &path, bool visible) {
         if (child_vis.value(path, true) == visible && child_vis.contains(path))
             return;
         child_vis[path] = visible;
@@ -104,9 +117,9 @@ public:
     }
 signals:
     // Asks the settings app to show another page.
-    void open_requested(QString path);
+    void open_requested(const QString &path);
     // Shows or hides a child page in the tree (e.g. disabled panel applets).
-    void child_visibility_changed(QString path, bool visible);
+    void child_visibility_changed(const QString &path, bool visible);
 private:
     QString page_path;
     int page_order;
@@ -116,8 +129,8 @@ private:
 
 class settings_plugin_interface {
 public:
-    virtual ~settings_plugin_interface() {}
-    virtual QList<settings_page*> pages() = 0;
+    virtual ~settings_plugin_interface() = default;
+    virtual QList<settings_page *> pages() = 0;
 };
 
 QT_BEGIN_NAMESPACE

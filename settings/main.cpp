@@ -10,7 +10,7 @@
 #include <QDBusMessage>
 #include <QDebug>
 
-#include "../library/fstyleloader/fstyleloader.h"
+#include "fstyleloader.h"
 
 int main(int argc, char *argv[])
 {

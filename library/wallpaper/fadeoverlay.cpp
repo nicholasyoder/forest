@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "fadeoverlay.h"
+#include "waylandutil.h"
 
 #include <QGuiApplication>
 #include <QTemporaryFile>
@@ -29,24 +30,17 @@ namespace wallpaper {
 
 namespace {
 
-class AlphaModifier : public QWaylandClientExtensionTemplate<AlphaModifier>,
+class AlphaModifier : public QWaylandClientExtensionTemplate<AlphaModifier, &QtWayland::wp_alpha_modifier_v1::destroy>,
                       public QtWayland::wp_alpha_modifier_v1 {
 public:
-    AlphaModifier() : QWaylandClientExtensionTemplate<AlphaModifier>(1) { initialize(); }
+    AlphaModifier() : QWaylandClientExtensionTemplate(1) { initialize(); }
 };
 
-class Viewporter : public QWaylandClientExtensionTemplate<Viewporter>,
+class Viewporter : public QWaylandClientExtensionTemplate<Viewporter, &QtWayland::wp_viewporter::destroy>,
                    public QtWayland::wp_viewporter {
 public:
-    Viewporter() : QWaylandClientExtensionTemplate<Viewporter>(1) { initialize(); }
+    Viewporter() : QWaylandClientExtensionTemplate(1) { initialize(); }
 };
-
-template <class T>
-T &global()
-{
-    static T *instance = new T;
-    return *instance;
-}
 
 ::wl_subcompositor *getSubcompositor(QtWaylandClient::QWaylandDisplay *display)
 {
@@ -167,8 +161,8 @@ void FadeOverlay::initGlobals()
 {
     if (!qGuiApp || !qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>())
         return;
-    global<AlphaModifier>();
-    global<Viewporter>();
+    waylandutil::global<AlphaModifier>();
+    waylandutil::global<Viewporter>();
 }
 
 std::unique_ptr<FadeOverlay> FadeOverlay::create(QWindow *parent, const QImage &image, QSize logicalSize)
@@ -187,9 +181,9 @@ std::unique_ptr<FadeOverlay> FadeOverlay::create(QWindow *parent, const QImage &
     ::wl_subcompositor *subcomp = getSubcompositor(display);
     ::wl_shm *shm = (display && display->shm()) ? display->shm()->object() : nullptr;
 
-    AlphaModifier &alphaMod = global<AlphaModifier>();
-    Viewporter &viewporter = global<Viewporter>();
-    if (!parentSurface || !compositor || !subcomp || !shm || !alphaMod.isActive() || !viewporter.isActive())
+    AlphaModifier *alphaMod = waylandutil::global<AlphaModifier>();
+    Viewporter *viewporter = waylandutil::global<Viewporter>();
+    if (!parentSurface || !compositor || !subcomp || !shm || !alphaMod->isActive() || !viewporter->isActive())
         return nullptr;
 
     ::wl_buffer *buffer = createShmBuffer(shm, image);
@@ -208,10 +202,10 @@ std::unique_ptr<FadeOverlay> FadeOverlay::create(QWindow *parent, const QImage &
     wl_surface_set_input_region(impl->surface, empty);
     wl_region_destroy(empty);
 
-    impl->viewport.init(viewporter.get_viewport(impl->surface));
+    impl->viewport.init(viewporter->get_viewport(impl->surface));
     impl->viewport.set_destination(logicalSize.width(), logicalSize.height());
 
-    impl->alpha.init(alphaMod.get_surface(impl->surface));
+    impl->alpha.init(alphaMod->get_surface(impl->surface));
     impl->alpha.set_multiplier(scale32(1.0));
 
     wl_surface_attach(impl->surface, impl->buffer, 0, 0);

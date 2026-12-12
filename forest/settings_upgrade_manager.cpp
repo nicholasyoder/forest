@@ -53,6 +53,7 @@ void SettingsUpgradeManager::perform_upgrades(){
         {{0,11,1}, [this](){ this->upgrade_0_11_1(); }},
         {{0,12,0}, [this](){ this->upgrade_0_12_0(); }},
         {{0,13,0}, [this](){ this->upgrade_0_13_0(); }},
+        {{0,16,0}, [this](){ this->upgrade_0_16_0(); }},
     };
 
     // Get version of existing settings
@@ -288,4 +289,71 @@ void SettingsUpgradeManager::upgrade_0_10_0(){
         if (repeating.contains(settings->value(child + "/action").toString()) && !settings->contains(child + "/repeat"))
             settings->setValue(child + "/repeat", true);
     settings->endGroup();
+}
+
+static void migrate_group_list_to_array(QSettings &settings, const QString &group){
+    if (settings.contains(group + QStringLiteral("/size")))
+        return;
+
+    settings.beginGroup(group);
+    const QStringList children = settings.childGroups();
+    if (children.isEmpty()) {
+        settings.endGroup();
+        return;
+    }
+
+    QList<QVariantMap> records;
+    records.reserve(children.size());
+    for (const QString &child : children) {
+        settings.beginGroup(child);
+        QVariantMap record;
+        for (const QString &key : settings.childKeys())
+            record.insert(key, settings.value(key));
+        records.append(std::move(record));
+        settings.endGroup();
+    }
+    settings.endGroup();
+
+    settings.remove(group);
+    settings.beginWriteArray(group, records.size());
+    for (int i = 0; i < records.size(); ++i) {
+        settings.setArrayIndex(i);
+        const QVariantMap &record = records.at(i);
+        for (auto it = record.cbegin(); it != record.cend(); ++it)
+            settings.setValue(it.key(), it.value());
+    }
+    settings.endArray();
+}
+
+void SettingsUpgradeManager::upgrade_0_16_0(){
+    // Migrate hand-numbered item-NNNN / plug-NNNN / launch-NNNN lists to QSettings arrays.
+    migrate_group_list_to_array(*settings, QStringLiteral("hotkeys"));
+    migrate_group_list_to_array(*settings, QStringLiteral("plugins"));
+
+    QSettings panel_settings("Forest", "Panel");
+    migrate_group_list_to_array(panel_settings, QStringLiteral("plugins"));
+
+    QSettings session_settings("Forest", "Session");
+    migrate_group_list_to_array(session_settings, QStringLiteral("Autostart"));
+
+    QSettings quicklaunch_settings("Forest", "Quicklaunch");
+    if (!quicklaunch_settings.contains(QStringLiteral("launchers/size"))) {
+        quicklaunch_settings.beginGroup(QStringLiteral("launchers"));
+        const QStringList keys = quicklaunch_settings.childKeys();
+        QStringList paths;
+        paths.reserve(keys.size());
+        for (const QString &key : keys)
+            paths.append(quicklaunch_settings.value(key).toString());
+        quicklaunch_settings.endGroup();
+
+        if (!paths.isEmpty()) {
+            quicklaunch_settings.remove(QStringLiteral("launchers"));
+            quicklaunch_settings.beginWriteArray(QStringLiteral("launchers"), paths.size());
+            for (int i = 0; i < paths.size(); ++i) {
+                quicklaunch_settings.setArrayIndex(i);
+                quicklaunch_settings.setValue(QStringLiteral("path"), paths.at(i));
+            }
+            quicklaunch_settings.endArray();
+        }
+    }
 }

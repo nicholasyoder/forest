@@ -7,7 +7,7 @@
 
 launcher::launcher(int num, QString desktopfilepath) : panelbutton(Icon) {
     lnum = num;
-    dfilepath = desktopfilepath;
+    dfilepath = std::move(desktopfilepath);
 
     XdgDesktopFile deskfile;
     deskfile.load(dfilepath);

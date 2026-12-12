@@ -25,8 +25,8 @@ public:
     ~quicklaunch();
 
     //begin plugininterface
-    void setupPlug(QBoxLayout *layout, QList<QAction*> itemlist);
-    void closePlug(){this->close(); deleteLater();}
+    void setupPlug(QBoxLayout *layout, QList<QAction*> itemlist) override;
+    void closePlug() override {this->close(); deleteLater();}
     //end plugininterface
 
 public slots:
@@ -36,15 +36,13 @@ public slots:
     void savelaunchermove();
 
 protected:
-    void dragEnterEvent(QDragEnterEvent *event);
-    void dropEvent(QDropEvent *event);
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
 
 private slots:
     void loadlaunchers();
     void showpopupmenu(int launchernum);
     void removelauncher();
-    QString padwithzeros(int number);
-    int nextkeynumber();
 
 private:
     QList<launcher*> launcherlist;

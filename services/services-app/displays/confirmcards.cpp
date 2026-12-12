@@ -13,7 +13,7 @@
 
 #include <LayerShellQt/Window>
 
-#include "miscutills/miscutills.h"
+#include "screentracker.h"
 
 namespace {
 

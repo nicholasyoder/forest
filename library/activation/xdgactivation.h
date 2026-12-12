@@ -9,6 +9,7 @@
 #include <functional>
 
 #include "qwayland-xdg-activation-v1.h"
+#include "waylandutil.h"
 
 class QAction;
 class XdgActivationToken;
@@ -16,7 +17,7 @@ class XdgActivationToken;
 // Launches programs with an XDG_ACTIVATION_TOKEN so they can raise an
 // existing window. QMenu hides before `triggered`, so the token is requested
 // from an event filter while the menu surface still has focus.
-class XdgActivation : public QWaylandClientExtensionTemplate<XdgActivation>,
+class XdgActivation : public QWaylandClientExtensionTemplate<XdgActivation, &QtWayland::xdg_activation_v1::destroy>,
                       public QtWayland::xdg_activation_v1 {
     Q_OBJECT
 
@@ -43,6 +44,7 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+    friend XdgActivation *waylandutil::global<XdgActivation>();
     XdgActivation();
     XdgActivationToken *mint(QWidget *source);
 

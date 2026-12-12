@@ -37,6 +37,16 @@ struct ParsedTrigger {
     quint32 keysym = 0; // lowercased xkb keysym; 0 for bare-modifier triggers
 };
 
+struct HotkeyEntry {
+    QString id; // group key ("1", "2", ..., or legacy "item-NNNN" before rewrite)
+    QString description;
+    QString trigger;
+    QString action;
+    bool repeat = false;
+    int repeatInterval = 100;
+    bool allowOnLockscreen = false;
+};
+
 namespace hotkeyconfig {
 
 // Per-hotkey keys under [hotkeys]/<item>: re-run the action every interval while held.
@@ -85,6 +95,10 @@ bool takesActivationToken(const DBusHotkeyAction &action);
 DBusHotkeyAction displayProfileAction(const QString &profileId);
 DBusHotkeyAction nextDisplayProfileAction();
 QString displayProfileDescription(const QString &profileName);
+
+// Read/write [hotkeys] as a QSettings array.
+QList<HotkeyEntry> readHotkeys(QSettings &settings);
+void writeHotkeys(QSettings &settings, const QList<HotkeyEntry> &entries);
 
 }
 

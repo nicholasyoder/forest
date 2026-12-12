@@ -7,7 +7,7 @@
 
 #include "memorymonitorconfig.h"
 #include "memorypopup.h"
-#include "miscutills.h"
+#include "colorconfig.h"
 
 memmon::memmon() : GraphMonitor(QLatin1String(memorymonitorconfig::settings_app)) {}
 
@@ -20,10 +20,10 @@ QWidget *memmon::createPopupContent()
 QList<QColor> memmon::loadSeriesSettings(const QSettings &settings)
 {
     namespace cfg = memorymonitorconfig;
-    const QColor ramcolor = miscutills::read_color(settings, cfg::ramcolor,
-                                                   cfg::ramcolor_default, cfg::ramopacity);
-    const QColor swapcolor = miscutills::read_color(settings, cfg::swapcolor,
-                                                    cfg::swapcolor_default, cfg::swapopacity);
+    const QColor ramcolor = colorconfig::read(settings, cfg::ramcolor,
+                                              cfg::ramcolor_default, cfg::ramopacity);
+    const QColor swapcolor = colorconfig::read(settings, cfg::swapcolor,
+                                               cfg::swapcolor_default, cfg::swapopacity);
 
     if (popupContent)
         popupContent->setColors(ramcolor, swapcolor, backgroundColor());

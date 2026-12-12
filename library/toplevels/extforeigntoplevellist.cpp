@@ -3,6 +3,7 @@
 #include "extforeigntoplevellist.h"
 
 #include "extforeigntoplevelhandle.h"
+#include "waylandutil.h"
 
 ExtForeignToplevelList::ExtForeignToplevelList(QObject *parent)
     : QWaylandClientExtensionTemplate<ExtForeignToplevelList>(1) {
@@ -10,11 +11,7 @@ ExtForeignToplevelList::ExtForeignToplevelList(QObject *parent)
 }
 
 void ExtForeignToplevelList::release() {
-    setParent(nullptr);
-    if (isActive())
-        stop();
-    else
-        deleteLater();
+    waylandutil::releaseExtension(this);
 }
 
 void ExtForeignToplevelList::ext_foreign_toplevel_list_v1_toplevel(struct ::ext_foreign_toplevel_handle_v1 *toplevel) {

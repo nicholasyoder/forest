@@ -2,6 +2,10 @@
 
 #include "test.h"
 #include "forest/settings_upgrade_manager.h"
+#include "hotkeyconfig.h"
+#include "panel/panel-library/panelconfig.h"
+#include "panel/panel-plugins/quicklaunch/quicklaunchconfig.h"
+#include "sessionconfig.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -20,7 +24,7 @@ void writeFile(const QString &path, const QString &text) {
     QTextStream(&f) << text;
 }
 
-void writeDefaults(const QString &defaultsDir, const QString &version = QStringLiteral("0.13.0")) {
+void writeDefaults(const QString &defaultsDir, const QString &version = QStringLiteral("0.16.0")) {
     writeFile(defaultsDir + "/Forest.conf",
         QString("[General]\nneedDefaults=false\ntheme=Round-Dark\nversion=%1\n").arg(version));
     writeFile(defaultsDir + "/Panel.conf",
@@ -52,11 +56,11 @@ int main(int argc, char **argv) {
 
         QSettings forestConf(forestCfgDir + "/Forest.conf", QSettings::IniFormat);
         QSettings panelConf(forestCfgDir + "/Panel.conf", QSettings::IniFormat);
-        EXPECT(forestConf.value("version").toString() == "0.13.0", "missing Forest.conf copied from defaults");
+        EXPECT(forestConf.value("version").toString() == "0.16.0", "missing Forest.conf copied from defaults");
         EXPECT(panelConf.value("position").toString() == "top", "existing Panel.conf preserved without clobbering");
     }
 
-    // 2. Full upgrade chain from v0.7.8 -> v0.13.0 (exercises 0.7.9, 0.9.0, 0.10.0, 0.10.1, 0.11.1, 0.12.0, 0.13.0).
+    // 2. Full upgrade chain from v0.7.8 -> v0.16.0 (exercises 0.7.9 through 0.16.0).
     {
         QDir(cfgRoot.filePath("Forest")).removeRecursively();
         const QString forestCfgDir = cfgRoot.filePath("Forest");
@@ -120,13 +124,14 @@ int main(int argc, char **argv) {
         mgr.perform_upgrades();
 
         QSettings forestConf("Forest", "Forest");
-        EXPECT(forestConf.value("version").toString() == "0.13.0", "version bumped to 0.13.0");
+        EXPECT(forestConf.value("version").toString() == "0.16.0", "version bumped to 0.16.0");
         EXPECT(!forestConf.contains("needDefaults"), "0.7.9 removed needDefaults");
         EXPECT(forestConf.value("theme").toString() == "Circle-Light", "user theme preserved");
 
-        // 0.10.0 settings-only plugin dropped, real plugin kept.
-        EXPECT(!forestConf.contains("plugins/plug-0001/name"), "0.10.0 dropped settings-only plugin");
-        EXPECT(forestConf.value("plugins/plug-0000/name").toString() == "desktop", "0.10.0 kept desktop plugin");
+        // 0.10.0 dropped settings-only plugin; 0.16.0 migrated remaining plugins to array format.
+        EXPECT(!forestConf.contains("plugins/plug-0000/name"), "0.16.0 removed legacy plug-NNNN app plugin groups");
+        EXPECT(forestConf.value("plugins/size").toInt() == 1, "0.10.0 dropped settings-only plugin");
+        EXPECT(forestConf.value("plugins/1/name").toString() == "desktop", "0.10.0 kept desktop plugin");
 
         // 0.11.1 wallpaper int mode 3 (Tile) -> Fill.
         EXPECT(forestConf.value("desktop/imagemode").toString() == "Fill", "0.11.1 converted Tile (3) -> Fill");
@@ -137,43 +142,43 @@ int main(int argc, char **argv) {
         EXPECT(!forestConf.contains("desktop/iconsize"), "0.12.0 dropped legacy 32px iconsize");
         EXPECT(!forestConf.contains("desktop/margins/bottom"), "0.12.0 dropped legacy desktop/margins");
 
-        // 0.9.0 + 0.10.0 + 0.11.1 + 0.13.0 hotkeys upgraded cleanly without clobbering custom hotkey.
-        EXPECT(forestConf.value("hotkeys/item-0001/action").toString() == "forest-screenshot", "0.9.0 migrated screenshot");
-        EXPECT(forestConf.value("hotkeys/item-0001/trigger").toString() == "LOGO+s", "0.11.1 migrated trigger");
-        EXPECT(!forestConf.contains("hotkeys/item-0001/keysequence"), "0.11.1 removed legacy keysequence");
-        EXPECT(forestConf.value("hotkeys/item-0002/action").toString() == "forest-screenshot --region",
+        // 0.9.0 + 0.10.0 + 0.11.1 + 0.13.0 + 0.16.0 hotkeys upgraded cleanly and migrated to array format.
+        EXPECT(!forestConf.contains("hotkeys/item-0001/action"), "0.16.0 removed legacy item-NNNN hotkey groups");
+        EXPECT(forestConf.value("hotkeys/1/action").toString() == "forest-screenshot", "0.9.0 migrated screenshot");
+        EXPECT(forestConf.value("hotkeys/1/trigger").toString() == "LOGO+s", "0.11.1 migrated trigger");
+        EXPECT(!forestConf.contains("hotkeys/1/keysequence"), "0.11.1 removed legacy keysequence");
+        EXPECT(forestConf.value("hotkeys/2/action").toString() == "forest-screenshot --region",
             "0.9.0 migrated region screenshot");
-        EXPECT(forestConf.value("hotkeys/item-0003/action").toString().contains("interface=org.forest.showdesktop"),
+        EXPECT(forestConf.value("hotkeys/3/action").toString().contains("interface=org.forest.showdesktop"),
             "0.9.0+0.13.0 migrated showdesktop with interface");
-        EXPECT(forestConf.value("hotkeys/item-0004/action").toString().contains("path=/org/forest/volume")
-                && forestConf.value("hotkeys/item-0004/action").toString().contains("method=volumeUp"),
+        EXPECT(forestConf.value("hotkeys/4/action").toString().contains("path=/org/forest/volume")
+                && forestConf.value("hotkeys/4/action").toString().contains("method=volumeUp"),
             "0.13.0 migrated volume hotkey to services-app");
-        EXPECT(forestConf.value("hotkeys/item-0004/repeat").toBool(), "0.10.0 enabled repeat for volume");
-        EXPECT(forestConf.value("hotkeys/item-0004/allow_on_lockscreen").toBool(), "0.13.0 enabled lockscreen for volume");
-        EXPECT(forestConf.value("hotkeys/item-0005/action").toString().contains("path=/org/forest/brightness")
-                && forestConf.value("hotkeys/item-0005/action").toString().contains("method=brightnessUp"),
+        EXPECT(forestConf.value("hotkeys/4/repeat").toBool(), "0.10.0 enabled repeat for volume");
+        EXPECT(forestConf.value("hotkeys/4/allow_on_lockscreen").toBool(), "0.13.0 enabled lockscreen for volume");
+        EXPECT(forestConf.value("hotkeys/5/action").toString().contains("path=/org/forest/brightness")
+                && forestConf.value("hotkeys/5/action").toString().contains("method=brightnessUp"),
             "0.13.0 migrated brightnessctl to native D-Bus");
-        EXPECT(forestConf.value("hotkeys/item-0005/allow_on_lockscreen").toBool(), "0.13.0 enabled lockscreen for brightness");
-        EXPECT(forestConf.value("hotkeys/item-0006/action").toString() == "my-custom-app --flag",
+        EXPECT(forestConf.value("hotkeys/5/allow_on_lockscreen").toBool(), "0.13.0 enabled lockscreen for brightness");
+        EXPECT(forestConf.value("hotkeys/6/action").toString() == "my-custom-app --flag",
             "custom user hotkey action untouched");
-        EXPECT(forestConf.value("hotkeys/item-0006/trigger").toString() == "CTRL+ALT+t",
+        EXPECT(forestConf.value("hotkeys/6/trigger").toString() == "CTRL+ALT+t",
             "custom user hotkey trigger converted");
 
-        // 0.9.0 Lock screen hotkey added (and then converted to trigger by 0.11.1).
+        // 0.9.0 Lock screen hotkey added, converted to trigger by 0.11.1, and kept through 0.16.0 array migration.
         bool foundLock = false;
-        forestConf.beginGroup("hotkeys");
-        for (const QString &child : forestConf.childGroups()) {
-            if (forestConf.value(child + "/action").toString() == "loginctl lock-session"
-                && forestConf.value(child + "/trigger").toString() == "LOGO+l")
+        for (const HotkeyEntry &entry : hotkeyconfig::readHotkeys(forestConf)) {
+            if (entry.action == "loginctl lock-session" && entry.trigger == "LOGO+l")
                 foundLock = true;
         }
-        forestConf.endGroup();
         EXPECT(foundLock, "0.9.0 added Meta+L lock hotkey and 0.11.1 converted it to LOGO+l");
 
-        // Panel.conf: 0.9.0 seperator -> separator; 0.10.1 /usr/lib/forest -> FOREST_LIB_DIR.
+        // Panel.conf: 0.9.0 seperator -> separator; 0.10.1 /usr/lib/forest -> FOREST_LIB_DIR; 0.16.0 array.
         QSettings panelConf("Forest", "Panel");
-        EXPECT(panelConf.value("plugins/item-0001/path").toString() == "separator", "0.9.0 fixed separator spelling");
-        EXPECT(panelConf.value("plugins/item-0002/path").toString() == QString(FOREST_LIB_DIR) + "/panel/libclock.so",
+        const QList<panelconfig::PluginEntry> panelPlugs = panelconfig::readPlugins(panelConf);
+        EXPECT(panelPlugs.size() == 2, "0.16.0 migrated panel plugins count");
+        EXPECT(panelPlugs[0].path == "separator", "0.9.0 fixed separator spelling");
+        EXPECT(panelPlugs[1].path == QString(FOREST_LIB_DIR) + "/panel/libclock.so",
             "0.10.1 migrated panel plugin libdir");
 
         // Temperature Monitor: 0.10.0 dropped legacy keys, kept unrelated user keys.
@@ -205,6 +210,99 @@ int main(int argc, char **argv) {
         mgr.perform_upgrades();
         QSettings forestConf("Forest", "Forest");
         EXPECT(forestConf.value("desktop/iconsize").toInt() == 64, "0.12.0 preserves non-32 custom iconsize");
+    }
+
+    // 5. 0.15.0 -> 0.16.0 migrates hand-numbered item-NNNN / plug-NNNN / launch-NNNN lists to QSettings arrays.
+    {
+        QDir(cfgRoot.filePath("Forest")).removeRecursively();
+        writeDefaults(defaultsDir.path(), QStringLiteral("0.16.0"));
+        const QString forestCfgDir = cfgRoot.filePath("Forest");
+
+        writeFile(forestCfgDir + "/Forest.conf",
+            "[General]\n"
+            "version=0.15.0\n\n"
+            "[hotkeys]\n"
+            "item-0001\\description=Terminal\n"
+            "item-0001\\trigger=LOGO+q\n"
+            "item-0001\\action=qterminal\n"
+            "item-0002\\description=Volume Up\n"
+            "item-0002\\trigger=xf86audioraisevolume\n"
+            "item-0002\\action=volup\n"
+            "item-0002\\repeat=true\n"
+            "item-0002\\repeat_interval=150\n"
+            "item-0002\\allow_on_lockscreen=true\n\n"
+            "[plugins]\n"
+            "plug-0000\\enabled=true\n"
+            "plug-0000\\name=desktop\n"
+            "plug-0001\\enabled=true\n"
+            "plug-0001\\name=panel\n");
+
+        writeFile(forestCfgDir + "/Panel.conf",
+            "[plugins]\n"
+            "plug-0000\\enabled=true\n"
+            "plug-0000\\path=/usr/lib64/forest/panel/libmainmenu.so\n"
+            "plug-0001\\enabled=false\n"
+            "plug-0001\\path=separator\n");
+
+        writeFile(forestCfgDir + "/Session.conf",
+            "[General]\n"
+            "launch_xdg_autostart=false\n\n"
+            "[Autostart]\n"
+            "item-0001\\command=nm-applet\n"
+            "item-0002\\command=blueman-applet --tray\n");
+
+        writeFile(forestCfgDir + "/Quicklaunch.conf",
+            "[launchers]\n"
+            "launch-0000=/usr/share/applications/a.desktop\n"
+            "launch-0001=/usr/share/applications/b.desktop\n");
+
+        SettingsUpgradeManager mgr(nullptr, defaultsDir.path());
+        mgr.perform_upgrades();
+
+        QSettings forestConf("Forest", "Forest");
+        EXPECT(forestConf.value("version").toString() == "0.16.0", "version bumped to 0.16.0");
+        EXPECT(!forestConf.contains("hotkeys/item-0001/action"), "0.16.0 removed legacy hotkey keys");
+        const QList<HotkeyEntry> hotkeys = hotkeyconfig::readHotkeys(forestConf);
+        EXPECT(hotkeys.size() == 2 && hotkeys[0].id == "1" && hotkeys[0].action == "qterminal"
+               && hotkeys[1].id == "2" && hotkeys[1].repeat && hotkeys[1].repeatInterval == 150
+               && hotkeys[1].allowOnLockscreen, "0.16.0 migrated hotkeys array");
+        EXPECT(!forestConf.contains("plugins/plug-0000/name"), "0.16.0 removed legacy app plugin keys");
+        EXPECT(forestConf.value("plugins/size").toInt() == 2
+               && forestConf.value("plugins/1/name").toString() == "desktop"
+               && forestConf.value("plugins/2/name").toString() == "panel", "0.16.0 migrated app plugins array");
+
+        QSettings panelConf("Forest", "Panel");
+        EXPECT(!panelConf.contains("plugins/plug-0000/path"), "0.16.0 removed legacy panel keys");
+        const QList<panelconfig::PluginEntry> plugins = panelconfig::readPlugins(panelConf);
+        EXPECT(plugins.size() == 2 && plugins[0].enabled && plugins[0].path == "/usr/lib64/forest/panel/libmainmenu.so"
+               && !plugins[1].enabled && plugins[1].path == "separator", "0.16.0 migrated panel plugins array");
+
+        QSettings sessionConf("Forest", "Session");
+        EXPECT(!sessionConf.contains("Autostart/item-0001/command"), "0.16.0 removed legacy autostart keys");
+        EXPECT(!sessionConf.value(sessionconfig::kLaunchXdgAutostart, true).toBool(), "0.16.0 preserved session general key");
+        EXPECT(sessionconfig::readAutostartCommands(sessionConf) == QStringList({"nm-applet", "blueman-applet --tray"}),
+               "0.16.0 migrated autostart array");
+
+        QSettings qlConf("Forest", "Quicklaunch");
+        EXPECT(!qlConf.contains("launchers/launch-0000"), "0.16.0 removed legacy quicklaunch keys");
+        EXPECT(quicklaunchconfig::readLaunchers(qlConf)
+               == QStringList({"/usr/share/applications/a.desktop", "/usr/share/applications/b.desktop"}),
+               "0.16.0 migrated quicklaunch array");
+
+        // Re-running after reverting version must not corrupt already-migrated arrays.
+        forestConf.setValue("version", "0.15.0");
+        forestConf.sync();
+        SettingsUpgradeManager mgrAgain(nullptr, defaultsDir.path());
+        mgrAgain.perform_upgrades();
+        QSettings forestAfter("Forest", "Forest");
+        QSettings panelAfter("Forest", "Panel");
+        QSettings sessionAfter("Forest", "Session");
+        QSettings qlAfter("Forest", "Quicklaunch");
+        EXPECT(hotkeyconfig::readHotkeys(forestAfter).size() == 2, "0.16.0 hotkeys migration is idempotent");
+        EXPECT(forestAfter.value("plugins/size").toInt() == 2, "0.16.0 app plugins migration is idempotent");
+        EXPECT(panelconfig::readPlugins(panelAfter).size() == 2, "0.16.0 panel migration is idempotent");
+        EXPECT(sessionconfig::readAutostartCommands(sessionAfter).size() == 2, "0.16.0 autostart migration is idempotent");
+        EXPECT(quicklaunchconfig::readLaunchers(qlAfter).size() == 2, "0.16.0 quicklaunch migration is idempotent");
     }
 
     return foresttest::finish("settings_upgrade");

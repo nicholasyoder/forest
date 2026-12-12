@@ -273,7 +273,7 @@ void WallpaperSource::loadImageFile(const QString &path)
     QImage img = path.isEmpty() ? QImage() : QImage(path);
     if (!img.isNull()) {
         m_currentPath = path;
-        m_image = img;
+        m_image = std::move(img);
         return;
     }
     loadFallback();
@@ -381,7 +381,7 @@ bool WallpaperSource::advance(bool emitSignal)
         if (!img.isNull()) {
             const bool pathChanged = (candidate != m_currentPath);
             m_currentPath = candidate;
-            m_image = img;
+            m_image = std::move(img);
             if (emitSignal)
                 emitChanged(pathChanged);
             return true;

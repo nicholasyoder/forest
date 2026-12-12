@@ -12,7 +12,7 @@
 #include "flogger.h"
 #include "fstyleloader.h"
 #include "lockscreen.h"
-#include "miscutills.h"
+#include "signalutil.h"
 
 namespace {
 
@@ -43,7 +43,7 @@ int main(int argc, char *argv[])
     disableCoreDumps();
 
     // SIGUSR1 unlocks (as in swaylock).
-    const sigset_t unlockMask = block_signals({SIGUSR1});
+    const sigset_t unlockMask = signalutil::block({SIGUSR1});
 
     QApplication app(argc, argv);
     app.setApplicationName("forest-lockscreen");
@@ -56,7 +56,7 @@ int main(int argc, char *argv[])
     if (!lockScreen.start())
         return 1;
 
-    watch_signals(unlockMask, &app, [&lockScreen] { lockScreen.unlockAndQuit(); });
+    signalutil::watch(unlockMask, &app, [&lockScreen] { lockScreen.unlockAndQuit(); });
 
     return app.exec();
 }

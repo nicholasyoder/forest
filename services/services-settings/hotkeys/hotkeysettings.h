@@ -4,42 +4,18 @@
 #define HOTKEYSETTINGS_H
 
 #include <QObject>
+#include <QString>
+#include <QStringList>
 
-#include "../../library/pluginutills/settings_plugin_interface.h"
+#include "settings_plugin_interface.h"
 
-#include "edithotkeywidget.h"
-
-class HotkeySettingItem : public QObject{
-    Q_OBJECT
-
-public:
-    HotkeySettingItem(QString id) : item_id(id) {}
-    ~HotkeySettingItem(){ delete edit_widget; }
-
-signals:
-    void item_changed();
-
-public slots:
-    void edit();
-    void remove();
-
-private slots:
-    void save(const HotkeyData& data);
-
-private:
-    QString item_id;
-    edithotkeywidget* edit_widget = nullptr;
-};
-
-class HotkeySettings : public QObject{
+class HotkeySettings : public QObject {
     Q_OBJECT
 public:
     HotkeySettings();
 
 public slots:
-    settings_page* get_settings_item(){ return settings_item; }
-
-signals:
+    settings_page *get_settings_item() { return settings_item; }
 
 private slots:
     void load_hotkeys();
@@ -49,11 +25,12 @@ private slots:
     void add_item();
 
 private:
+    void edit_item(const QString &entry_id);
+    void remove_item(const QString &entry_id);
     QStringList unbound_ids() const;
 
     settings_page *settings_item = nullptr;
     settings_widget_group *hotkey_widget_group = nullptr;
-    QList<HotkeySettingItem*> item_list;
 };
 
 #endif // HOTKEYSETTINGS_H

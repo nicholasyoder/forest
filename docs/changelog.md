@@ -2,6 +2,9 @@
 Changelog
 ============
 
+* Unreleased
+  - Migrate hotkeys, autostart, quicklaunch, and plugin lists to standard `QSettings` arrays via a settings upgrade, fixing Autostart edits being lost on close or leaking rows and removing hand-numbered renumbering races
+
 * Release 0.15.0 - 2026-12-11
   - Add a Forest Settings portal backend (`xdg-desktop-portal-forest`) exposing color scheme, arbitrary RGB accent colour, and contrast over `org.freedesktop.appearance` so GTK 4, libadwaita, Flatpak apps, and browsers follow Forest's theme and custom accent colour live
   - Preserve facing edges and alignment with neighboring displays when changing resolution, scale, or orientation in Displays settings without creating overlaps, and omit unchanged scale, orientation, and position when re-enabling a disabled display so the compositor restores remembered settings

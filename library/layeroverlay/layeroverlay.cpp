@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "layeroverlay.h"
+#include "waylandutil.h"
 
 #include <QDebug>
 #include <QGuiApplication>
@@ -21,27 +22,35 @@
 
 namespace {
 
-class LayerShell : public QWaylandClientExtensionTemplate<LayerShell>, public QtWayland::zwlr_layer_shell_v1{
+void destroyLayerShell(QtWayland::zwlr_layer_shell_v1 *shell){
+    if (!shell->isInitialized())
+        return;
+    if (shell->version() >= ZWLR_LAYER_SHELL_V1_DESTROY_SINCE_VERSION)
+        shell->destroy();
+    else {
+        wl_proxy_destroy(reinterpret_cast<wl_proxy *>(shell->object()));
+        shell->init(nullptr);
+    }
+}
+
+class LayerShell : public QWaylandClientExtensionTemplate<LayerShell, &destroyLayerShell>,
+                   public QtWayland::zwlr_layer_shell_v1{
 public:
-    LayerShell() : QWaylandClientExtensionTemplate<LayerShell>(1){ initialize(); }
+    LayerShell() : QWaylandClientExtensionTemplate(3){ initialize(); }
 };
 
-class Viewporter : public QWaylandClientExtensionTemplate<Viewporter>, public QtWayland::wp_viewporter{
+class Viewporter : public QWaylandClientExtensionTemplate<Viewporter, &QtWayland::wp_viewporter::destroy>,
+                   public QtWayland::wp_viewporter{
 public:
-    Viewporter() : QWaylandClientExtensionTemplate<Viewporter>(1){ initialize(); }
+    Viewporter() : QWaylandClientExtensionTemplate(1){ initialize(); }
 };
 
-class SinglePixelBufferManager : public QWaylandClientExtensionTemplate<SinglePixelBufferManager>,
+class SinglePixelBufferManager : public QWaylandClientExtensionTemplate<SinglePixelBufferManager,
+                                     &QtWayland::wp_single_pixel_buffer_manager_v1::destroy>,
                                  public QtWayland::wp_single_pixel_buffer_manager_v1{
 public:
-    SinglePixelBufferManager() : QWaylandClientExtensionTemplate<SinglePixelBufferManager>(1){ initialize(); }
+    SinglePixelBufferManager() : QWaylandClientExtensionTemplate(1){ initialize(); }
 };
-
-// Process-wide: one bind per global, shared by every overlay.
-template<class T> T &global(){
-    static T *instance = new T;
-    return *instance;
-}
 
 uint32_t scale32(qreal unit){
     return static_cast<uint32_t>(std::lround(std::clamp(unit, 0.0, 1.0) * 0xFFFFFFFFu));
@@ -78,7 +87,7 @@ struct layeroverlay::Impl : public QtWayland::zwlr_layer_surface_v1{
 
         // Protocol colors are premultiplied.
         const qreal alpha = color.alphaF();
-        ::wl_buffer *buffer = global<SinglePixelBufferManager>().create_u32_rgba_buffer(
+        ::wl_buffer *buffer = waylandutil::global<SinglePixelBufferManager>()->create_u32_rgba_buffer(
             scale32(color.redF() * alpha), scale32(color.greenF() * alpha), scale32(color.blueF() * alpha), scale32(alpha));
         wl_surface_attach(surface, buffer, 0, 0);
 
@@ -116,19 +125,21 @@ layeroverlay::layeroverlay(const QColor &color, Layer layer, const QString &scop
 
     auto *wayland_app = qGuiApp->nativeInterface<QNativeInterface::QWaylandApplication>();
     auto *wayland_screen = dynamic_cast<QtWaylandClient::QWaylandScreen *>(screen->handle());
-    LayerShell &shell = global<LayerShell>();
-    if (!wayland_app || !wayland_screen || !shell.isActive()
-        || !global<Viewporter>().isActive() || !global<SinglePixelBufferManager>().isActive()){
+    LayerShell *shell = waylandutil::global<LayerShell>();
+    Viewporter *viewporter = waylandutil::global<Viewporter>();
+    SinglePixelBufferManager *singlePixel = waylandutil::global<SinglePixelBufferManager>();
+    if (!wayland_app || !wayland_screen || !shell->isActive()
+        || !viewporter->isActive() || !singlePixel->isActive()){
         qWarning() << "layeroverlay: unavailable: app" << bool(wayland_app) << "screen" << bool(wayland_screen)
-                   << "layer-shell" << shell.isActive() << "viewporter" << global<Viewporter>().isActive()
-                   << "single-pixel" << global<SinglePixelBufferManager>().isActive();
+                   << "layer-shell" << shell->isActive() << "viewporter" << viewporter->isActive()
+                   << "single-pixel" << singlePixel->isActive();
         deleteLater();
         return;
     }
 
     d->surface = wl_compositor_create_surface(wayland_app->compositor());
-    d->viewport.init(global<Viewporter>().get_viewport(d->surface));
-    d->init(shell.get_layer_surface(d->surface, wayland_screen->output(), static_cast<uint32_t>(layer), scope));
+    d->viewport.init(viewporter->get_viewport(d->surface));
+    d->init(shell->get_layer_surface(d->surface, wayland_screen->output(), static_cast<uint32_t>(layer), scope));
     using Surface = QtWayland::zwlr_layer_surface_v1;
     d->set_anchor(Surface::anchor_top | Surface::anchor_bottom | Surface::anchor_left | Surface::anchor_right);
     d->set_exclusive_zone(-1);

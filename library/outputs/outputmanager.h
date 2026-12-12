@@ -22,7 +22,10 @@ public:
     using Callback = std::function<void(Result)>;
 
     explicit OutputManager(QObject *parent = nullptr);
-    ~OutputManager();
+    ~OutputManager() override;
+
+    // Detach and send stop(); frees itself on `finished`.
+    void release();
 
     // False until the first `done`.
     bool isReady() const{return m_ready;}
@@ -56,6 +59,7 @@ private:
     OutputState m_state;
     uint32_t m_serial = 0;
     bool m_ready = false;
+    bool m_releasing = false;
     QList<Request> m_waitingForDone; // cancelled before the newer state arrived
 };
 

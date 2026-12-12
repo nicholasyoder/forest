@@ -3,7 +3,7 @@
 #ifndef SERVICESSETTINGS_H
 #define SERVICESSETTINGS_H
 
-#include "../../library/pluginutills/settings_plugin_interface.h"
+#include "settings_plugin_interface.h"
 #include "hotkeys/hotkeysettings.h"
 #include "notifications/notificationssettings.h"
 #include "clipboard/clipboardservicesettings.h"

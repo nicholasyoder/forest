@@ -3,6 +3,7 @@
 #include "foreigntoplevelmanager.h"
 
 #include "foreigntoplevelhandle.h"
+#include "waylandutil.h"
 
 ForeignToplevelManager::ForeignToplevelManager(QObject *parent)
     : QWaylandClientExtensionTemplate<ForeignToplevelManager>(1){
@@ -10,11 +11,7 @@ ForeignToplevelManager::ForeignToplevelManager(QObject *parent)
 }
 
 void ForeignToplevelManager::release(){
-    setParent(nullptr);
-    if (isActive())
-        stop();
-    else
-        deleteLater();
+    waylandutil::releaseExtension(this);
 }
 
 void ForeignToplevelManager::zwlr_foreign_toplevel_manager_v1_toplevel(struct ::zwlr_foreign_toplevel_handle_v1 *toplevel){

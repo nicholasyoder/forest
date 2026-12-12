@@ -6,8 +6,8 @@
 
 menuitem::menuitem(QUuid id, QIcon icon, QString text){
     itemID = id;
-    itemIcon = icon;
-    itemText = text;
+    itemIcon = std::move(icon);
+    itemText = std::move(text);
     setContextMenuPolicy(Qt::CustomContextMenu);
     setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     setObjectName("mainMenuItem");

@@ -22,8 +22,8 @@ public slots:
     void setNumDeskWindows(int num);
 
 protected:
-    void resizeEvent(QResizeEvent *event);
-    void mouseReleaseEvent(QMouseEvent *event);
+    void resizeEvent(QResizeEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
 
 private:
     void layoutWindows();

@@ -21,8 +21,8 @@
 #include <algorithm>
 
 #include "forestbus.h"
-#include "../../library/fstyleloader/fstyleloader.h"
-#include "../../library/fstyleloader/toolkitsync.h"
+#include "fstyleloader.h"
+#include "toolkitsync.h"
 
 namespace {
 
@@ -441,7 +441,7 @@ void ForestThemeSettings::set_desktop_theme(QListWidgetItem *theme_item)
 
     apply_theme_and_accent();
 
-    undo_snapshot = before;
+    undo_snapshot = std::move(before);
     const QString display = theme_display_name(new_theme);
     const QString msg = pairedIcon.isEmpty()
         ? tr("Switched to %1").arg(display)

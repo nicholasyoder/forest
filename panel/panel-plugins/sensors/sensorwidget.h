@@ -11,7 +11,6 @@
 #include <QMenu>
 #include <QMouseEvent>
 #include <QDebug>
-#include <QtDBus>
 #include <QColor>
 
 #include "popup.h"

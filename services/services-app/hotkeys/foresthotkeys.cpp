@@ -153,31 +153,20 @@ void foresthotkeys::loadhotkeys(){
     qDeleteAll(hotkeylist);
     hotkeylist.clear();
 
-    QSettings settings("Forest","Forest");
-    settings.beginGroup("hotkeys");
-
-    foreach (QString hotkey, settings.childGroups()){
-        settings.beginGroup(hotkey);
-
-        const QString trigger = hotkeyconfig::readTrigger(settings);
-
-        QString description = settings.value("description").toString();
-
-        const QString action = settings.value("action").toString();
+    QSettings settings("Forest", "Forest");
+    for (const HotkeyEntry &entry : hotkeyconfig::readHotkeys(settings)){
         globalhotkey *item;
-        if (const auto dbusAction = hotkeyconfig::parseDBusAction(action)){
-            item = new globalhotkey(hotkey, description, trigger, Type_Dbus);
+        if (const auto dbusAction = hotkeyconfig::parseDBusAction(entry.action)){
+            item = new globalhotkey(entry.id, entry.description, entry.trigger, Type_Dbus);
             item->setDbusAction(*dbusAction);
         }
         else{
-            item = new globalhotkey(hotkey, description, trigger, Type_Exec);
-            item->setExecCommand(action);
+            item = new globalhotkey(entry.id, entry.description, entry.trigger, Type_Exec);
+            item->setExecCommand(entry.action);
         }
-        if (settings.value(hotkeyconfig::kRepeatKey, false).toBool())
-            item->setRepeatInterval(settings.value(hotkeyconfig::kRepeatIntervalKey,
-                                                   hotkeyconfig::kDefaultRepeatIntervalMs).toInt());
+        if (entry.repeat)
+            item->setRepeatInterval(entry.repeatInterval);
         hotkeylist.append(item);
-        settings.endGroup();
     }
 
     qInfo() << "Loaded" << hotkeylist.count() << "hotkeys";

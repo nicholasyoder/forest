@@ -8,7 +8,7 @@
 #include <QVBoxLayout>
 
 #include "loginconfig.h"
-#include "miscutills.h"
+#include "screentracker.h"
 
 namespace loginui {
 

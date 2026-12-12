@@ -72,8 +72,8 @@ bool AppletDelegate::eventFilter(QObject *object, QEvent *event){
             if (type == QEvent::MouseButtonPress) now_pressed = over;
             else if (type == QEvent::MouseButtonRelease || type == QEvent::Leave) now_pressed = QPersistentModelIndex();
             if (over != hovered || now_pressed != pressed) {
-                hovered = over;
-                pressed = now_pressed;
+                hovered = std::move(over);
+                pressed = std::move(now_pressed);
                 view->viewport()->update();
             }
         }
@@ -173,12 +173,9 @@ void PanelSettings::load_applets(){
     applet_list_w->clear();
 
     QSettings settings("Forest", "Panel");
-    settings.beginGroup("plugins");
-
     QSet<QString> configuredPaths;
-    foreach(QString key, settings.childGroups()){
-        QString path = settings.value(key+"/path").toString();
-        bool enabled = settings.value(key+"/enabled", false).toBool();
+    for (const panelconfig::PluginEntry &entry : panelconfig::readPlugins(settings)){
+        const QString &path = entry.path;
         configuredPaths.insert(path);
         QString name = "Separator";
         QString settings_path;
@@ -195,7 +192,7 @@ void PanelSettings::load_applets(){
         }
         QListWidgetItem *item = new QListWidgetItem(name);
         item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
-        item->setCheckState(enabled ? Qt::Checked : Qt::Unchecked);
+        item->setCheckState(entry.enabled ? Qt::Checked : Qt::Unchecked);
         item->setData(AppletDelegate::SettingsPathRole, settings_path);
         applet_list_w->addItem(item);
         item->setData(AppletDelegate::ConfigPathRole, path);
@@ -236,30 +233,20 @@ void PanelSettings::sync_applet_visibility(){
 }
 
 void PanelSettings::set_applets(){
-    QSettings settings("Forest", "Panel");
-    settings.beginGroup("plugins");
-    settings.remove("");
-
-    for(int i = 0; i < applet_list_w->count(); i++){
-        settings.beginGroup("plug-"+padwithzeros(i));
-        settings.setValue("path", applet_list_w->item(i)->data(AppletDelegate::ConfigPathRole).toString());
-        if (applet_list_w->item(i)->checkState() == Qt::Checked)
-            settings.setValue("enabled", true);
-        else
-            settings.setValue("enabled", false);
-        settings.endGroup();
+    QList<panelconfig::PluginEntry> entries;
+    entries.reserve(applet_list_w->count());
+    for (int i = 0; i < applet_list_w->count(); i++){
+        entries.append({
+            applet_list_w->item(i)->data(AppletDelegate::ConfigPathRole).toString(),
+            applet_list_w->item(i)->checkState() == Qt::Checked,
+        });
     }
+    QSettings settings("Forest", "Panel");
+    panelconfig::writePlugins(settings, entries);
     settings.sync();
     sync_applet_visibility();
     bool ok = settings.status() == QSettings::NoError;
     settingsrow::flash(settingsrow::row_of(applet_list_w), "saved", ok ? "true" : "error", ok ? 1000 : 3000);
 
     forestbus::callAsync(forestbus::panel, QStringLiteral("reloadplugins"));
-}
-
-QString PanelSettings::padwithzeros(int number){
-    if (number < 10) return "000" + QString::number(number);
-    else if (number < 100) return "00" + QString::number(number);
-    else if (number < 1000) return "0" + QString::number(number);
-    else return QString::number(number);
 }

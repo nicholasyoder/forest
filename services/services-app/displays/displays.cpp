@@ -18,6 +18,11 @@
 
 #include <algorithm>
 
+Displays::~Displays(){
+    if (manager)
+        manager->release();
+}
+
 void Displays::setup(){
     if (!QDBusConnection::sessionBus().registerObject(QLatin1String(forestbus::displays.path), this,
             QDBusConnection::ExportScriptableSlots | QDBusConnection::ExportScriptableSignals))
@@ -27,7 +32,9 @@ void Displays::setup(){
 
     manager = new OutputManager(this);
     connect(manager, &OutputManager::stateChanged, this, &Displays::onStateChanged);
-    connect(&hotplugDebounce, &RunOnce::activated, this, &Displays::onHotplugSettled);
+    hotplugDebounce.setSingleShot(true);
+    hotplugDebounce.setInterval(3000);
+    connect(&hotplugDebounce, &QTimer::timeout, this, &Displays::onHotplugSettled);
     watchDisplayPower();
 
     revertTimer.setSingleShot(true);
@@ -59,7 +66,7 @@ void Displays::onStateChanged(){
         autoPick();
     }
     else {
-        hotplugDebounce.try_activate();
+        hotplugDebounce.start();
     }
 }
 
@@ -113,7 +120,7 @@ void Displays::setDisplaysOff(bool off){
     displaysOff = off;
     // Debounced in case the wake lands mid-bounce.
     if (!off && started && connectedKeys != settledKeys)
-        hotplugDebounce.try_activate();
+        hotplugDebounce.start();
 }
 
 void Displays::autoPick(){
@@ -395,7 +402,7 @@ bool Displays::saveProfile(const QString &id, const QString &json){
     if (!parseLayout(json, "saveProfile", &layout, &primary)) return false;
 
     profile->outputs = layout;
-    profile->primary = primary;
+    profile->primary = std::move(primary);
     profiles.save();
     qInfo() << "Displays: saved profile" << profile->name;
     emit profilesChanged();
@@ -450,22 +457,30 @@ void Displays::deleteProfile(const QString &id){
 void Displays::updateProfileHotkeys(const QString &id, const QString &oldName, const QString &newName){
     const DBusHotkeyAction target = hotkeyconfig::displayProfileAction(id);
     QSettings settings("Forest", "Forest");
-    settings.beginGroup("hotkeys");
+    QList<HotkeyEntry> entries = hotkeyconfig::readHotkeys(settings);
     bool changed = false;
-    for (const QString &item : settings.childGroups()){
-        const auto action = hotkeyconfig::parseDBusAction(settings.value(item + "/action").toString());
-        if (!action || !action->sameTarget(target)) continue;
+    for (auto it = entries.begin(); it != entries.end(); ){
+        const auto action = hotkeyconfig::parseDBusAction(it->action);
+        if (!action || !action->sameTarget(target)){
+            ++it;
+            continue;
+        }
         if (newName.isEmpty()){
-            settings.remove(item);
+            it = entries.erase(it);
+            changed = true;
+            continue;
+        }
+        if (it->description == hotkeyconfig::displayProfileDescription(oldName)){
+            it->description = hotkeyconfig::displayProfileDescription(newName);
             changed = true;
         }
-        else if (settings.value(item + "/description").toString() == hotkeyconfig::displayProfileDescription(oldName)){
-            settings.setValue(item + "/description", hotkeyconfig::displayProfileDescription(newName));
-            changed = true;
-        }
+        ++it;
     }
-    settings.sync();
-    if (changed) emit hotkeysChanged();
+    if (changed){
+        hotkeyconfig::writeHotkeys(settings, entries);
+        settings.sync();
+        emit hotkeysChanged();
+    }
 }
 
 void Displays::identify(){

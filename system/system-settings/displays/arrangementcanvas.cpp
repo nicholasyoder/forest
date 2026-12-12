@@ -65,7 +65,7 @@ void ArrangementCanvas::setOutputs(const OutputLayout &layout, const QHash<QStri
         box->hide();
         box->deleteLater();
     }
-    m_boxes = boxes;
+    m_boxes = std::move(boxes);
     setSelected(m_selected);
     updateGeometry(); // extent, and so heightForWidth, may have changed
     relayout();

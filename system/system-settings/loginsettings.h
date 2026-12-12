@@ -6,7 +6,7 @@
 #include <QObject>
 
 #include "wallpaperconfig.h"
-#include "../../library/pluginutills/settings_plugin_interface.h"
+#include "settings_plugin_interface.h"
 
 class QLabel;
 class QProcess;

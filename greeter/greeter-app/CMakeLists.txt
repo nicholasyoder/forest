@@ -16,13 +16,13 @@ add_executable(forest-greeter
     sessionselectview.h
 )
 
-
-target_link_libraries(forest-greeter PRIVATE Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network Qt6Xdg)
-forest_link_flogger(forest-greeter)
-forest_link_fstyleloader(forest-greeter)
-forest_link_miscutills(forest-greeter)
-forest_link_loginui(forest-greeter)
-forest_link_layeroverlay(forest-greeter)
-forest_link_layershellqt(forest-greeter)
+target_link_libraries(forest-greeter PRIVATE
+    Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Network Qt6Xdg
+    flogger
+    fstyleloader
+    loginui
+    layeroverlay
+    LayerShellQt::Interface
+)
 
 install(TARGETS forest-greeter RUNTIME DESTINATION bin COMPONENT greeter)

@@ -303,4 +303,48 @@ void executeDBusAction(const DBusHotkeyAction &action, const QString &id,
     });
 }
 
+static HotkeyEntry readEntry(const QSettings &settings, const QString &id){
+    HotkeyEntry entry;
+    entry.id = id;
+    entry.description = settings.value(QStringLiteral("description")).toString();
+    entry.trigger = readTrigger(settings);
+    entry.action = settings.value(QStringLiteral("action")).toString();
+    entry.repeat = settings.value(kRepeatKey, false).toBool();
+    entry.repeatInterval = settings.value(kRepeatIntervalKey, kDefaultRepeatIntervalMs).toInt();
+    entry.allowOnLockscreen = settings.value(kAllowOnLockscreenKey, false).toBool();
+    return entry;
+}
+
+QList<HotkeyEntry> readHotkeys(QSettings &settings){
+    QList<HotkeyEntry> entries;
+    const int count = settings.beginReadArray(QStringLiteral("hotkeys"));
+    entries.reserve(count);
+    for (int i = 0; i < count; ++i){
+        settings.setArrayIndex(i);
+        entries.append(readEntry(settings, QString::number(i + 1)));
+    }
+    settings.endArray();
+    return entries;
+}
+
+void writeHotkeys(QSettings &settings, const QList<HotkeyEntry> &entries){
+    settings.remove(QStringLiteral("hotkeys"));
+    settings.beginWriteArray(QStringLiteral("hotkeys"), entries.size());
+    for (int i = 0; i < entries.size(); ++i){
+        const HotkeyEntry &entry = entries.at(i);
+        settings.setArrayIndex(i);
+        settings.setValue(QStringLiteral("description"), entry.description);
+        settings.setValue(kTriggerKey, entry.trigger);
+        settings.setValue(QStringLiteral("action"), entry.action);
+        if (entry.repeat){
+            settings.setValue(kRepeatKey, true);
+            if (entry.repeatInterval != kDefaultRepeatIntervalMs)
+                settings.setValue(kRepeatIntervalKey, entry.repeatInterval);
+        }
+        if (entry.allowOnLockscreen)
+            settings.setValue(kAllowOnLockscreenKey, true);
+    }
+    settings.endArray();
+}
+
 }

@@ -7,7 +7,7 @@
 #include <QtDBus>
 #include <QLayout>
 
-#include "../../library/pluginutills/app_plugin_interface.h"
+#include "app_plugin_interface.h"
 #include "hotkeys/foresthotkeys.h"
 #include "notifications/notify.h"
 #include "polkit/polkitagent.h"

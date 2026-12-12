@@ -3,7 +3,7 @@
 #include "logout.h"
 #include "flogger.h"
 
-#include "../../library/fstyleloader/fstyleloader.h"
+#include "fstyleloader.h"
 
 int main(int argc, char *argv[]){
     qunsetenv("QT_WAYLAND_RECONNECT");

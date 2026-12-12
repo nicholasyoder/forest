@@ -36,16 +36,17 @@ find_package(Qt6 REQUIRED COMPONENTS Core Gui GuiPrivate Svg Widgets DBus Networ
 
 # Find external dependencies
 find_package(PkgConfig REQUIRED)
+pkg_check_modules(WAYLAND_PROTOCOLS REQUIRED wayland-protocols>=1.40)
+pkg_get_variable(WAYLAND_PROTOCOLS_DATADIR wayland-protocols pkgdatadir)
 pkg_check_modules(XCURSOR REQUIRED IMPORTED_TARGET xcursor)
 pkg_check_modules(PULSEAUDIO REQUIRED IMPORTED_TARGET libpulse)
-#pkg_check_modules(SENSORS REQUIRED IMPORTED_TARGET libsensors)
 pkg_check_modules(POLKIT_QT6 REQUIRED IMPORTED_TARGET polkit-qt6-agent-1 polkit-qt6-core-1)
-pkg_check_modules(QT6XDG REQUIRED IMPORTED_TARGET Qt6Xdg)
 pkg_check_modules(XKBCOMMON REQUIRED IMPORTED_TARGET xkbcommon)
 pkg_check_modules(UDEV REQUIRED IMPORTED_TARGET libudev)
 pkg_check_modules(GIO REQUIRED IMPORTED_TARGET gio-2.0)
 pkg_check_modules(WAYLAND_CLIENT REQUIRED IMPORTED_TARGET wayland-client)
 
+find_package(qt6xdg REQUIRED)
 find_package(LayerShellQt REQUIRED)
 find_package(dbusmenu-lxqt REQUIRED)
 
@@ -53,7 +54,7 @@ find_path(SENSORS_INCLUDE_DIR sensors/sensors.h)
 find_library(SENSORS_LIBRARY NAMES sensors)
 
 if(NOT SENSORS_INCLUDE_DIR OR NOT SENSORS_LIBRARY)
-    message(FATAL_ERROR "libsensors not found. Install libsensors-dev.")
+    message(FATAL_ERROR "libsensors not found (install lm_sensors-devel / libsensors-dev).")
 endif()
 
 # Not pkg-config: pam.pc drags in libaudit-dev via Requires.private.
@@ -61,7 +62,7 @@ find_path(PAM_INCLUDE_DIR security/pam_appl.h)
 find_library(PAM_LIBRARY NAMES pam)
 
 if(NOT PAM_INCLUDE_DIR OR NOT PAM_LIBRARY)
-    message(FATAL_ERROR "libpam not found. Install libpam0g-dev.")
+    message(FATAL_ERROR "libpam not found (install pam-devel / libpam0g-dev).")
 endif()
 
 # Build library subdirectories first (static libs)

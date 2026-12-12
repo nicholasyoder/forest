@@ -44,16 +44,31 @@ def check_versions(repo: Path, errors: list[str]) -> None:
         errors,
     )
 
-    versions = {
+    def parse_ver(v: str) -> tuple[int, ...]:
+        return tuple(int(p) for p in v.split("."))
+
+    changelog_text = (repo / "docs" / "changelog.md").read_text(encoding="utf-8")
+    has_unreleased = bool(re.search(r"^\*\s+Unreleased\s*$", changelog_text, re.MULTILINE))
+
+    # Release versions must always match; Forest.conf.in may lead while * Unreleased
+    # is open so newly added SettingsUpgradeManager migrations run on dev builds.
+    release_versions = {
         "CMakeLists.txt": cmake_ver,
-        "etc/forest/Forest.conf.in": conf_ver,
         "packaging/forest.spec": spec_ver,
         "README.md": readme_ver,
     }
-    non_null = {k: v for k, v in versions.items() if v is not None}
+    if not has_unreleased:
+        release_versions["etc/forest/Forest.conf.in"] = conf_ver
+
+    non_null = {k: v for k, v in release_versions.items() if v is not None}
     if len(set(non_null.values())) > 1:
         summary = ", ".join(f"{k}={v}" for k, v in non_null.items())
         errors.append(f"Version mismatch across files: {summary}")
+    elif has_unreleased and conf_ver is not None and cmake_ver is not None:
+        if parse_ver(conf_ver) < parse_ver(cmake_ver):
+            errors.append(
+                f"etc/forest/Forest.conf.in version ({conf_ver}) is older than CMakeLists.txt ({cmake_ver})"
+            )
 
     # Verify biome >= minimum version matches between packaging/forest.spec, README.md, and debian/control.
     spec_text = (repo / "packaging" / "forest.spec").read_text(encoding="utf-8")

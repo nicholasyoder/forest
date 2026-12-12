@@ -7,7 +7,7 @@
 
 #include "cpumonitorconfig.h"
 #include "cpupopup.h"
-#include "miscutills.h"
+#include "colorconfig.h"
 
 namespace {
 
@@ -84,7 +84,7 @@ void cpumon::onPopupAboutToShow()
 QList<QColor> cpumon::loadSeriesSettings(const QSettings &settings)
 {
     namespace cfg = cpumonitorconfig;
-    const QColor fg = miscutills::read_color(settings, cfg::foregroundcolor,
+    const QColor fg = colorconfig::read(settings, cfg::foregroundcolor,
                                              cfg::foregroundcolor_default, cfg::foregroundopacity);
     if (popupContent)
         popupContent->setColors(fg, backgroundColor());

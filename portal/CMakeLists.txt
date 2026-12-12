@@ -9,8 +9,8 @@ target_link_libraries(xdg-desktop-portal-forest PRIVATE
     Qt6::Gui
     Qt6::DBus
     ForestTheme::ForestTheme
+    flogger
 )
-forest_link_flogger(xdg-desktop-portal-forest)
 
 install(TARGETS xdg-desktop-portal-forest RUNTIME DESTINATION ${CMAKE_INSTALL_LIBEXECDIR})
 

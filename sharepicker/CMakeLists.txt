@@ -10,8 +10,8 @@ target_link_libraries(forest-share-picker PRIVATE
     Qt6::Widgets
     Qt6::WaylandClient
     toplevels
+    flogger
+    fstyleloader
 )
-forest_link_flogger(forest-share-picker)
-forest_link_fstyleloader(forest-share-picker)
 
 install(TARGETS forest-share-picker DESTINATION bin)

@@ -1,14 +1,9 @@
-add_library(session-settings MODULE
-    autostart/autostartsettings.cpp
-    autostart/autostartsettings.h
-    sessionsettings.cpp
-    sessionsettings.h
+forest_add_settings_plugin(session-settings
+    SOURCES
+        autostart/autostartsettings.cpp
+        autostart/autostartsettings.h
+        sessionsettings.cpp
+        sessionsettings.h
+    LIBS
+        sessionconfig
 )
-
-target_compile_definitions(session-settings PRIVATE PLUG_LIBRARY QT_DEPRECATED_WARNINGS)
-
-target_link_libraries(session-settings PRIVATE Qt6::Widgets)
-forest_link_pluginutills(session-settings)
-forest_link_miscutills(session-settings)
-
-install(TARGETS session-settings LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/forest/settings)

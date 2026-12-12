@@ -69,7 +69,7 @@ menuitem* itemhandler::newAppItem(QString path, bool searchitem){
     if(searchitem)
         searchItems.append(uuid);
     else
-        searchHash[app.name()] = path;
+        searchHash[app.name()] = std::move(path);
 
     return item;
 }

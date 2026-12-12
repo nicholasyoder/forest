@@ -3,6 +3,7 @@
 #include "extworkspacemanager.h"
 
 #include "extworkspacehandle.h"
+#include "waylandutil.h"
 
 // Only kept so the group proxy exists to receive events and is destroyed
 // when the compositor removes it; its output/workspace membership is unused.
@@ -11,7 +12,7 @@ public:
     ExtWorkspaceGroup(struct ::ext_workspace_group_handle_v1 *object, ExtWorkspaceManager *manager)
         : QtWayland::ext_workspace_group_handle_v1(object), m_manager(manager) {
     }
-    ~ExtWorkspaceGroup() {
+    ~ExtWorkspaceGroup() override {
         destroy();
     }
 
@@ -34,11 +35,7 @@ ExtWorkspaceManager::~ExtWorkspaceManager() {
 }
 
 void ExtWorkspaceManager::release() {
-    setParent(nullptr);
-    if (isActive())
-        stop();
-    else
-        deleteLater();
+    waylandutil::releaseExtension(this);
 }
 
 void ExtWorkspaceManager::ext_workspace_manager_v1_workspace_group(

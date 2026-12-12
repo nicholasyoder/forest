@@ -15,7 +15,7 @@
 #include <LayerShellQt/Window>
 #include <qt6xdg/XdgDesktopFile>
 
-#include "miscutills.h"
+#include "screentracker.h"
 #include "../../notificationsconfig.h"
 
 namespace {

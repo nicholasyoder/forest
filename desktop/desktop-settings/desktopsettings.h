@@ -5,7 +5,7 @@
 
 #include <QObject>
 
-#include "../../library/pluginutills/settings_plugin_interface.h"
+#include "settings_plugin_interface.h"
 
 class DesktopSettings : public QObject, settings_plugin_interface
 {

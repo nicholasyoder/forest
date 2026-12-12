@@ -4,7 +4,7 @@
 #define NOTIFICATIONSSETTINGS_H
 
 #include <QObject>
-#include "../../library/pluginutills/settings_plugin_interface.h"
+#include "settings_plugin_interface.h"
 
 class NotificationsSettings : public QObject {
     Q_OBJECT

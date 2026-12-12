@@ -38,16 +38,16 @@ void writeAll(int fd, const QByteArray &data) {
     }
 }
 
-class ExtManager : public QWaylandClientExtensionTemplate<ExtManager>,
+class ExtManager : public QWaylandClientExtensionTemplate<ExtManager, &QtWayland::ext_data_control_manager_v1::destroy>,
                    public QtWayland::ext_data_control_manager_v1 {
 public:
-    ExtManager() : QWaylandClientExtensionTemplate<ExtManager>(1) {}
+    ExtManager() : QWaylandClientExtensionTemplate(1) {}
 };
 
-class WlrManager : public QWaylandClientExtensionTemplate<WlrManager>,
+class WlrManager : public QWaylandClientExtensionTemplate<WlrManager, &QtWayland::zwlr_data_control_manager_v1::destroy>,
                    public QtWayland::zwlr_data_control_manager_v1 {
 public:
-    WlrManager() : QWaylandClientExtensionTemplate<WlrManager>(1) {}
+    WlrManager() : QWaylandClientExtensionTemplate(1) {}
 };
 
 class ExtSource : public QtWayland::ext_data_control_source_v1 {

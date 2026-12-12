@@ -631,11 +631,11 @@ bool parseSshfsRemote(const QString &source, QString *userOut, QString *hostOut,
     if (host.isEmpty())
         return false;
     if (userOut)
-        *userOut = user;
+        *userOut = std::move(user);
     if (hostOut)
-        *hostOut = host;
+        *hostOut = std::move(host);
     if (remotePathOut)
-        *remotePathOut = path;
+        *remotePathOut = std::move(path);
     return true;
 }
 
