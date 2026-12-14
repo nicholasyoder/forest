@@ -1,16 +1,40 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "panelanchor.h"
-#include "panelconfig.h"
 #include "menuanchor.h"
 
 #include <QApplication>
 #include <QCursor>
 #include <QMenu>
 #include <QPointer>
-#include <QSettings>
 #include <QTimer>
+#include <QVariant>
 #include <QWidget>
+
+namespace {
+
+constexpr char kPanelEdgeProperty[] = "_forest_panel_edge";
+
+class MenuToggleGuard : public PressCloseGuard
+{
+public:
+    explicit MenuToggleGuard(QMenu *menu) : PressCloseGuard(menu)
+    {
+        connect(menu, &QMenu::aboutToHide, this, [this]{ onHide(); });
+    }
+
+    QPointer<QWidget> launcher;
+};
+
+MenuToggleGuard *menuToggleGuard(QMenu *menu)
+{
+    for (QObject *child : menu->children())
+        if (auto *guard = dynamic_cast<MenuToggleGuard*>(child))
+            return guard;
+    return nullptr;
+}
+
+} // namespace
 
 PressCloseGuard::PressCloseGuard(QObject *parent) : QObject(parent) {}
 
@@ -37,46 +61,63 @@ bool PressCloseGuard::eventFilter(QObject *, QEvent *event)
     return false;
 }
 
-namespace {
-
-class MenuToggleGuard : public PressCloseGuard
+void setPanelEdge(QWidget *toplevel, Qt::Edge edge)
 {
-public:
-    explicit MenuToggleGuard(QMenu *menu) : PressCloseGuard(menu)
-    {
-        connect(menu, &QMenu::aboutToHide, this, [this]{ onHide(); });
-    }
-
-    QPointer<QWidget> launcher;
-};
-
-MenuToggleGuard *menuToggleGuard(QMenu *menu)
-{
-    for (QObject *child : menu->children())
-        if (auto *guard = dynamic_cast<MenuToggleGuard*>(child))
-            return guard;
-    return nullptr;
+    if (toplevel)
+        toplevel->setProperty(kPanelEdgeProperty, int(edge));
 }
 
+Qt::Edge panelEdge(const QWidget *widget)
+{
+    if (!widget)
+        return Qt::BottomEdge;
+    const QWidget *toplevel = widget->window();
+    const QVariant prop = toplevel ? toplevel->property(kPanelEdgeProperty) : QVariant();
+    if (!prop.isValid())
+        return Qt::BottomEdge;
+    switch (prop.toInt()) {
+    case Qt::TopEdge:    return Qt::TopEdge;
+    case Qt::BottomEdge: return Qt::BottomEdge;
+    case Qt::LeftEdge:   return Qt::LeftEdge;
+    case Qt::RightEdge:  return Qt::RightEdge;
+    default:             return Qt::BottomEdge;
+    }
 }
 
 PanelAnchor panelAnchor(QWidget *launcher, PositionpPolicy policy)
 {
     QWidget *toplevel = launcher->window();
-    bool top = QSettings("Forest","Panel").value(panelconfig::position, panelconfig::position_default).toString().toLower() == "top";
+    const Qt::Edge edge = panelEdge(launcher);
+    const bool vertical = panelOrientation(edge) == Qt::Vertical;
+    const bool onMouse = (policy == CenteredOnMouse || policy == EdgeAlignedOnMouse);
+    const bool edgeAligned = (policy == EdgeAlignedOnWidget || policy == EdgeAlignedOnMouse);
 
-    // Full toplevel height so the edges below are the panel's, not the launcher's.
+    // Full toplevel thickness so the anchor edges are the panel's, not the launcher's.
     PanelAnchor result;
-    if (policy == CenteredOnMouse || policy == EdgeAlignedOnMouse)
-        result.rect = QRect(toplevel->mapFromGlobal(QCursor::pos()).x(), 0, 1, toplevel->height());
-    else
-        result.rect = QRect(launcher->mapTo(toplevel, QPoint(0,0)).x(), 0, launcher->width(), toplevel->height());
+    if (vertical) {
+        if (onMouse)
+            result.rect = QRect(0, toplevel->mapFromGlobal(QCursor::pos()).y(), toplevel->width(), 1);
+        else
+            result.rect = QRect(0, launcher->mapTo(toplevel, QPoint(0, 0)).y(), toplevel->width(), launcher->height());
 
-    result.anchor = top ? Qt::Edges(Qt::BottomEdge) : Qt::Edges(Qt::TopEdge);
-    result.gravity = result.anchor;
-    if (policy == EdgeAlignedOnWidget || policy == EdgeAlignedOnMouse) {
-        result.anchor |= Qt::LeftEdge;
-        result.gravity |= Qt::RightEdge;
+        result.anchor = (edge == Qt::LeftEdge) ? Qt::Edges(Qt::RightEdge) : Qt::Edges(Qt::LeftEdge);
+        result.gravity = result.anchor;
+        if (edgeAligned) {
+            result.anchor |= Qt::TopEdge;
+            result.gravity |= Qt::BottomEdge;
+        }
+    } else {
+        if (onMouse)
+            result.rect = QRect(toplevel->mapFromGlobal(QCursor::pos()).x(), 0, 1, toplevel->height());
+        else
+            result.rect = QRect(launcher->mapTo(toplevel, QPoint(0, 0)).x(), 0, launcher->width(), toplevel->height());
+
+        result.anchor = (edge == Qt::TopEdge) ? Qt::Edges(Qt::BottomEdge) : Qt::Edges(Qt::TopEdge);
+        result.gravity = result.anchor;
+        if (edgeAligned) {
+            result.anchor |= Qt::LeftEdge;
+            result.gravity |= Qt::RightEdge;
+        }
     }
     return result;
 }

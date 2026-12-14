@@ -2,39 +2,33 @@
 
 #include "deskswitch.h"
 
-deskswitch::deskswitch() {}
-
-deskswitch::~deskswitch() {
-    delete pmenu;
-}
-
-void deskswitch::setupPlug(QBoxLayout *layout, QList<QAction*> itemlist)
+deskswitch::deskswitch(const PanelAppletContext &context, QWidget *parent)
+    : panelbutton(Custom, parent)
 {
     basehlayout = new QHBoxLayout(this);
-    basehlayout->setContentsMargins(QMargins(0,0,0,0));
+    basehlayout->setContentsMargins(QMargins(0, 0, 0, 0));
     basehlayout->setSpacing(0);
 
-    layout->addWidget(this);
-
-    pmenu = new QMenu;
-    pmenu->addActions(itemlist);
-
-    connect(this, &deskswitch::rightclicked, this, [this]{ popupMenuOnLauncher(pmenu, this, CenteredOnWidget); });
-
-    workspaces = new WorkspaceTracker(this);
-    connect(workspaces, &WorkspaceTracker::changed, this, &deskswitch::onWorkspacesChanged);
+    workspaces = context.toplevelTracker ? context.toplevelTracker->workspaces() : nullptr;
+    if (workspaces) {
+        connect(workspaces, &WorkspaceTracker::changed, this, &deskswitch::onWorkspacesChanged);
+        onWorkspacesChanged();
+    }
 }
 
-void deskswitch::setupbts(){
+void deskswitch::setupbts()
+{
     dbuttons.clear();
     QLayoutItem *child;
-    while ((child = basehlayout->takeAt(0)) != nullptr){
+    while ((child = basehlayout->takeAt(0)) != nullptr) {
         delete child->widget();
         delete child;
     }
 
-    for (int index = 0; index < workspaces->count(); index++){
-        deskbutton *bt = new deskbutton(index);
+    if (!workspaces)
+        return;
+    for (int index = 0; index < workspaces->count(); index++) {
+        auto *bt = new deskbutton(index);
         basehlayout->addWidget(bt);
         connect(bt, &deskbutton::clicked, this, &deskswitch::switchtodesk);
         connect(this, &deskswitch::activate, bt, &deskbutton::setactive);
@@ -42,15 +36,19 @@ void deskswitch::setupbts(){
     }
 }
 
-void deskswitch::switchtodesk(int index){
-    if (index < 0 || index >= workspaces->count())
+void deskswitch::switchtodesk(int index)
+{
+    if (!workspaces || index < 0 || index >= workspaces->count())
         return;
 
     workspaces->activate(index);
     emit activate(index);
 }
 
-void deskswitch::onWorkspacesChanged(){
+void deskswitch::onWorkspacesChanged()
+{
+    if (!workspaces)
+        return;
     if (workspaces->count() != dbuttons.length())
         setupbts();
 

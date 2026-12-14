@@ -22,7 +22,6 @@ public:
 signals:
     void moved(launcher *l, bool up);
     void movefinished();
-    void rightclicked(int num);
 
 public slots:
     void runcommand();

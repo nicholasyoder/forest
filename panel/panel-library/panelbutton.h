@@ -5,6 +5,7 @@
 
 #include <QFrame>
 #include <QIcon>
+#include <QMetaMethod>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QStyle>
@@ -21,7 +22,8 @@ public:
     enum Type { Custom, Icon, Text, IconAndText };
 
     // Fixed at construction: QSS [buttontype=...] rules are only matched at polish time.
-    explicit panelbutton(Type type = Custom) : bttype(type) {
+    explicit panelbutton(Type type = Custom, QWidget *parent = nullptr)
+        : QFrame(parent), bttype(type) {
         static const char *const names[] = {"Custom", "Icon", "Text", "IconAndText"};
         setObjectName("panelButton");
         setProperty("buttontype", names[type]);
@@ -88,10 +90,16 @@ protected:
     void mousePressEvent(QMouseEvent *) override { setDown(true); }
     void mouseReleaseEvent(QMouseEvent *event) override {
         setDown(false);
-        if (event->button() == Qt::LeftButton)
-            emit leftclicked();
-        else if (event->button() == Qt::RightButton)
-            emit rightclicked();
+        if (rect().contains(event->position().toPoint())) {
+            if (event->button() == Qt::LeftButton) {
+                emit leftclicked();
+            } else if (event->button() == Qt::RightButton) {
+                if (isSignalConnected(QMetaMethod::fromSignal(&panelbutton::rightclicked)))
+                    emit rightclicked();
+                else
+                    event->ignore();
+            }
+        }
 
         emit mouseReleased(event);
     }

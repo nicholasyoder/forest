@@ -16,18 +16,16 @@ class QAction;
 class QDBusServiceWatcher;
 class VolumePopup;
 
-class fvolume : public panelbutton, public panelpluginterface {
+class fvolume : public panelbutton, public PanelApplet {
     Q_OBJECT
-    Q_PLUGIN_METADATA(IID "forest.panel.volume.plugin" FILE "volume.json")
-    Q_INTERFACES(panelpluginterface)
 
 public:
-    fvolume();
+    explicit fvolume(QWidget *parent = nullptr);
     ~fvolume() override;
 
-    void setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) override;
-    void closePlug() override { this->close(); deleteLater(); }
+    QWidget *widget() override { return this; }
     void reloadSettings() override;
+    void populateContextMenu(QMenu *menu, QWidget *target) override;
 
 protected:
     void wheelEvent(QWheelEvent *event) override;
@@ -58,9 +56,18 @@ private:
 
     VolumePopup *m_content = nullptr;
     popup *m_popup = nullptr;
-    QMenu *m_menu = nullptr;
-    QAction *m_micMuteAction = nullptr;
     QDBusServiceWatcher *m_watcher = nullptr;
+};
+
+class VolumeFactory : public QObject, public PanelAppletFactory {
+    Q_OBJECT
+    Q_PLUGIN_METADATA(IID FOREST_PANEL_APPLET_FACTORY_IID FILE "volume.json")
+    Q_INTERFACES(PanelAppletFactory)
+
+public:
+    PanelApplet *create(const PanelAppletContext &, QWidget *parent = nullptr) override {
+        return new fvolume(parent);
+    }
 };
 
 #endif // FVOLUME_H

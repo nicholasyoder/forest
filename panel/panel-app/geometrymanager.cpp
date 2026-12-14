@@ -8,6 +8,7 @@
 #include <QWindow>
 #include <LayerShellQt/Window>
 
+#include "panelanchor.h"
 #include "screentracker.h"
 
 GeometryManager::GeometryManager(QWidget *panel) : panel_widget(panel) {
@@ -26,6 +27,7 @@ void GeometryManager::build_shell() {
     shell = new QWidget();
     shell->setAttribute(Qt::WA_TranslucentBackground);
     shell->setWindowFlags(Qt::FramelessWindowHint);
+    setPanelEdge(shell, panel_edge);
 
     auto *layout = new QVBoxLayout(shell);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -66,8 +68,9 @@ void GeometryManager::set_fixed_size(int size){
     fixed_panel_size = size;
 }
 
-void GeometryManager::set_panel_position(QString position){
-    panel_position = std::move(position);
+void GeometryManager::set_panel_edge(Qt::Edge edge){
+    panel_edge = edge;
+    setPanelEdge(shell, panel_edge);
 }
 
 void GeometryManager::set_reserve_screen_space(bool reserve){
@@ -76,22 +79,31 @@ void GeometryManager::set_reserve_screen_space(bool reserve){
 
 // Also shows the shell (panel_widget's show() only affects the child).
 void GeometryManager::update_geometry(){
+    setPanelEdge(shell, panel_edge);
 
     // reset fixed size
     shell->setMinimumSize(0,0);
     shell->setMaximumSize(QWIDGETSIZE_MAX,QWIDGETSIZE_MAX);
 
+    const bool vertical = panelOrientation(panel_edge) == Qt::Vertical;
+
     // default to sizeHint when no fixed size is set
     if(fixed_panel_size == 0)
-        fixed_panel_size = panel_widget->sizeHint().height();
+        fixed_panel_size = vertical ? panel_widget->sizeHint().width() : panel_widget->sizeHint().height();
 
-    // Width comes from the compositor (anchored left+right); setting it here
-    // fights its configure in a resize loop.
-    shell->setFixedHeight(fixed_panel_size);
-    if (panel_position == "top")
-        layer_window->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop | LayerShellQt::Window::AnchorLeft | LayerShellQt::Window::AnchorRight));
-    else //bottom
-        layer_window->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorBottom | LayerShellQt::Window::AnchorLeft | LayerShellQt::Window::AnchorRight));
+    // Long axis comes from the compositor (anchored on both ends); setting it
+    // here fights its configure in a resize loop.
+    if (vertical) {
+        shell->setFixedWidth(fixed_panel_size);
+        const LayerShellQt::Window::Anchor edgeAnchor =
+            (panel_edge == Qt::LeftEdge) ? LayerShellQt::Window::AnchorLeft : LayerShellQt::Window::AnchorRight;
+        layer_window->setAnchors(LayerShellQt::Window::Anchors(edgeAnchor | LayerShellQt::Window::AnchorTop | LayerShellQt::Window::AnchorBottom));
+    } else {
+        shell->setFixedHeight(fixed_panel_size);
+        const LayerShellQt::Window::Anchor edgeAnchor =
+            (panel_edge == Qt::TopEdge) ? LayerShellQt::Window::AnchorTop : LayerShellQt::Window::AnchorBottom;
+        layer_window->setAnchors(LayerShellQt::Window::Anchors(edgeAnchor | LayerShellQt::Window::AnchorLeft | LayerShellQt::Window::AnchorRight));
+    }
 
     layer_window->setExclusiveZone(reserve_screen_space ? fixed_panel_size : 0);
     shell->show();
@@ -110,8 +122,14 @@ void GeometryManager::set_collapsed(bool c){
 void GeometryManager::apply_collapsed(){
     if (collapsed) {
         panel_widget->hide();
-        int y = panel_position == "top" ? 0 : fixed_panel_size - 1;
-        shell->setMask(QRegion(0, y, QWIDGETSIZE_MAX, 1)); // compositor clips to surface width
+        if (panel_edge == Qt::LeftEdge)
+            shell->setMask(QRegion(0, 0, 1, QWIDGETSIZE_MAX));
+        else if (panel_edge == Qt::RightEdge)
+            shell->setMask(QRegion(fixed_panel_size - 1, 0, 1, QWIDGETSIZE_MAX));
+        else {
+            int y = panel_edge == Qt::TopEdge ? 0 : fixed_panel_size - 1;
+            shell->setMask(QRegion(0, y, QWIDGETSIZE_MAX, 1)); // compositor clips to surface width
+        }
     } else {
         shell->clearMask();
         panel_widget->show();

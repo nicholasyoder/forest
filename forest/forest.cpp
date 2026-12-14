@@ -4,6 +4,7 @@
 #include "forestbus.h"
 #include "layeroverlay.h"
 #include "menuanchor.h"
+#include "pluginloader.h"
 #include "pluginutills.h"
 #include "sessionenv.h"
 #include "fstyleloader.h"
@@ -112,20 +113,15 @@ void forest::reloadCursorEnvironment(){
 }
 
 void forest::loadplugins(){
-    QStringList plugin_paths = pluginutills::get_plugin_paths();
-    foreach (QString plugin_path, plugin_paths) {
-        QPluginLoader plugloader(plugin_path);
-        if (plugloader.load()) {
-            QObject *plugin = plugloader.instance();
-            if (!plugin) continue;
-
-            app_plugin_interface *pluginterface = qobject_cast<app_plugin_interface *>(plugin);
-            if (!pluginterface) continue;
-
-            pluginterface->setupPlug();
+    const QStringList plugin_paths = pluginutills::get_plugin_paths();
+    for (const QString &plugin_path : plugin_paths) {
+        QString err;
+        app_plugin_interface *pluginterface =
+            pluginloader::load<app_plugin_interface>(plugin_path, QLatin1String(FOREST_APP_PLUGIN_IID), &err);
+        if (!pluginterface) {
+            qWarning() << "Failed to load app plugin:" << plugin_path << err;
+            continue;
         }
-        else {
-            qDebug() << plugloader.errorString();
-        }
+        pluginterface->setupPlug();
     }
 }

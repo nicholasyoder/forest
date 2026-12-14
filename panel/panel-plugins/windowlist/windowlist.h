@@ -3,41 +3,27 @@
 #ifndef WINDOWLIST_H
 #define WINDOWLIST_H
 
-#include <QMainWindow>
-#include <QMenu>
-#include <QApplication>
-#include <QPointer>
-#include <QSettings>
-#include <QTimer>
-#include <QGenericPlugin>
-
-#include "windowbutton.h"
-#include "topleveltracker.h"
+#include <QHBoxLayout>
+#include <QMap>
+#include <QWidget>
 
 #include "imagepopup.h"
 #include "panelpluginterface.h"
-#include "panelanchor.h"
+#include "topleveltracker.h"
+#include "windowbutton.h"
 
-class windowlist : public QWidget, panelpluginterface{
+class windowlist : public QWidget, public PanelApplet {
     Q_OBJECT
-    Q_PLUGIN_METADATA(IID "forest.panel.windowlist.plugin" FILE "windowlist.json")
-    Q_INTERFACES(panelpluginterface)
 
 public:
-    windowlist();
-    ~windowlist();
+    explicit windowlist(const PanelAppletContext &context, QWidget *parent = nullptr);
+    ~windowlist() override;
 
-    //begin plugin interface
-    void setupPlug(QBoxLayout *layout, QList<QAction*> itemlist);
-    void closePlug(){ close(); deleteLater();}
-    void reloadSettings();
-    //end plugin interface
+    QWidget *widget() override { return this; }
+    void reloadSettings() override;
 
 signals:
     void updatebuttondata();
-
-protected:
-    void mouseReleaseEvent(QMouseEvent *event);
 
 private slots:
     void loadsettings();
@@ -54,12 +40,20 @@ private:
     QHBoxLayout *mainlayout = new QHBoxLayout();
     QMap<ForeignToplevelHandle*, windowbutton*> button_list;
 
-    ToplevelTracker *tracker = nullptr;
-
-    int maxbtsize;
-
-    QMenu *pmenu = nullptr;
+    ToplevelTracker *tracker = nullptr; // host-owned
+    int maxbtsize = 0;
     imagepopup *ipopup = nullptr;
+};
+
+class WindowListFactory : public QObject, public PanelAppletFactory {
+    Q_OBJECT
+    Q_PLUGIN_METADATA(IID FOREST_PANEL_APPLET_FACTORY_IID FILE "windowlist.json")
+    Q_INTERFACES(PanelAppletFactory)
+
+public:
+    PanelApplet *create(const PanelAppletContext &context, QWidget *parent = nullptr) override {
+        return new windowlist(context, parent);
+    }
 };
 
 #endif // WINDOWLIST_H

@@ -9,7 +9,7 @@
 #include "memorypopup.h"
 #include "colorconfig.h"
 
-memmon::memmon() : GraphMonitor(QLatin1String(memorymonitorconfig::settings_app)) {}
+memmon::memmon(QWidget *parent) : GraphMonitor(QLatin1String(memorymonitorconfig::settings_app), parent) {}
 
 QWidget *memmon::createPopupContent()
 {

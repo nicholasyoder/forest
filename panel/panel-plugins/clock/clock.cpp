@@ -3,46 +3,48 @@
 #include "clock.h"
 #include "clockconfig.h"
 
-clockplug::clockplug() : panelbutton(Text) {}
+#include <QSettings>
+#include <QVBoxLayout>
 
-clockplug::~clockplug(){ delete pmenu; delete popupbox; }
-
-void clockplug::setupPlug(QBoxLayout *layout, QList<QAction*> itemlist){
-    setText("12:00");
+clockplug::clockplug(QWidget *parent) : panelbutton(Text, parent)
+{
+    setText(QStringLiteral("12:00"));
 
     uptimer = new QTimer(this);
     uptimer->setSingleShot(true);
     connect(uptimer, &QTimer::timeout, this, &clockplug::updatetime);
 
-    QVBoxLayout *popuplayout = new QVBoxLayout;
+    cwidget = new QCalendarWidget;
+    auto *popuplayout = new QVBoxLayout;
     popuplayout->addWidget(cwidget);
     popupbox = new popup(popuplayout, this, CenteredOnWidget);
 
-    pmenu = new QMenu;
-    pmenu->addActions(itemlist);
-
-    layout->addWidget(this);
-
     loadsettings();
 
-    connect(this, &clockplug::leftclicked, this, &clockplug::showpopup);
-    connect(this, &clockplug::rightclicked, this, [this]{ popupMenuOnLauncher(pmenu, this, CenteredOnWidget); });
+    connect(this, &panelbutton::leftclicked, this, &clockplug::showpopup);
 }
 
-void clockplug::loadsettings(){
-    QSettings settings("Forest", "Clock");
+clockplug::~clockplug()
+{
+    delete popupbox;
+}
+
+void clockplug::loadsettings()
+{
+    QSettings settings(QStringLiteral("Forest"), QStringLiteral("Clock"));
     settings.sync();
     twelvehour = settings.value(clockconfig::twelvehour, clockconfig::twelvehour_default).toBool();
     showseconds = settings.value(clockconfig::showseconds, clockconfig::showseconds_default).toBool();
-    time_format = "h:mm";
-    if(showseconds)
-        time_format += ":ss";
+    time_format = QStringLiteral("h:mm");
+    if (showseconds)
+        time_format += QStringLiteral(":ss");
     if (twelvehour)
-        time_format += " AP";
+        time_format += QStringLiteral(" AP");
     updatetime();
 }
 
-void clockplug::updatetime(){
+void clockplug::updatetime()
+{
     QDateTime now = QDateTime::currentDateTime();
     setText(now.time().toString(time_format));
 

@@ -18,54 +18,12 @@
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 
-DevicesPlugin::DevicesPlugin() : panelbutton(Icon) {}
-
-DevicesPlugin::~DevicesPlugin() {
-    delete m_menu;
-    delete m_popup;
-}
-
-void DevicesPlugin::setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) {
-    layout->addWidget(this);
-
+DevicesPlugin::DevicesPlugin(QWidget *parent) : panelbutton(Icon, parent) {
     QSettings settings(QStringLiteral("Forest"), QStringLiteral("Forest"));
     m_hideWhenEmpty = settings.value(QLatin1String(devicesconfig::hide_when_empty),
                                      devicesconfig::hide_when_empty_default).toBool();
     m_showInternal = settings.value(QLatin1String(devicesconfig::show_internal),
                                     devicesconfig::show_internal_default).toBool();
-
-    m_menu = new QMenu;
-    m_menu->addActions(itemlist);
-
-    QAction *mountSettingsAction = m_menu->addAction(
-        QIcon::fromTheme(QStringLiteral("drive-harddisk")), tr("Mount Settings"));
-    connect(mountSettingsAction, &QAction::triggered, this, [] {
-        XdgActivation::instance()->launch(QStringLiteral("forest-settings"),
-                                          {QLatin1String(mounts::settings_path)});
-    });
-    XdgActivation::instance()->watch(mountSettingsAction);
-
-    m_menu->addSeparator();
-
-    m_hideEmptyAction = m_menu->addAction(tr("Hide when empty"));
-    m_hideEmptyAction->setCheckable(true);
-    m_hideEmptyAction->setChecked(m_hideWhenEmpty);
-    connect(m_hideEmptyAction, &QAction::toggled, this, [this](bool checked) {
-        m_hideWhenEmpty = checked;
-        QSettings s(QStringLiteral("Forest"), QStringLiteral("Forest"));
-        s.setValue(QLatin1String(devicesconfig::hide_when_empty), m_hideWhenEmpty);
-        applyItems();
-    });
-
-    m_showInternalAction = m_menu->addAction(tr("Show internal drives"));
-    m_showInternalAction->setCheckable(true);
-    m_showInternalAction->setChecked(m_showInternal);
-    connect(m_showInternalAction, &QAction::toggled, this, [this](bool checked) {
-        m_showInternal = checked;
-        QSettings s(QStringLiteral("Forest"), QStringLiteral("Forest"));
-        s.setValue(QLatin1String(devicesconfig::show_internal), m_showInternal);
-        applyItems();
-    });
 
     m_content = new DevicesPopup;
     connect(m_content, &DevicesPopup::openRequested, this, &DevicesPlugin::onOpenRequested);
@@ -79,9 +37,6 @@ void DevicesPlugin::setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) {
     m_popup = new popup(popupLayout, this, CenteredOnWidget);
 
     connect(this, &panelbutton::leftclicked, this, &DevicesPlugin::togglePopup);
-    connect(this, &panelbutton::rightclicked, this, [this] {
-        popupMenuOnLauncher(m_menu, this, CenteredOnWidget);
-    });
 
     updateIcon();
     applyItems();
@@ -98,20 +53,48 @@ void DevicesPlugin::setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) {
     refresh();
 }
 
+DevicesPlugin::~DevicesPlugin() {
+    delete m_popup;
+}
+
+void DevicesPlugin::populateContextMenu(QMenu *menu, QWidget *) {
+    QAction *mountSettingsAction = menu->addAction(
+        QIcon::fromTheme(QStringLiteral("drive-harddisk")), tr("Mount Settings"));
+    connect(mountSettingsAction, &QAction::triggered, this, [] {
+        XdgActivation::instance()->launch(QStringLiteral("forest-settings"),
+                                          {QLatin1String(mounts::settings_path)});
+    });
+    XdgActivation::instance()->watch(mountSettingsAction);
+
+    menu->addSeparator();
+
+    QAction *hideEmptyAction = menu->addAction(tr("Hide when empty"));
+    hideEmptyAction->setCheckable(true);
+    hideEmptyAction->setChecked(m_hideWhenEmpty);
+    connect(hideEmptyAction, &QAction::toggled, this, [this](bool checked) {
+        m_hideWhenEmpty = checked;
+        QSettings s(QStringLiteral("Forest"), QStringLiteral("Forest"));
+        s.setValue(QLatin1String(devicesconfig::hide_when_empty), m_hideWhenEmpty);
+        applyItems();
+    });
+
+    QAction *showInternalAction = menu->addAction(tr("Show internal drives"));
+    showInternalAction->setCheckable(true);
+    showInternalAction->setChecked(m_showInternal);
+    connect(showInternalAction, &QAction::toggled, this, [this](bool checked) {
+        m_showInternal = checked;
+        QSettings s(QStringLiteral("Forest"), QStringLiteral("Forest"));
+        s.setValue(QLatin1String(devicesconfig::show_internal), m_showInternal);
+        applyItems();
+    });
+}
+
 void DevicesPlugin::reloadSettings() {
     QSettings settings(QStringLiteral("Forest"), QStringLiteral("Forest"));
     m_hideWhenEmpty = settings.value(QLatin1String(devicesconfig::hide_when_empty),
                                      devicesconfig::hide_when_empty_default).toBool();
     m_showInternal = settings.value(QLatin1String(devicesconfig::show_internal),
                                     devicesconfig::show_internal_default).toBool();
-    if (m_hideEmptyAction) {
-        const QSignalBlocker blocker(m_hideEmptyAction);
-        m_hideEmptyAction->setChecked(m_hideWhenEmpty);
-    }
-    if (m_showInternalAction) {
-        const QSignalBlocker blocker(m_showInternalAction);
-        m_showInternalAction->setChecked(m_showInternal);
-    }
     applyItems();
 }
 

@@ -118,12 +118,11 @@ foreach(_pair
     set(${_var} "${CMAKE_MATCH_1}")
 endforeach()
 
-configure_file(etc/forest/Panel.conf.in ${CMAKE_BINARY_DIR}/Panel.conf @ONLY)
 configure_file(etc/forest/Forest.conf.in ${CMAKE_BINARY_DIR}/Forest.conf @ONLY)
 configure_file(etc/biome/conf.d/50-forest.conf.in ${CMAKE_BINARY_DIR}/50-forest.conf @ONLY)
 # Last: non-root staging installs abort here, skipping any rule after.
 install(DIRECTORY etc/forest/ DESTINATION /etc/forest PATTERN "greetd.toml" EXCLUDE PATTERN "*.in" EXCLUDE)
-install(FILES ${CMAKE_BINARY_DIR}/Panel.conf ${CMAKE_BINARY_DIR}/Forest.conf DESTINATION /etc/forest)
+install(FILES ${CMAKE_BINARY_DIR}/Forest.conf DESTINATION /etc/forest)
 install(FILES etc/forest/greetd.toml DESTINATION /etc/forest COMPONENT greeter)
 install(FILES etc/pam.d/forest-locker DESTINATION /etc/pam.d)
 install(FILES ${CMAKE_BINARY_DIR}/50-forest.conf DESTINATION /etc/biome/conf.d)

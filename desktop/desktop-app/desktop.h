@@ -32,7 +32,7 @@ class desktop : public QObject, app_plugin_interface
 {
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "org.forest.desktop")
-    Q_PLUGIN_METADATA(IID "forest.app.desktop.plugin")
+    Q_PLUGIN_METADATA(IID FOREST_APP_PLUGIN_IID)
     Q_INTERFACES(app_plugin_interface)
 
 public:

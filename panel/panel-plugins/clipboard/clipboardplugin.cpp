@@ -21,43 +21,9 @@
 
 #include <algorithm>
 
-ClipboardPlugin::ClipboardPlugin() : panelbutton(Icon) {}
-
-ClipboardPlugin::~ClipboardPlugin() {
-    QDBusConnection::sessionBus().unregisterObject(QLatin1String(forestbus::panel_clipboard.path));
-    delete m_menu;
-    delete m_popup;
-}
-
-void ClipboardPlugin::setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) {
-    layout->addWidget(this);
+ClipboardPlugin::ClipboardPlugin(ClipboardFactory *factory, QWidget *parent)
+    : panelbutton(Icon, parent), m_factory(factory) {
     loadAppletSettings();
-
-    m_menu = new QMenu;
-    m_menu->addActions(itemlist);
-
-    QAction *historySettingsAction = m_menu->addAction(
-        QIcon::fromTheme(QStringLiteral("edit-paste")), tr("History Settings"));
-    connect(historySettingsAction, &QAction::triggered, this, [] {
-        XdgActivation::instance()->launch(QStringLiteral("forest-settings"),
-                                          {QLatin1String(clipboardconfig::service_settings_path)});
-    });
-    XdgActivation::instance()->watch(historySettingsAction);
-
-    m_menu->addSeparator();
-
-    m_pauseAction = m_menu->addAction(tr("Pause recording"));
-    m_pauseAction->setCheckable(true);
-    connect(m_pauseAction, &QAction::toggled, this, [this](bool paused) {
-        callService(QStringLiteral("setPaused"), {paused});
-    });
-
-    m_clearAction = m_menu->addAction(
-        QIcon::fromTheme(QStringLiteral("edit-clear-history"), QIcon::fromTheme(QStringLiteral("edit-clear"))),
-        tr("Clear history"));
-    connect(m_clearAction, &QAction::triggered, this, [this] {
-        callService(QStringLiteral("clear"));
-    });
 
     m_content = new ClipboardPopup;
     connect(m_content, &ClipboardPopup::searchChanged, this, &ClipboardPlugin::refresh);
@@ -92,16 +58,8 @@ void ClipboardPlugin::setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) {
     });
 
     connect(this, &panelbutton::leftclicked, this, [this] { toggle(); });
-    connect(this, &panelbutton::rightclicked, this, [this] {
-        popupMenuOnLauncher(m_menu, this, CenteredOnWidget);
-    });
 
     QDBusConnection bus = QDBusConnection::sessionBus();
-    if (!bus.registerObject(QLatin1String(forestbus::panel_clipboard.path), this,
-                            QDBusConnection::ExportScriptableSlots)) {
-        qCritical() << "Failed to register" << forestbus::panel_clipboard.path
-                    << "on DBus:" << bus.lastError().message();
-    }
     forestbus::connectSignal(forestbus::clipboard, QStringLiteral("historyChanged"),
                              this, SLOT(refresh()));
     forestbus::connectSignal(forestbus::clipboard, QStringLiteral("pausedChanged"),
@@ -122,6 +80,104 @@ void ClipboardPlugin::setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) {
     updateButtonState();
     refresh();
     refreshStatus();
+}
+
+ClipboardPlugin::~ClipboardPlugin() {
+    if (m_factory)
+        m_factory->unregisterInstance(this);
+    delete m_popup;
+}
+
+void ClipboardPlugin::populateContextMenu(QMenu *menu, QWidget *) {
+    QAction *historySettingsAction = menu->addAction(
+        QIcon::fromTheme(QStringLiteral("edit-paste")), tr("History Settings"));
+    connect(historySettingsAction, &QAction::triggered, this, [] {
+        XdgActivation::instance()->launch(QStringLiteral("forest-settings"),
+                                          {QLatin1String(clipboardconfig::service_settings_path)});
+    });
+    XdgActivation::instance()->watch(historySettingsAction);
+
+    menu->addSeparator();
+
+    const bool available = isAvailable();
+    QAction *pauseAction = menu->addAction(tr("Pause recording"));
+    pauseAction->setCheckable(true);
+    pauseAction->setChecked(m_paused);
+    pauseAction->setEnabled(available);
+    connect(pauseAction, &QAction::toggled, this, [this](bool paused) {
+        callService(QStringLiteral("setPaused"), {paused});
+    });
+
+    const bool hasUnpinned = std::any_of(m_items.cbegin(), m_items.cend(),
+                                         [](const clipboard::ClipboardItem &it) { return !it.pinned; });
+    QAction *clearAction = menu->addAction(
+        QIcon::fromTheme(QStringLiteral("edit-clear-history"), QIcon::fromTheme(QStringLiteral("edit-clear"))),
+        tr("Clear history"));
+    clearAction->setEnabled(available && hasUnpinned);
+    connect(clearAction, &QAction::triggered, this, [this] {
+        callService(QStringLiteral("clear"));
+    });
+}
+
+ClipboardFactory::~ClipboardFactory() {
+    if (m_dbusRegistered) {
+        QDBusConnection::sessionBus().unregisterObject(QLatin1String(forestbus::panel_clipboard.path));
+        m_dbusRegistered = false;
+    }
+}
+
+PanelApplet *ClipboardFactory::create(const PanelAppletContext &, QWidget *parent) {
+    auto *applet = new ClipboardPlugin(this, parent);
+    m_instances.append(applet);
+    syncDbusRegistration();
+    return applet;
+}
+
+void ClipboardFactory::unregisterInstance(ClipboardPlugin *instance) {
+    m_instances.removeAll(instance);
+    m_instances.removeAll(nullptr);
+    syncDbusRegistration();
+}
+
+void ClipboardFactory::syncDbusRegistration() {
+    const bool needObject = !m_instances.isEmpty();
+    if (needObject && !m_dbusRegistered) {
+        QDBusConnection bus = QDBusConnection::sessionBus();
+        if (bus.registerObject(QLatin1String(forestbus::panel_clipboard.path), this,
+                               QDBusConnection::ExportScriptableSlots)) {
+            m_dbusRegistered = true;
+        } else {
+            qCritical() << "Failed to register" << forestbus::panel_clipboard.path
+                        << "on DBus:" << bus.lastError().message();
+        }
+    } else if (!needObject && m_dbusRegistered) {
+        QDBusConnection::sessionBus().unregisterObject(QLatin1String(forestbus::panel_clipboard.path));
+        m_dbusRegistered = false;
+    }
+}
+
+void ClipboardFactory::toggle(const QString &activationToken) {
+    bool anyOpen = false;
+    for (const QPointer<ClipboardPlugin> &inst : std::as_const(m_instances)) {
+        if (inst && inst->isPopupVisible()) {
+            inst->hide();
+            anyOpen = true;
+        }
+    }
+    if (!anyOpen)
+        show(activationToken);
+}
+
+void ClipboardFactory::show(const QString &activationToken) {
+    if (ClipboardPlugin *target = pickPanelAppletTarget(m_instances))
+        target->show(activationToken);
+}
+
+void ClipboardFactory::hide() {
+    for (const QPointer<ClipboardPlugin> &inst : std::as_const(m_instances)) {
+        if (inst)
+            inst->hide();
+    }
 }
 
 void ClipboardPlugin::reloadSettings() {
@@ -169,17 +225,6 @@ void ClipboardPlugin::updateIcon() {
 
 void ClipboardPlugin::updateButtonState() {
     const bool available = isAvailable();
-    if (m_pauseAction) {
-        const QSignalBlocker blocker(m_pauseAction);
-        m_pauseAction->setChecked(m_paused);
-        m_pauseAction->setEnabled(available);
-    }
-
-    const bool hasUnpinned = std::any_of(m_items.cbegin(), m_items.cend(),
-                                         [](const clipboard::ClipboardItem &it) { return !it.pinned; });
-    if (m_clearAction)
-        m_clearAction->setEnabled(available && hasUnpinned);
-
     if (!available) {
         setToolTip(tr("Clipboard service unavailable"));
     } else if (m_paused) {

@@ -17,8 +17,10 @@ public:
 
 };
 
+#define FOREST_APP_PLUGIN_IID "forest.app.plugin.interface/1"
+
 QT_BEGIN_NAMESPACE
-Q_DECLARE_INTERFACE(app_plugin_interface, "forest.app.plugin.interface")
+Q_DECLARE_INTERFACE(app_plugin_interface, FOREST_APP_PLUGIN_IID)
 QT_END_NAMESPACE
 
 

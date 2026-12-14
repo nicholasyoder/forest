@@ -24,7 +24,7 @@
 class services : public QObject, app_plugin_interface
 {
     Q_OBJECT
-    Q_PLUGIN_METADATA(IID "forest.app.services.plugin")
+    Q_PLUGIN_METADATA(IID FOREST_APP_PLUGIN_IID)
     Q_INTERFACES(app_plugin_interface)
 
 public:

@@ -23,6 +23,8 @@ public:
     bool isMaximized() const{return m_maximized;}
     bool isMinimized() const{return m_minimized;}
     bool isActivated() const{return m_activated;}
+    // True once the compositor has sent the initial `done` with title/app_id.
+    bool isReady() const{return m_ready;}
 
     // ext-foreign-toplevel-list identifier, paired in by ToplevelTracker; empty
     // until paired or when org.biome isn't available.
@@ -59,6 +61,7 @@ private:
     bool m_maximized = false;
     bool m_minimized = false;
     bool m_activated = false;
+    bool m_ready = false;
 };
 
 #endif // FOREIGNTOPLEVELHANDLE_H

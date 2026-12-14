@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "settingsmanager.h"
+#include "pluginloader.h"
 #include "settingsrow.h"
 #include "xdgactivation.h"
 
@@ -14,7 +15,6 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QKeyEvent>
-#include <QPluginLoader>
 #include <QResizeEvent>
 #include <QScrollArea>
 #include <QSettings>
@@ -338,11 +338,12 @@ void SettingsManager::OpenPage(const QString &path, const QString &activation_to
 
 void SettingsManager::load_plugins(){
     QDir dir(plugin_dir);
-    foreach (QString file, dir.entryList({"*.so"}, QDir::Files, QDir::Name)) {
-        QPluginLoader plugloader(dir.filePath(file));
-        settings_plugin_interface *plugin = qobject_cast<settings_plugin_interface*>(plugloader.instance());
+    for (const QString &file : dir.entryList({"*.so"}, QDir::Files, QDir::Name)) {
+        QString err;
+        settings_plugin_interface *plugin = pluginloader::load<settings_plugin_interface>(
+            dir.filePath(file), QLatin1String(FOREST_SETTINGS_PLUGIN_IID), &err);
         if (!plugin) {
-            qWarning() << "Not a settings plugin:" << file << plugloader.errorString();
+            qWarning() << "Not a settings plugin:" << file << err;
             continue;
         }
         foreach (settings_page *page, plugin->pages()) {

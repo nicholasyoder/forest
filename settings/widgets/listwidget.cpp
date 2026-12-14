@@ -29,6 +29,10 @@ ListWidget::ListWidget(QWidget *parent)
 {
     setItemDelegate(new CheckListDelegate(this));
     connect(this, &QListWidget::itemChanged, this, &ListWidget::onItemChanged);
+    auto scheduleResize = [this] { QTimer::singleShot(0, this, &ListWidget::resize_widget); };
+    connect(model(), &QAbstractItemModel::rowsInserted, this, scheduleResize);
+    connect(model(), &QAbstractItemModel::rowsRemoved, this, scheduleResize);
+    connect(model(), &QAbstractItemModel::modelReset, this, scheduleResize);
 }
 
 void ListWidget::paintCheckmark(QPainter *painter, const QRectF &indicatorRect,

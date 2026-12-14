@@ -121,18 +121,23 @@ void testPanelPlugins()
     EXPECT(panelconfig::readPlugins(s).isEmpty(), "missing panel plugins reads empty");
 
     const QList<panelconfig::PluginEntry> items = {
-        {QStringLiteral("/usr/lib64/forest/panel/libmainmenu.so"), true},
-        {QStringLiteral("separator"), false},
+        {QStringLiteral("mainmenu"), QStringLiteral("mainmenu-1")},
+        {QStringLiteral("separator"), QStringLiteral("separator-1")},
+        {QStringLiteral("clock"), QString()},
+        {QStringLiteral("clock"), QStringLiteral("clock-1")}, // duplicate id auto-deduped
     };
     panelconfig::writePlugins(s, items);
     s.sync();
-    EXPECT(s.value("plugins/size").toInt() == 2, "panel plugins written with size=2");
+    EXPECT(s.value("plugins/size").toInt() == 4, "panel plugins written with size=4");
 
     QSettings s2(path, QSettings::IniFormat);
     const QList<panelconfig::PluginEntry> loaded = panelconfig::readPlugins(s2);
-    EXPECT(loaded.size() == 2 && loaded[0].path == items[0].path && loaded[0].enabled
-           && loaded[1].path == "separator" && !loaded[1].enabled,
-           "panel plugins round-trip");
+    EXPECT(loaded.size() == 4
+           && loaded[0].name == "mainmenu" && loaded[0].id == "mainmenu-1"
+           && loaded[1].name == "separator" && loaded[1].id == "separator-1"
+           && loaded[2].name == "clock" && loaded[2].id == "clock-1"
+           && loaded[3].name == "clock" && loaded[3].id == "clock-2",
+           "panel plugins round-trip with unique instance ids");
 
     panelconfig::writePlugins(s2, {});
     s2.sync();

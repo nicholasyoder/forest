@@ -16,15 +16,7 @@
 #include <QVBoxLayout>
 #include <QWheelEvent>
 
-fvolume::fvolume() : panelbutton(Icon) {}
-
-fvolume::~fvolume() {
-    delete m_menu;
-    delete m_popup;
-}
-
-void fvolume::setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) {
-    layout->addWidget(this);
+fvolume::fvolume(QWidget *parent) : panelbutton(Icon, parent) {
     setIcon(QStringLiteral("audio-volume-muted"));
 
     loadPopupSettings();
@@ -42,16 +34,6 @@ void fvolume::setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) {
     popupLayout->addWidget(m_content);
     m_popup = new popup(popupLayout, this, CenteredOnWidget);
 
-    m_menu = new QMenu;
-    m_menu->addActions(itemlist);
-    m_menu->addAction(QIcon::fromTheme(QStringLiteral("audio-volume-muted")), tr("Toggle Mute"),
-                      this, &fvolume::toggleMute);
-    m_micMuteAction = m_menu->addAction(QIcon::fromTheme(QStringLiteral("microphone-sensitivity-muted"),
-                                                         QIcon::fromTheme(QStringLiteral("audio-input-microphone"))),
-                                        tr("Toggle Microphone Mute"),
-                                        this, &fvolume::toggleMicMute);
-    m_micMuteAction->setVisible(false);
-
     connect(this, &fvolume::leftclicked, this, [this] {
         if (m_popup->isVisible()) {
             m_popup->closepopup();
@@ -60,7 +42,6 @@ void fvolume::setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) {
             m_popup->showpopup();
         }
     });
-    connect(this, &fvolume::rightclicked, this, [this] { popupMenuOnLauncher(m_menu, this, CenteredOnWidget); });
     connect(this, &fvolume::mouseReleased, this, &fvolume::handleMouseReleased);
 
     QDBusConnection bus = QDBusConnection::sessionBus();
@@ -73,6 +54,21 @@ void fvolume::setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) {
 
     updateButton();
     refresh();
+}
+
+fvolume::~fvolume() {
+    delete m_popup;
+}
+
+void fvolume::populateContextMenu(QMenu *menu, QWidget *) {
+    menu->addAction(QIcon::fromTheme(QStringLiteral("audio-volume-muted")), tr("Toggle Mute"),
+                    this, &fvolume::toggleMute);
+    if (m_state.connected && !m_state.sources.isEmpty()) {
+        menu->addAction(QIcon::fromTheme(QStringLiteral("microphone-sensitivity-muted"),
+                                         QIcon::fromTheme(QStringLiteral("audio-input-microphone"))),
+                        tr("Toggle Microphone Mute"),
+                        this, &fvolume::toggleMicMute);
+    }
 }
 
 void fvolume::reloadSettings() {
@@ -115,9 +111,6 @@ void fvolume::refresh() {
 }
 
 void fvolume::updateButton() {
-    if (m_micMuteAction)
-        m_micMuteAction->setVisible(m_state.connected && !m_state.sources.isEmpty());
-
     const volume::VolumeDevice *sink = m_state.connected ? m_state.activeSink() : nullptr;
     if (!sink) {
         setIcon(QStringLiteral("audio-volume-muted"));

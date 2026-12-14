@@ -11,6 +11,7 @@ forest_add_app_plugin(panel-app
         forestbus
         panel-library
         screentracker
+        toplevels
         LayerShellQt::Interface
         activation
 )

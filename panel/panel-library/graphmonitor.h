@@ -11,24 +11,24 @@
 #include "panelbutton.h"
 #include "panelpluginterface.h"
 
-class QMenu;
 class QPushButton;
 class QSettings;
 class QTimer;
 class popup;
 
-// Shared base applet for scrolling usage graphs (CPU, memory, ...).
-class GraphMonitor : public panelbutton, public panelpluginterface
+// Shared base applet for scrolling usage graphs (CPU, memory, GPU, VRAM).
+class GraphMonitor : public panelbutton, public PanelApplet
 {
     Q_OBJECT
-    Q_INTERFACES(panelpluginterface)
 
 public:
-    explicit GraphMonitor(const QString &settingsApp);
+    explicit GraphMonitor(const QString &settingsApp, QWidget *parent = nullptr);
     ~GraphMonitor() override;
 
-    void setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) override;
-    void closePlug() override;
+    // Call once after construction so virtual hooks dispatch to the subclass.
+    void init();
+
+    QWidget *widget() override { return this; }
     void reloadSettings() override;
 
 protected:
@@ -54,7 +54,6 @@ private:
     QString settingsApp;
     QSettings *settings = nullptr;
     graphwidget *gwidget = nullptr;
-    QMenu *pmenu = nullptr;
     popup *m_popup = nullptr;
     QPushButton *commandButton = nullptr;
     QTimer *refreshTimer = nullptr;
