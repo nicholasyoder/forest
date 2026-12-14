@@ -14,9 +14,6 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 
 ## 0.16.0 — panel overhaul, WM hotkeys & service tests (with Biome 0.8.0)
 
-- **Multi-instance applet API** ([detail](review-2026-11.md#applet-api-v4)).
-  Applet factory, applet names in `Panel.conf`, "Add applet", host-owned
-  context menus, per-panel edge context. Prerequisite for multiple panels.
 - **Main menu app index** ([detail](review-2026-11.md#app-index),
   [design notes](panel-overhaul-notes.md#app-index)). Spec-compliant XDG
   desktop-ID precedence (`seen` before `Hidden`), debounced recursive/file

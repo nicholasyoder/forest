@@ -3,29 +3,22 @@
 #ifndef DESKSWITCH_H
 #define DESKSWITCH_H
 
-#include <QWidget>
-#include <QMenu>
-#include <QVBoxLayout>
+#include <QHBoxLayout>
 
+#include "deskbutton.h"
 #include "panelbutton.h"
 #include "panelpluginterface.h"
-#include "panelanchor.h"
-#include "deskbutton.h"
+#include "topleveltracker.h"
 #include "workspacetracker.h"
 
-class deskswitch : public panelbutton, panelpluginterface {
+class deskswitch : public panelbutton, public PanelApplet {
     Q_OBJECT
-    Q_PLUGIN_METADATA(IID "forest.panel.deskswitch.plugin" FILE "deskswitch.json")
-    Q_INTERFACES(panelpluginterface)
 
 public:
-    deskswitch();
-    ~deskswitch();
+    explicit deskswitch(const PanelAppletContext &context, QWidget *parent = nullptr);
+    ~deskswitch() override = default;
 
-    //begin plugininterface
-    void setupPlug(QBoxLayout *layout, QList<QAction*> itemlist);
-    void closePlug(){this->close(); deleteLater();}
-    //end plugininterface
+    QWidget *widget() override { return this; }
 
 signals:
     void activate(int desk);
@@ -33,14 +26,23 @@ signals:
 private slots:
     void setupbts();
     void switchtodesk(int index);
-
     void onWorkspacesChanged();
 
 private:
-    QHBoxLayout *basehlayout;
+    QHBoxLayout *basehlayout = nullptr;
     QList<deskbutton*> dbuttons;
-    QMenu *pmenu = nullptr;
-    WorkspaceTracker *workspaces = nullptr;
+    WorkspaceTracker *workspaces = nullptr; // host-owned
+};
+
+class DeskSwitchFactory : public QObject, public PanelAppletFactory {
+    Q_OBJECT
+    Q_PLUGIN_METADATA(IID FOREST_PANEL_APPLET_FACTORY_IID FILE "deskswitch.json")
+    Q_INTERFACES(PanelAppletFactory)
+
+public:
+    PanelApplet *create(const PanelAppletContext &context, QWidget *parent = nullptr) override {
+        return new deskswitch(context, parent);
+    }
 };
 
 #endif // DESKSWITCH_H

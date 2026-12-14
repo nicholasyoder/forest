@@ -3,62 +3,55 @@
 #ifndef SENSORWIDGET_H
 #define SENSORWIDGET_H
 
-#include "panelpluginterface.h"
-#include "sensor/sensors.h"
-//#include "../../../common/widgetpopup/widgetpopup.h"
-#include <QLabel>
-#include <QTimer>
-#include <QMenu>
-#include <QMouseEvent>
-#include <QDebug>
-#include <QColor>
-
-#include "popup.h"
 #include "panelbutton.h"
+#include "panelpluginterface.h"
+#include "popup.h"
+#include "sensor/sensors.h"
 #include "sensorbar.h"
 
-class SensorsPopup;
+#include <QBoxLayout>
+#include <QColor>
+#include <QFrame>
+#include <QLabel>
+#include <QTimer>
 
-class SensorWidget : public QLabel, panelpluginterface
+class SensorsPopup;
+class SensorTempLabel;
+
+class SensorWidget : public panelbutton, public PanelApplet
 {
     Q_OBJECT
-    Q_PLUGIN_METADATA(IID "forest.panel.sensors.plugin" FILE "sensors.json")
-    Q_INTERFACES(panelpluginterface)
 
 public:
-    SensorWidget();
-    ~SensorWidget() override { delete pmenu; delete popupbox; delete mSensors; }
+    explicit SensorWidget(const PanelAppletContext &context, QWidget *parent = nullptr);
+    ~SensorWidget() override;
 
-    //begin plugininterface
-    void setupPlug(QBoxLayout *layout, QList<QAction*> itemlist);
-    void closePlug();
-    void reloadSettings(){ loadSettings(); }
-    //end plugininterface
+    QWidget *widget() override { return this; }
+    void reloadSettings() override { loadSettings(); }
+    void onPanelEdgeChanged(Qt::Edge edge, Qt::Orientation orientation) override;
 
 private slots:
-    void paintEvent(QPaintEvent *);
     void updateSensor();
     void loadSettings();
     void togglePopup();
     double celsius2fahrenheit(double celsius);
 
 private:
+    void applyBarOrientation(Qt::Orientation panelOrientation);
     QString formatTemp(double celsius);
 
-private:
-    panelbutton *pbutton = nullptr;
+    SensorTempLabel *tempLabel = nullptr;
     SensorsPopup *popupContent = nullptr;
     QFrame *bars = nullptr;
     QBoxLayout *barlayout = nullptr;
     QList<SensorBar*> barlist;
     popup *popupbox = nullptr;
-    QMenu *pmenu = nullptr;
 
     Sensors *mSensors = nullptr;
     std::vector<Chip> mDetectedChips;
 
     bool mFahrenheit = false;
-    int  mTimeUpdat = 3000;
+    int mTimeUpdat = 3000;
     QString shownsensor;
     double iconTemp = 0;
     QString displaytype;
@@ -72,8 +65,19 @@ private:
     QList<int> temps;
     QStringList hiddenbars;
     QColor backcolor;
-    Qt::Orientation barorientation;
+    Qt::Orientation barorientation = Qt::Vertical;
+};
 
+class SensorsFactory : public QObject, public PanelAppletFactory
+{
+    Q_OBJECT
+    Q_PLUGIN_METADATA(IID FOREST_PANEL_APPLET_FACTORY_IID FILE "sensors.json")
+    Q_INTERFACES(PanelAppletFactory)
+
+public:
+    PanelApplet *create(const PanelAppletContext &context, QWidget *parent = nullptr) override {
+        return new SensorWidget(context, parent);
+    }
 };
 
 #endif // SENSORWIDGET_H

@@ -20,12 +20,13 @@ public:
 
 public slots:
     void set_fixed_size(int size);
-    void set_panel_position(QString position);
+    void set_panel_edge(Qt::Edge edge);
     void set_reserve_screen_space(bool reserve);
     void update_geometry();
     void set_collapsed(bool collapsed);
 
 public:
+    Qt::Edge edge() const { return panel_edge; }
     bool is_collapsed() const { return collapsed; }
     QWidget *shell_widget() const { return shell; }
 
@@ -46,7 +47,7 @@ private:
 
     LayerShellQt::Window* layer_window = nullptr;
     int fixed_panel_size = 0;
-    QString panel_position;
+    Qt::Edge panel_edge = Qt::BottomEdge;
     bool reserve_screen_space = false;
     bool collapsed = false;
 };

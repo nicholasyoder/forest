@@ -3,48 +3,48 @@
 #ifndef CLOCK_H
 #define CLOCK_H
 
-#include <QWidget>
-#include <QMenu>
-#include <QLabel>
-#include <QVBoxLayout>
-#include <QDateTime>
 #include <QCalendarWidget>
+#include <QDateTime>
 #include <QTimer>
-#include <QDebug>
 
-#include "panelpluginterface.h"
 #include "panelbutton.h"
+#include "panelpluginterface.h"
 #include "popup.h"
 
-class clockplug : public panelbutton, panelpluginterface {
+class clockplug : public panelbutton, public PanelApplet {
     Q_OBJECT
-    Q_PLUGIN_METADATA(IID "forest.panel.clock.plugin" FILE "clock.json")
-    Q_INTERFACES(panelpluginterface)
 
 public:
-    clockplug();
-    ~clockplug();
+    explicit clockplug(QWidget *parent = nullptr);
+    ~clockplug() override;
 
-    //begin plugininterface
-    void setupPlug(QBoxLayout *layout, QList<QAction*> itemlist);
-    void closePlug(){this->close(); deleteLater();}
-    void reloadSettings(){ loadsettings(); }
-    //end plugininterface
+    QWidget *widget() override { return this; }
+    void reloadSettings() override { loadsettings(); }
 
 private slots:
     void loadsettings();
     void updatetime();
-    void showpopup(){popupbox->showpopup();}
+    void showpopup() { popupbox->showpopup(); }
 
 private:
     bool twelvehour = false;
     bool showseconds = false;
     QString time_format = "h:mm";
     QDate currentDate;
-    QCalendarWidget *cwidget = new QCalendarWidget;
+    QCalendarWidget *cwidget = nullptr;
     popup *popupbox = nullptr;
     QTimer *uptimer = nullptr;
-    QMenu *pmenu = nullptr;
+};
+
+class ClockFactory : public QObject, public PanelAppletFactory {
+    Q_OBJECT
+    Q_PLUGIN_METADATA(IID FOREST_PANEL_APPLET_FACTORY_IID FILE "clock.json")
+    Q_INTERFACES(PanelAppletFactory)
+
+public:
+    PanelApplet *create(const PanelAppletContext &, QWidget *parent = nullptr) override {
+        return new clockplug(parent);
+    }
 };
 
 #endif // CLOCK_H

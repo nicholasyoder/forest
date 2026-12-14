@@ -14,11 +14,9 @@ class GpuPopup;
 class gpumon : public GraphMonitor
 {
     Q_OBJECT
-    Q_PLUGIN_METADATA(IID "forest.panel.gpumonitor.plugin" FILE "gpumonitor.json")
-    Q_INTERFACES(panelpluginterface)
 
 public:
-    gpumon();
+    explicit gpumon(QWidget *parent = nullptr);
 
 protected:
     QList<QColor> loadSeriesSettings(const QSettings &settings) override;
@@ -32,6 +30,21 @@ private:
     QString resolvedDeviceId;
     std::optional<gpumetrics::GpuDevice> activeDevice;
     GpuPopup *popupContent = nullptr;
+};
+
+class GpuMonitorFactory : public QObject, public PanelAppletFactory
+{
+    Q_OBJECT
+    Q_PLUGIN_METADATA(IID FOREST_PANEL_APPLET_FACTORY_IID FILE "gpumonitor.json")
+    Q_INTERFACES(PanelAppletFactory)
+
+public:
+    PanelApplet *create(const PanelAppletContext &, QWidget *parent = nullptr) override
+    {
+        auto *applet = new gpumon(parent);
+        applet->init();
+        return applet;
+    }
 };
 
 #endif // GPUMON_H

@@ -35,12 +35,10 @@ public:
 
     void addItem(const QString &label) {
         QListWidget::addItem(label);
-        QTimer::singleShot(0, this, &ListWidget::resize_widget);
     }
 
     void addItem(QListWidgetItem *item) {
         QListWidget::addItem(item);
-        QTimer::singleShot(0, this, &ListWidget::resize_widget);
     }
 
     void setExclusiveCheck(bool ex_check = true) { exclusive_check = ex_check; }
@@ -51,7 +49,7 @@ signals:
 
 private slots:
     void resize_widget() {
-        int height = count() * sizeHintForRow(0);
+        const int height = count() > 0 ? count() * sizeHintForRow(0) : 0;
         setMinimumHeight(height);
         setMaximumHeight(height);
     }

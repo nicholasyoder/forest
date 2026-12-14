@@ -41,9 +41,20 @@ add_executable(settings_upgrade_test
     ${CMAKE_SOURCE_DIR}/forest/settings_upgrade_manager.cpp
     ${CMAKE_SOURCE_DIR}/forest/settings_upgrade_manager.h
 )
-target_include_directories(settings_upgrade_test PRIVATE ${CMAKE_SOURCE_DIR})
+target_include_directories(settings_upgrade_test PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/panel/panel-library)
 target_link_libraries(settings_upgrade_test PRIVATE hotkeyconfig forestbus sessionconfig Qt6::Core)
 add_test(NAME unit.settings_upgrade COMMAND settings_upgrade_test)
+
+add_executable(panel_anchor_test panel_anchor_test.cpp)
+target_include_directories(panel_anchor_test PRIVATE ${CMAKE_SOURCE_DIR})
+target_compile_definitions(panel_anchor_test PRIVATE
+    TEST_CLOCK_APPLET_PATH="$<TARGET_FILE:clock>"
+    TEST_PANEL_SETTINGS_PATH="$<TARGET_FILE:panel-settings>"
+)
+target_link_libraries(panel_anchor_test PRIVATE panel-library Qt6::Core Qt6::Gui Qt6::Widgets)
+add_dependencies(panel_anchor_test clock panel-settings)
+add_test(NAME unit.panel_anchor COMMAND panel_anchor_test)
+set_tests_properties(unit.panel_anchor PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 
 add_executable(fileops_test fileops_test.cpp)
 target_include_directories(fileops_test PRIVATE ${CMAKE_SOURCE_DIR})

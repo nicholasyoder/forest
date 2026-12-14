@@ -8,7 +8,7 @@
 #include "vrammonitorconfig.h"
 #include "vrampopup.h"
 
-vrammon::vrammon() : GraphMonitor(QLatin1String(vrammonitorconfig::settings_app)) {}
+vrammon::vrammon(QWidget *parent) : GraphMonitor(QLatin1String(vrammonitorconfig::settings_app), parent) {}
 
 QWidget *vrammon::createPopupContent()
 {

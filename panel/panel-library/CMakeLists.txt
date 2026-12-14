@@ -17,7 +17,7 @@ add_library(panel-library STATIC
 set_target_properties(panel-library PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(panel-library PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(panel-library
-    PUBLIC Qt6::Core Qt6::Gui Qt6::Widgets Qt6Xdg menuanchor activation
+    PUBLIC Qt6::Core Qt6::Gui Qt6::Widgets Qt6Xdg menuanchor activation pluginutills
     PRIVATE colorconfig
 )
 

@@ -76,13 +76,11 @@ There is a **two-tier plugin system** used by both `forest` and the panel.
 
 ### App Plugins (MODULE libs → `<libdir>/forest/`)
 
-Loaded by the `forest` main process at startup via `QPluginLoader`. Each implements `app_plugin_interface` (`library/pluginutills/app_plugin_interface.h`):
+Loaded by the `forest` main process at startup via `pluginloader::load()` (`library/pluginutills/pluginloader.h`), which verifies the plugin's `Q_PLUGIN_METADATA` IID (`FOREST_APP_PLUGIN_IID`) before loading. Each implements `app_plugin_interface` (`library/pluginutills/app_plugin_interface.h`):
 
 ```cpp
 virtual void setupPlug() = 0;
 ```
-
-The interface is declared as `"forest.app.plugin.interface"`; each plugin's `Q_PLUGIN_METADATA` IID is currently its own string (`forest.app.panel.plugin`, …), so loaders identify plugins by `qobject_cast`, not IID.
 
 Current app plugins: `desktop-app`, `panel-app`, `services-app`.
 
@@ -90,17 +88,15 @@ Which plugins are loaded is controlled by `QSettings("Forest","Forest")` under t
 
 ### Panel Plugins (MODULE libs → `<libdir>/forest/panel/`)
 
-Loaded by `panel-app` at runtime. Each implements `panelpluginterface` (`panel/panel-library/panelpluginterface.h`):
+Loaded by `panel-app` at runtime via `pluginloader::load()` (`FOREST_PANEL_APPLET_FACTORY_IID`). Each plugin exports a singleton `PanelAppletFactory` (`panel/panel-library/panelpluginterface.h`) that creates an independent `PanelApplet` instance per `Panel.conf` entry (stored by applet `name` and unique `id`):
 
 ```cpp
-virtual void setupPlug(QBoxLayout *, QList<QAction*>) = 0;
-virtual void closePlug() = 0;
-virtual void reloadSettings() {}
+virtual PanelApplet *create(const PanelAppletContext &context, QWidget *parent = nullptr) = 0;
 ```
 
-Applet info is JSON metadata (`Q_PLUGIN_METADATA(... FILE "clock.json")`: `name`, optional `settings` page path and `stretch`), read with `QPluginLoader::metaData()` so panel-settings never instantiates applets. The `QAction` list is panel-provided context-menu items, added first: "Panel Settings", then (when `settings` is set) a separator and "<Applet> Settings", which the applet's own items follow without a separator.
+`PanelAppletContext` passes the instance ID, panel edge/orientation, and the host-owned shared `ToplevelTracker` (used by `windowlist` and `deskswitch`). Applet info is JSON metadata (`Q_PLUGIN_METADATA(IID FOREST_PANEL_APPLET_FACTORY_IID FILE "clock.json")`: `name`, optional `settings` page path and `stretch`), read with `pluginloader::readMetadata()` so `panel-settings` never `dlopen`s applets. `panel-app` owns the right-click context menu ("Panel Settings", optional separator + "<Applet> Settings", then `PanelApplet::populateContextMenu()`), and `GeometryManager` tags each panel's toplevel shell with its `Qt::Edge` (`setPanelEdge()`/`panelEdge()`) so `panelAnchor()` anchors popups per panel without reading `Panel.conf`. Applets with fixed D-Bus paths (`mainmenu`, `clipboard`, `quicklaunch`) register their D-Bus object on the factory while at least one instance is alive.
 
-Applet settings pages are a separate `<applet>-settings` module (`forest_add_applet_settings()` in `cmake/ForestDeps.cmake`) sharing keys with the applet through `<applet>config.h`. After saving, the page calls `org.forest.panel.reloadappletsettings` on `/org/forest/panel` with its path, which runs `reloadSettings()` on that applet only.
+Applet settings pages are a separate `<applet>-settings` module (`forest_add_applet_settings()` in `cmake/ForestDeps.cmake`) sharing keys with the applet through `<applet>config.h`. After saving, the page calls `org.forest.panel.reloadappletsettings` on `/org/forest/panel` with its path, which runs `reloadSettings()` on every loaded instance of that applet.
 
 ### Menus
 
@@ -144,7 +140,7 @@ All in `library/` (except `panel-library`). They're linked into each plugin modu
 - **`screentracker`** — `ScreenTracker` (debounced screen-change tracking + `primary()` screen policy)
 - **`signalutil`** — header-only POSIX `signalfd` event-loop helpers (`block`, `watch`)
 - **`wallpaper`** — shared wallpaper config, rendering, slideshow `WallpaperSource`, and `WallpaperView` widget (used by desktop, greeter, lockscreen, and settings)
-- **`pluginutills`** — app plugin path resolution, settings plugin interface
+- **`pluginutills`** — app plugin path resolution, shared IID-checking `pluginloader` helper, app/settings plugin interfaces
 - **`menuanchor`** — xdg_positioner placement for `QMenu`s (see Menus above)
 - **`toplevels`** — wlr-foreign-toplevel, ext-foreign-toplevel-list and ext-workspace clients, `WorkspaceTracker` (ext-workspace + `org.biome.Workspaces`, keyed by workspace `id`), `ToplevelTracker` (open windows + which are on the active workspace), and `ToplevelCapture`/`ScreenGrab` (ext-image-copy-capture window and output capture)
 - **`activation`** — xdg-activation client (`XdgActivation`): launch programs with a token so they can raise an existing window. `QMenu` actions need `watch()`; custom popups call `request()` before hiding. Create the instance at startup (binds asynchronously)
@@ -159,7 +155,7 @@ All in `library/` (except `panel-library`). They're linked into each plugin modu
 - **`clipboard`** (`clipboard_shared`) — `ClipboardItem` JSON codec and config keys (shared by `services-app`, the `clipboard` panel plugin, and `clipboard-settings`)
 - **`sessionenv`** — per-display activation-environment ownership marker (`$XDG_RUNTIME_DIR/forest-session-env.<display>`), atomic `~/.icons/default/index.theme` I/O, and live `XCURSOR_THEME`/`XCURSOR_SIZE` sync to D-Bus, systemd, and child launcher environments
 - **`gpumetrics`** — shared GPU discovery and telemetry helper (AMD `amdgpu` sysfs/hwmon, NVIDIA `dlopen`'d NVML, best-effort Intel `xe`/`i915` DRM queries + `fdinfo`, runtime-PM aware) used by `gpumonitor` and `vrammonitor`
-- **`panel-library`** (`panel/panel-library`) — shared widgets and interfaces for panel plugins (`panelpluginterface`, `panelbutton`, `popup`, `panelanchor`, `graphwidget`, `graphmonitor`)
+- **`panel-library`** (`panel/panel-library`) — shared widgets and interfaces for panel plugins (`PanelApplet`/`PanelAppletFactory`, `panelbutton`, `popup`, `panelanchor`, `graphwidget`, `graphmonitor`)
 
 Helper CMake functions in `cmake/ForestDeps.cmake` (`forest_add_app_plugin`, `forest_add_panel_applet`, `forest_add_settings_plugin`, `forest_add_applet_settings`, `forest_generate_wayland_protocol_client`) declare plugin modules and Wayland protocol bindings; internal libraries export `PUBLIC`/`INTERFACE` include directories so targets link them directly.
 

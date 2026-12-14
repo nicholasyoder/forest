@@ -1,6 +1,7 @@
 add_library(pluginutills STATIC
     pluginutills.cpp
     pluginutills.h
+    pluginloader.h
     app_plugin_interface.h
     settings_plugin_interface.h
 )

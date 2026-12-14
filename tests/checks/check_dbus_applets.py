@@ -11,6 +11,13 @@ ENDPOINT_RE = re.compile(
     r'inline\s+constexpr\s+Endpoint\s+(\w+)\s*\{\s*[^,]+,\s*"([^"]+)"\s*,\s*"([^"]+)"\s*\}'
 )
 CLASSINFO_RE = re.compile(r'Q_CLASSINFO\(\s*"D-Bus Interface"\s*,\s*"([^"]+)"\s*\)')
+PLUGIN_META_RE = re.compile(r"Q_PLUGIN_METADATA\(\s*IID\s+([^\s,)]+)")
+ALLOWED_PLUGIN_IIDS = {
+    "FOREST_APP_PLUGIN_IID",
+    "FOREST_SETTINGS_PLUGIN_IID",
+    "FOREST_PANEL_APPLET_FACTORY_IID",
+    "QPlatformThemeFactoryInterface_iid",
+}
 SETTINGS_PAGE_RE = re.compile(
     r"new\s+settings_page\s*\(\s*((?:QLatin1String|QStringLiteral)\s*\([^)]+\)|[^,)]+)"
 )
@@ -134,11 +141,24 @@ def check_panel_applets(repo: Path, errors: list[str]) -> None:
                 )
 
 
+def check_plugin_iids(repo: Path, errors: list[str]) -> None:
+    for path in list(repo.rglob("*.h")) + list(repo.rglob("*.cpp")):
+        if should_skip(repo, path):
+            continue
+        text = path.read_text(encoding="utf-8", errors="replace")
+        for iid in PLUGIN_META_RE.findall(text):
+            if iid not in ALLOWED_PLUGIN_IIDS:
+                errors.append(
+                    f"{path.relative_to(repo)}: Q_PLUGIN_METADATA uses non-interface IID {iid}"
+                )
+
+
 def main() -> int:
     repo = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else Path(__file__).resolve().parents[2]
     errors: list[str] = []
     check_dbus_endpoints(repo, errors)
     check_panel_applets(repo, errors)
+    check_plugin_iids(repo, errors)
 
     if errors:
         for err in errors:

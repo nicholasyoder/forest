@@ -12,20 +12,15 @@
 class trayicon;
 
 // StatusNotifierHost: renders the items registered with services-app's watcher.
-class systray : public QWidget, panelpluginterface
+class systray : public QWidget, public PanelApplet
 {
     Q_OBJECT
-    Q_PLUGIN_METADATA(IID "forest.panel.systray.plugin" FILE "systray.json")
-    Q_INTERFACES(panelpluginterface)
 
 public:
-    systray();
-    ~systray();
+    explicit systray(QWidget *parent = nullptr);
+    ~systray() override;
 
-    //begin plugininterface
-    void setupPlug(QBoxLayout *layout, QList<QAction*> itemlist);
-    void closePlug(){close(); deleteLater();}
-    //end plugininterface
+    QWidget *widget() override { return this; }
 
 private:
     void registerHost();
@@ -41,6 +36,18 @@ private:
     QHash<QString, trayicon*> tIcons;
     // registerHost() runs at setup and again when the watcher appears.
     bool hostRegistered = false;
+};
+
+class SystrayFactory : public QObject, public PanelAppletFactory
+{
+    Q_OBJECT
+    Q_PLUGIN_METADATA(IID FOREST_PANEL_APPLET_FACTORY_IID FILE "systray.json")
+    Q_INTERFACES(PanelAppletFactory)
+
+public:
+    PanelApplet *create(const PanelAppletContext &, QWidget *parent = nullptr) override {
+        return new systray(parent);
+    }
 };
 
 #endif // SYSTRAY_H

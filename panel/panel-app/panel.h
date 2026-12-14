@@ -3,9 +3,10 @@
 #ifndef PANEL_H
 #define PANEL_H
 
-#include <QAction>
 #include <QBoxLayout>
 #include <QFrame>
+#include <QList>
+#include <QMenu>
 #include <QSettings>
 #include <QtDBus>
 
@@ -13,6 +14,8 @@
 #include "panelpluginterface.h"
 #include "autohidemanager.h"
 #include "geometrymanager.h"
+
+class ToplevelTracker;
 
 class panelQFrame : public QFrame
 {
@@ -32,7 +35,7 @@ class panel : public QWidget, app_plugin_interface
 {
     Q_OBJECT
     Q_CLASSINFO("D-Bus Interface", "org.forest.panel")
-    Q_PLUGIN_METADATA(IID "forest.app.panel.plugin")
+    Q_PLUGIN_METADATA(IID FOREST_APP_PLUGIN_IID)
     Q_INTERFACES(app_plugin_interface)
 
 public:
@@ -40,7 +43,7 @@ public:
     ~panel();
 
     //begin pluginterface
-    void setupPlug();
+    void setupPlug() override;
     //end pluginterface
 
 public slots:
@@ -49,27 +52,39 @@ public slots:
     // settings_path is the applet's "settings" metadata, e.g. "desktop/panel/clock".
     Q_SCRIPTABLE void reloadappletsettings(const QString &settings_path);
 
+protected:
+    void mouseReleaseEvent(QMouseEvent *event) override;
+
 private slots:
     void showsettings();
     void update_panel_size();
 
 private:
+    struct LoadedApplet {
+        QString name;
+        QString id;
+        QString displayName;
+        QString settingsPath;
+        bool stretch = false;
+        PanelApplet *applet = nullptr;
+        QWidget *widget = nullptr;
+    };
+
     void loadsettings();
     void loadplugins();
-    void addplugin(QString path);
-
-    //put zeroes before single digit numbers
-    QString pnum(int number) {if(number<10) return "0"+QString::number(number); else return QString::number(number);}
+    void clear_applets();
+    void addplugin(const QString &name, const QString &instanceId);
+    const LoadedApplet *appletForWidget(const QWidget *widget) const;
+    void showContextMenu(QWidget *clicked);
 
     int numofstretchplugs = 0;
-    QAction *settingsaction = nullptr; // shared by every plugin's menu
-    QSettings *settings = new QSettings("Forest","Panel");
-    QBoxLayout *wlayout;
-    panelpluginterface *pluginterface;
-    QList<panelpluginterface*> pluglist;
-    QHash<QString, panelpluginterface*> settings_plugs; // settings path -> applet
-    AutoHideManager* autohide_manager = nullptr;
-    GeometryManager* geometry_manager = nullptr;
+    QSettings *settings = new QSettings("Forest", "Panel", this);
+    QBoxLayout *wlayout = nullptr;
+    QList<LoadedApplet> loaded_applets;
+    ToplevelTracker *toplevel_tracker = nullptr;
+    QMenu *context_menu = nullptr;
+    AutoHideManager *autohide_manager = nullptr;
+    GeometryManager *geometry_manager = nullptr;
     panelQFrame *pframe = nullptr;
 };
 

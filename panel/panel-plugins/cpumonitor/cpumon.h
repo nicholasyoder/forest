@@ -12,11 +12,9 @@ class CpuPopup;
 class cpumon : public GraphMonitor
 {
     Q_OBJECT
-    Q_PLUGIN_METADATA(IID "forest.panel.cpumonitor.plugin" FILE "cpumonitor.json")
-    Q_INTERFACES(panelpluginterface)
 
 public:
-    cpumon();
+    explicit cpumon(QWidget *parent = nullptr);
 
 protected:
     QList<QColor> loadSeriesSettings(const QSettings &settings) override;
@@ -35,6 +33,21 @@ private:
     CpuCounters prevTotal;
     QHash<int, CpuCounters> prevCores;
     CpuPopup *popupContent = nullptr;
+};
+
+class CpuMonitorFactory : public QObject, public PanelAppletFactory
+{
+    Q_OBJECT
+    Q_PLUGIN_METADATA(IID FOREST_PANEL_APPLET_FACTORY_IID FILE "cpumonitor.json")
+    Q_INTERFACES(PanelAppletFactory)
+
+public:
+    PanelApplet *create(const PanelAppletContext &, QWidget *parent = nullptr) override
+    {
+        auto *applet = new cpumon(parent);
+        applet->init();
+        return applet;
+    }
 };
 
 #endif // CPUMON_H

@@ -8,7 +8,6 @@
 #include <QSettings>
 #include <QDir>
 #include <QProcess>
-#include <QPluginLoader>
 #include <QIcon>
 #include <QtDBus>
 #include <QScreen>

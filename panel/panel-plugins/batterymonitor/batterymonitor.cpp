@@ -39,35 +39,8 @@ QString formatTooltipLine(const BatteryInfo &info, int index, int count) {
 
 } // namespace
 
-batterymonitor::batterymonitor() : panelbutton(Icon) {}
-
-batterymonitor::~batterymonitor() {
-    delete m_menu;
-    delete m_popup;
-}
-
-void batterymonitor::setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) {
-    layout->addWidget(this);
-
+batterymonitor::batterymonitor(QWidget *parent) : panelbutton(Icon, parent) {
     loadSettings();
-
-    m_menu = new QMenu;
-    m_menu->addActions(itemlist);
-
-    m_showPeripheralsAction = m_menu->addAction(tr("Show peripheral batteries"));
-    m_showPeripheralsAction->setCheckable(true);
-    m_showPeripheralsAction->setChecked(m_showPeripherals);
-    connect(m_showPeripheralsAction, &QAction::toggled, this, [this](bool checked) {
-        m_showPeripherals = checked;
-        QSettings s(QStringLiteral("Forest"), QStringLiteral("Forest"));
-        s.setValue(QLatin1String(batteryconfig::show_peripherals), m_showPeripherals);
-        if (!m_showPeripherals) {
-            for (const auto &state : std::as_const(m_peripheralAlerts))
-                closeNotification(state.notifId);
-            m_peripheralAlerts.clear();
-        }
-        onBackendChanged();
-    });
 
     m_content = new BatteryPopup;
     auto *popupLayout = new QVBoxLayout;
@@ -80,9 +53,6 @@ void batterymonitor::setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) {
     connect(m_criticalTimer, &QTimer::timeout, this, &batterymonitor::executeCriticalAction);
 
     connect(this, &panelbutton::leftclicked, this, &batterymonitor::togglePopup);
-    connect(this, &panelbutton::rightclicked, this, [this] {
-        popupMenuOnLauncher(m_menu, this, CenteredOnWidget);
-    });
 
     m_backend = new UPowerBackend(this);
     connect(m_backend, &UPowerBackend::changed, this, &batterymonitor::onBackendChanged);
@@ -90,12 +60,29 @@ void batterymonitor::setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) {
     m_backend->start();
 }
 
+batterymonitor::~batterymonitor() {
+    delete m_popup;
+}
+
+void batterymonitor::populateContextMenu(QMenu *menu, QWidget *) {
+    QAction *showPeripheralsAction = menu->addAction(tr("Show peripheral batteries"));
+    showPeripheralsAction->setCheckable(true);
+    showPeripheralsAction->setChecked(m_showPeripherals);
+    connect(showPeripheralsAction, &QAction::toggled, this, [this](bool checked) {
+        m_showPeripherals = checked;
+        QSettings s(QStringLiteral("Forest"), QStringLiteral("Forest"));
+        s.setValue(QLatin1String(batteryconfig::show_peripherals), m_showPeripherals);
+        if (!m_showPeripherals) {
+            for (const auto &state : std::as_const(m_peripheralAlerts))
+                closeNotification(state.notifId);
+            m_peripheralAlerts.clear();
+        }
+        onBackendChanged();
+    });
+}
+
 void batterymonitor::reloadSettings() {
     loadSettings();
-    if (m_showPeripheralsAction) {
-        const QSignalBlocker blocker(m_showPeripheralsAction);
-        m_showPeripheralsAction->setChecked(m_showPeripherals);
-    }
     if (!m_showPeripherals) {
         for (const auto &state : std::as_const(m_peripheralAlerts))
             closeNotification(state.notifId);

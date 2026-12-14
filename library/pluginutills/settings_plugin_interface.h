@@ -133,8 +133,10 @@ public:
     virtual QList<settings_page *> pages() = 0;
 };
 
+#define FOREST_SETTINGS_PLUGIN_IID "forest.settings.plugin.interface/2"
+
 QT_BEGIN_NAMESPACE
-Q_DECLARE_INTERFACE(settings_plugin_interface, "forest.settings.plugin.interface/2")
+Q_DECLARE_INTERFACE(settings_plugin_interface, FOREST_SETTINGS_PLUGIN_IID)
 QT_END_NAMESPACE
 
 #endif // SETTINGS_PLUGIN_INTERFACE_H

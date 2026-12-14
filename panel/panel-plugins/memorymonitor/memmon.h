@@ -10,11 +10,9 @@ class MemoryPopup;
 class memmon : public GraphMonitor
 {
     Q_OBJECT
-    Q_PLUGIN_METADATA(IID "forest.panel.memorymonitor.plugin" FILE "memorymonitor.json")
-    Q_INTERFACES(panelpluginterface)
 
 public:
-    memmon();
+    explicit memmon(QWidget *parent = nullptr);
 
 protected:
     QList<QColor> loadSeriesSettings(const QSettings &settings) override;
@@ -25,6 +23,21 @@ private:
     enum class SwapBehavior { Disabled, Combine, Separate };
     SwapBehavior swapbehavior = SwapBehavior::Combine;
     MemoryPopup *popupContent = nullptr;
+};
+
+class MemoryMonitorFactory : public QObject, public PanelAppletFactory
+{
+    Q_OBJECT
+    Q_PLUGIN_METADATA(IID FOREST_PANEL_APPLET_FACTORY_IID FILE "memorymonitor.json")
+    Q_INTERFACES(PanelAppletFactory)
+
+public:
+    PanelApplet *create(const PanelAppletContext &, QWidget *parent = nullptr) override
+    {
+        auto *applet = new memmon(parent);
+        applet->init();
+        return applet;
+    }
 };
 
 #endif // MEMMON_H

@@ -2,21 +2,33 @@
 
 #include "panel.h"
 
+#include <QAction>
+#include <QIcon>
 #include <QJsonObject>
+#include <QMouseEvent>
 
 #include "forestbus.h"
+#include "panelanchor.h"
 #include "panelconfig.h"
+#include "pluginloader.h"
+#include "topleveltracker.h"
 #include "xdgactivation.h"
 
 panel::panel(){}
 
-panel::~panel(){}
+panel::~panel(){
+    clear_applets();
+    delete context_menu;
+}
 
 void panel::setupPlug(){
     setAttribute(Qt::WA_TranslucentBackground);
     setWindowFlags(Qt::FramelessWindowHint);
 
     geometry_manager = new GeometryManager(this);
+    toplevel_tracker = new ToplevelTracker(this);
+    context_menu = new QMenu;
+    XdgActivation::instance();
 
     wlayout = new QHBoxLayout;
     wlayout->setContentsMargins(QMargins(0,0,0,0));
@@ -60,26 +72,33 @@ void panel::loadsettings(){
     if (autohide_manager)
         autohide_manager->set_delay(settings->value(panelconfig::autohide_delay, panelconfig::autohide_delay_default).toInt());
 
-    QString position = settings->value(panelconfig::position, panelconfig::position_default).toString().toLower();
-    geometry_manager->set_panel_position(position);
+    const QString position = settings->value(panelconfig::position, panelconfig::position_default).toString();
+    const Qt::Edge edge = panelconfig::edgeFromPosition(position);
+    const bool edgeChanged = (edge != geometry_manager->edge());
+    geometry_manager->set_panel_edge(edge);
     geometry_manager->update_geometry();
+
+    if (edgeChanged) {
+        const Qt::Orientation orientation = panelOrientation(edge);
+        for (const LoadedApplet &entry : std::as_const(loaded_applets)) {
+            if (entry.applet)
+                entry.applet->onPanelEdgeChanged(edge, orientation);
+        }
+    }
 }
 
 void panel::loadplugins(){
-    int sindex = 1;//for styling individual separators
+    int sindex = 1; // for styling individual separators
     for (const panelconfig::PluginEntry &entry : panelconfig::readPlugins(*settings)){
-        if (!entry.enabled)
-            continue;
-        if (entry.path == "separator"){
+        if (entry.name == QLatin1String(panelconfig::separator_name)){
             QFrame *sepframe = new QFrame;
             sepframe->setObjectName("panelSeparator");
             sepframe->setProperty("SeparatorIndex", sindex);
             wlayout->addWidget(sepframe);
             sindex++;
-            pluglist.append(nullptr);
         }
         else {
-            addplugin(entry.path);
+            addplugin(entry.name, entry.id);
         }
     }
 
@@ -87,71 +106,154 @@ void panel::loadplugins(){
         wlayout->addStretch(1);
 }
 
-void panel::reloadplugins(){
-    settings->sync();
-    foreach(panelpluginterface *plug, pluglist){
-        if (plug) plug->closePlug();
+void panel::clear_applets(){
+    for (const LoadedApplet &entry : std::as_const(loaded_applets)) {
+        if (entry.widget && wlayout)
+            wlayout->removeWidget(entry.widget);
+        delete entry.applet;
     }
-
-    pluglist.clear();
-    settings_plugs.clear();
+    loaded_applets.clear();
     numofstretchplugs = 0;
 
+    if (!wlayout)
+        return;
     QLayoutItem *child;
     while ((child = wlayout->takeAt(0)) != nullptr) {
-        delete child->widget(); // delete the widget
-        delete child;   // delete the layout item
+        delete child->widget();
+        delete child;
     }
+}
 
+void panel::reloadplugins(){
+    settings->sync();
+    clear_applets();
     loadplugins();
 }
 
-void panel::addplugin(QString path){
-    QPluginLoader *plugloader = new QPluginLoader(path);
-    if (plugloader->load()){
-        QObject *plugin = plugloader->instance();
-        if (plugin){
-            pluginterface = qobject_cast<panelpluginterface *>(plugin);
-            if (pluginterface){
-                pluglist.append(pluginterface);
-
-                QJsonObject info = plugloader->metaData().value("MetaData").toObject();
-                bool stretch = info.value("stretch").toBool();
-                if (stretch)
-                    numofstretchplugs++;
-
-                if (!settingsaction) {
-                    settingsaction = new QAction(QIcon::fromTheme("preferences-system"), "Panel Settings", this);
-                    connect(settingsaction, &QAction::triggered, this, &panel::showsettings);
-                    XdgActivation::instance()->watch(settingsaction);
-                }
-                QList<QAction*> actions = {settingsaction};
-                QString settings_path = info.value("settings").toString();
-                if (!settings_path.isEmpty()) {
-                    settings_plugs[settings_path] = pluginterface;
-                    // Parented to the applet so it goes when the applet does.
-                    QAction *appletaction = new QAction(QIcon::fromTheme("configure"), info.value("name").toString() + " Settings", plugin);
-                    connect(appletaction, &QAction::triggered, this, [settings_path]{
-                        XdgActivation::instance()->launch("forest-settings", {settings_path});
-                    });
-                    XdgActivation::instance()->watch(appletaction);
-                    QAction *separator = new QAction(plugin);
-                    separator->setSeparator(true);
-                    actions << separator << appletaction;
-                }
-                pluginterface->setupPlug(wlayout, actions);
-
-                if (stretch)
-                    wlayout->setStretch(wlayout->count()-1, 5);
-            }
-        }
+void panel::addplugin(const QString &name, const QString &instanceId){
+    const QString path = panelconfig::appletLibraryPath(name);
+    if (path.isEmpty()) {
+        qWarning() << "Invalid panel applet name:" << name;
+        return;
     }
-    else { qWarning() << "Panel plugin failed to load:" << path << plugloader->errorString(); }
+
+    QString err;
+    QJsonObject info;
+    PanelAppletFactory *factory = pluginloader::load<PanelAppletFactory>(
+        path, QLatin1String(FOREST_PANEL_APPLET_FACTORY_IID), &err, &info);
+    if (!factory) {
+        qWarning() << "Panel plugin failed to load:" << name << "(" << path << ")" << err;
+        return;
+    }
+
+    const Qt::Edge edge = geometry_manager ? geometry_manager->edge() : Qt::BottomEdge;
+    PanelAppletContext ctx;
+    ctx.instanceId = instanceId;
+    ctx.panelEdge = edge;
+    ctx.orientation = panelOrientation(edge);
+    ctx.toplevelTracker = toplevel_tracker;
+
+    PanelApplet *applet = factory->create(ctx, pframe);
+    if (!applet) {
+        qWarning() << "Panel applet factory returned null:" << name << instanceId;
+        return;
+    }
+    QWidget *w = applet->widget();
+    if (!w) {
+        qWarning() << "Panel applet returned null widget:" << name << instanceId;
+        delete applet;
+        return;
+    }
+
+    const bool stretch = info.value(QStringLiteral("stretch")).toBool();
+    if (stretch)
+        numofstretchplugs++;
+
+    wlayout->addWidget(w, stretch ? 5 : 0);
+
+    LoadedApplet entry;
+    entry.name = name;
+    entry.id = instanceId;
+    entry.displayName = info.value(QStringLiteral("name")).toString();
+    entry.settingsPath = info.value(QStringLiteral("settings")).toString();
+    entry.stretch = stretch;
+    entry.applet = applet;
+    entry.widget = w;
+    loaded_applets.append(std::move(entry));
 }
 
 void panel::reloadappletsettings(const QString &settings_path){
-    if (panelpluginterface *plug = settings_plugs.value(settings_path))
-        plug->reloadSettings();
+    for (const LoadedApplet &entry : std::as_const(loaded_applets)) {
+        if (entry.settingsPath == settings_path && entry.applet)
+            entry.applet->reloadSettings();
+    }
+}
+
+const panel::LoadedApplet *panel::appletForWidget(const QWidget *widget) const {
+    if (!widget)
+        return nullptr;
+    for (const LoadedApplet &entry : loaded_applets) {
+        if (entry.widget && (widget == entry.widget || entry.widget->isAncestorOf(widget)))
+            return &entry;
+    }
+    return nullptr;
+}
+
+void panel::mouseReleaseEvent(QMouseEvent *event){
+    if (event->button() == Qt::RightButton && rect().contains(event->position().toPoint())) {
+        showContextMenu(childAt(event->position().toPoint()));
+        event->accept();
+        return;
+    }
+    QWidget::mouseReleaseEvent(event);
+}
+
+void panel::showContextMenu(QWidget *clicked){
+    if (!context_menu || !pframe)
+        return;
+
+    const LoadedApplet *entry = appletForWidget(clicked);
+    QWidget *anchor = pframe;
+    PositionpPolicy policy = CenteredOnMouse;
+    if (entry && entry->applet && entry->widget) {
+        if (QWidget *customAnchor = entry->applet->contextMenuAnchor(clicked)) {
+            anchor = customAnchor;
+            policy = EdgeAlignedOnWidget;
+        } else if (entry->stretch) {
+            anchor = entry->widget;
+            policy = CenteredOnMouse;
+        } else {
+            anchor = entry->widget;
+            policy = CenteredOnWidget;
+        }
+    }
+
+    if (menuClosedByLauncherClick(context_menu, anchor))
+        return;
+
+    context_menu->clear();
+
+    QAction *panelSettings = context_menu->addAction(
+        QIcon::fromTheme(QStringLiteral("preferences-system")), tr("Panel Settings"),
+        this, &panel::showsettings);
+    XdgActivation::instance()->watch(panelSettings);
+
+    if (entry && !entry->settingsPath.isEmpty()) {
+        context_menu->addSeparator();
+        const QString settingsPath = entry->settingsPath;
+        QAction *appletSettings = context_menu->addAction(
+            QIcon::fromTheme(QStringLiteral("configure")),
+            entry->displayName + QStringLiteral(" Settings"),
+            this, [settingsPath] {
+                XdgActivation::instance()->launch(QStringLiteral("forest-settings"), {settingsPath});
+            });
+        XdgActivation::instance()->watch(appletSettings);
+    }
+
+    if (entry && entry->applet)
+        entry->applet->populateContextMenu(context_menu, clicked);
+
+    popupMenuOnLauncher(context_menu, anchor, policy);
 }
 
 void panel::update_panel_size() {

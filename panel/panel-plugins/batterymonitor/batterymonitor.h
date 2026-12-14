@@ -19,18 +19,16 @@ class QMenu;
 class UPowerBackend;
 struct BatteryInfo;
 
-class batterymonitor : public panelbutton, panelpluginterface {
+class batterymonitor : public panelbutton, public PanelApplet {
     Q_OBJECT
-    Q_PLUGIN_METADATA(IID "forest.panel.batterymonitor.plugin" FILE "batterymonitor.json")
-    Q_INTERFACES(panelpluginterface)
 
 public:
-    batterymonitor();
+    explicit batterymonitor(QWidget *parent = nullptr);
     ~batterymonitor() override;
 
-    void setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) override;
-    void closePlug() override { this->close(); deleteLater(); }
+    QWidget *widget() override { return this; }
     void reloadSettings() override;
+    void populateContextMenu(QMenu *menu, QWidget *target) override;
 
 protected:
     void changeEvent(QEvent *event) override;
@@ -52,8 +50,6 @@ private:
     void closeNotification(quint32 id);
 
     UPowerBackend *m_backend = nullptr;
-    QMenu *m_menu = nullptr;
-    QAction *m_showPeripheralsAction = nullptr;
     BatteryPopup *m_content = nullptr;
     popup *m_popup = nullptr;
     QTimer *m_criticalTimer = nullptr;
@@ -76,6 +72,17 @@ private:
     bool m_criticalNotified = false;
     quint32 m_sysNotificationId = 0;
     QHash<QString, PeripheralAlertState> m_peripheralAlerts;
+};
+
+class BatteryMonitorFactory : public QObject, public PanelAppletFactory {
+    Q_OBJECT
+    Q_PLUGIN_METADATA(IID FOREST_PANEL_APPLET_FACTORY_IID FILE "batterymonitor.json")
+    Q_INTERFACES(PanelAppletFactory)
+
+public:
+    PanelApplet *create(const PanelAppletContext &, QWidget *parent = nullptr) override {
+        return new batterymonitor(parent);
+    }
 };
 
 #endif // BATTERYMONITOR_H

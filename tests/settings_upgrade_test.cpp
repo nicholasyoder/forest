@@ -100,8 +100,12 @@ int main(int argc, char **argv) {
 
         writeFile(forestCfgDir + "/Panel.conf",
             "[plugins]\n"
+            "item-0001\\enabled=true\n"
             "item-0001\\path=seperator\n"
-            "item-0002\\path=/usr/lib/forest/panel/libclock.so\n");
+            "item-0002\\enabled=true\n"
+            "item-0002\\path=/usr/lib/forest/panel/libclock.so\n"
+            "item-0003\\enabled=false\n"
+            "item-0003\\path=/usr/lib/forest/panel/libgpumonitor.so\n");
 
         writeFile(forestCfgDir + "/Temperature Monitor.conf",
             "[General]\n"
@@ -173,13 +177,14 @@ int main(int argc, char **argv) {
         }
         EXPECT(foundLock, "0.9.0 added Meta+L lock hotkey and 0.11.1 converted it to LOGO+l");
 
-        // Panel.conf: 0.9.0 seperator -> separator; 0.10.1 /usr/lib/forest -> FOREST_LIB_DIR; 0.16.0 array.
+        // Panel.conf: 0.9.0 seperator -> separator; 0.16.0 array + applet names + ids, dropping disabled rows.
         QSettings panelConf("Forest", "Panel");
         const QList<panelconfig::PluginEntry> panelPlugs = panelconfig::readPlugins(panelConf);
-        EXPECT(panelPlugs.size() == 2, "0.16.0 migrated panel plugins count");
-        EXPECT(panelPlugs[0].path == "separator", "0.9.0 fixed separator spelling");
-        EXPECT(panelPlugs[1].path == QString(FOREST_LIB_DIR) + "/panel/libclock.so",
-            "0.10.1 migrated panel plugin libdir");
+        EXPECT(panelPlugs.size() == 2, "0.16.0 migrated enabled panel plugins count");
+        EXPECT(panelPlugs[0].name == "separator" && panelPlugs[0].id == "separator-1",
+            "0.9.0+0.16.0 migrated separator with id");
+        EXPECT(panelPlugs[1].name == "clock" && panelPlugs[1].id == "clock-1",
+            "0.16.0 migrated panel plugin path to applet name");
 
         // Temperature Monitor: 0.10.0 dropped legacy keys, kept unrelated user keys.
         QSettings sensorsConf("Forest", "Temperature Monitor");
@@ -242,7 +247,9 @@ int main(int argc, char **argv) {
             "plug-0000\\enabled=true\n"
             "plug-0000\\path=/usr/lib64/forest/panel/libmainmenu.so\n"
             "plug-0001\\enabled=false\n"
-            "plug-0001\\path=separator\n");
+            "plug-0001\\path=separator\n"
+            "plug-0002\\enabled=true\n"
+            "plug-0002\\path=separator\n");
 
         writeFile(forestCfgDir + "/Session.conf",
             "[General]\n"
@@ -273,9 +280,12 @@ int main(int argc, char **argv) {
 
         QSettings panelConf("Forest", "Panel");
         EXPECT(!panelConf.contains("plugins/plug-0000/path"), "0.16.0 removed legacy panel keys");
+        EXPECT(!panelConf.contains("plugins/1/path"), "0.16.0 replaced legacy panel paths with names");
         const QList<panelconfig::PluginEntry> plugins = panelconfig::readPlugins(panelConf);
-        EXPECT(plugins.size() == 2 && plugins[0].enabled && plugins[0].path == "/usr/lib64/forest/panel/libmainmenu.so"
-               && !plugins[1].enabled && plugins[1].path == "separator", "0.16.0 migrated panel plugins array");
+        EXPECT(plugins.size() == 2
+               && plugins[0].name == "mainmenu" && plugins[0].id == "mainmenu-1"
+               && plugins[1].name == "separator" && plugins[1].id == "separator-1",
+               "0.16.0 migrated enabled panel plugins to names and ids");
 
         QSettings sessionConf("Forest", "Session");
         EXPECT(!sessionConf.contains("Autostart/item-0001/command"), "0.16.0 removed legacy autostart keys");
@@ -303,6 +313,34 @@ int main(int argc, char **argv) {
         EXPECT(panelconfig::readPlugins(panelAfter).size() == 2, "0.16.0 panel migration is idempotent");
         EXPECT(sessionconfig::readAutostartCommands(sessionAfter).size() == 2, "0.16.0 autostart migration is idempotent");
         EXPECT(quicklaunchconfig::readLaunchers(qlAfter).size() == 2, "0.16.0 quicklaunch migration is idempotent");
+    }
+
+    // 6. Array-format Panel.conf with legacy path/enabled keys migrates cleanly to name/id.
+    {
+        QDir(cfgRoot.filePath("Forest")).removeRecursively();
+        writeDefaults(defaultsDir.path(), QStringLiteral("0.16.0"));
+        const QString forestCfgDir = cfgRoot.filePath("Forest");
+
+        writeFile(forestCfgDir + "/Forest.conf", "[General]\nversion=0.15.0\n");
+        writeFile(forestCfgDir + "/Panel.conf",
+            "[plugins]\n"
+            "1\\enabled=true\n"
+            "1\\path=/usr/lib64/forest/panel/libclock.so\n"
+            "2\\enabled=false\n"
+            "2\\path=/usr/lib64/forest/panel/libgpumonitor.so\n"
+            "3\\enabled=true\n"
+            "3\\path=/usr/lib64/forest/panel/libclock.so\n"
+            "size=3\n");
+
+        SettingsUpgradeManager mgr(nullptr, defaultsDir.path());
+        mgr.perform_upgrades();
+
+        QSettings panelConf("Forest", "Panel");
+        const QList<panelconfig::PluginEntry> plugins = panelconfig::readPlugins(panelConf);
+        EXPECT(plugins.size() == 2
+               && plugins[0].name == "clock" && plugins[0].id == "clock-1"
+               && plugins[1].name == "clock" && plugins[1].id == "clock-2",
+               "array-format legacy Panel.conf migrated with distinct instance ids");
     }
 
     return foresttest::finish("settings_upgrade");

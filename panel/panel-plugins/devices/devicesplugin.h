@@ -15,18 +15,16 @@ class QAction;
 class QDBusServiceWatcher;
 class QMenu;
 
-class DevicesPlugin : public panelbutton, public panelpluginterface {
+class DevicesPlugin : public panelbutton, public PanelApplet {
     Q_OBJECT
-    Q_PLUGIN_METADATA(IID "forest.panel.devices.plugin" FILE "devices.json")
-    Q_INTERFACES(panelpluginterface)
 
 public:
-    DevicesPlugin();
+    explicit DevicesPlugin(QWidget *parent = nullptr);
     ~DevicesPlugin() override;
 
-    void setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) override;
-    void closePlug() override { close(); deleteLater(); }
+    QWidget *widget() override { return this; }
     void reloadSettings() override;
+    void populateContextMenu(QMenu *menu, QWidget *target) override;
 
 protected:
     void changeEvent(QEvent *event) override;
@@ -49,12 +47,20 @@ private:
     bool m_hideWhenEmpty = false;
     bool m_showInternal = false;
 
-    QMenu *m_menu = nullptr;
-    QAction *m_hideEmptyAction = nullptr;
-    QAction *m_showInternalAction = nullptr;
     DevicesPopup *m_content = nullptr;
     popup *m_popup = nullptr;
     QDBusServiceWatcher *m_watcher = nullptr;
+};
+
+class DevicesFactory : public QObject, public PanelAppletFactory {
+    Q_OBJECT
+    Q_PLUGIN_METADATA(IID FOREST_PANEL_APPLET_FACTORY_IID FILE "devices.json")
+    Q_INTERFACES(PanelAppletFactory)
+
+public:
+    PanelApplet *create(const PanelAppletContext &, QWidget *parent = nullptr) override {
+        return new DevicesPlugin(parent);
+    }
 };
 
 #endif // DEVICESPLUGIN_H

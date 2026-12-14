@@ -4,7 +4,6 @@
 
 #include <QFileInfo>
 #include <QIcon>
-#include <QMenu>
 #include <QProcess>
 #include <QPushButton>
 #include <QSettings>
@@ -13,19 +12,22 @@
 
 #include "graphmonitorconfig.h"
 #include "colorconfig.h"
-#include "panelanchor.h"
 #include "popup.h"
 #include "xdgactivation.h"
 
-GraphMonitor::GraphMonitor(const QString &settingsApp) : settingsApp(settingsApp) {}
+GraphMonitor::GraphMonitor(const QString &settingsApp, QWidget *parent)
+    : panelbutton(Custom, parent), settingsApp(settingsApp) {}
 
 GraphMonitor::~GraphMonitor()
 {
-    delete pmenu;
+    if (refreshTimer)
+        refreshTimer->stop();
+    if (m_popup)
+        m_popup->closepopup();
     delete m_popup;
 }
 
-void GraphMonitor::setupPlug(QBoxLayout *layout, QList<QAction *> itemlist)
+void GraphMonitor::init()
 {
     XdgActivation::instance();
 
@@ -38,7 +40,6 @@ void GraphMonitor::setupPlug(QBoxLayout *layout, QList<QAction *> itemlist)
     vlayout->setContentsMargins(0, 0, 0, 0);
     vlayout->addWidget(gwidget);
     setLayout(vlayout);
-    layout->addWidget(this);
 
     if (QWidget *popupContent = createPopupContent()) {
         auto *popupLayout = new QVBoxLayout;
@@ -61,25 +62,9 @@ void GraphMonitor::setupPlug(QBoxLayout *layout, QList<QAction *> itemlist)
         m_popup = new popup(popupLayout, this, CenteredOnWidget);
     }
 
-    pmenu = new QMenu;
-    pmenu->addActions(itemlist);
-
     connect(this, &panelbutton::leftclicked, this, &GraphMonitor::onActivated);
-    connect(this, &panelbutton::rightclicked, this, [this] {
-        popupMenuOnLauncher(pmenu, this, CenteredOnWidget);
-    });
 
     loadSettings();
-}
-
-void GraphMonitor::closePlug()
-{
-    if (refreshTimer)
-        refreshTimer->stop();
-    if (m_popup)
-        m_popup->closepopup();
-    close();
-    deleteLater();
 }
 
 void GraphMonitor::reloadSettings()

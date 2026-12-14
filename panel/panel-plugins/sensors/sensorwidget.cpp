@@ -4,33 +4,60 @@
 #include "colorconfig.h"
 #include "sensorsconfig.h"
 #include "sensorspopup.h"
+
+#include <QPainter>
 #include <QSettings>
-#include <QGenericPlugin>
 
-SensorWidget::SensorWidget(){
-}
+class SensorTempLabel : public QLabel
+{
+public:
+    using QLabel::QLabel;
 
-void SensorWidget::setupPlug(QBoxLayout *layout, QList<QAction*> itemlist){
-    setText(QString());
+    void setTempState(double temp, int warning, int critical)
+    {
+        m_temp = temp;
+        m_warning = warning;
+        m_critical = critical;
+        update();
+    }
 
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        QPen pen(palette().color(QPalette::WindowText));
+        if (m_temp >= m_critical)
+            pen.setColor(Qt::red);
+        else if (m_temp >= m_warning)
+            pen.setColor(Qt::yellow);
+        painter.setPen(pen);
+        painter.drawText(0, 0, width(), height(), Qt::AlignCenter, text());
+    }
+
+private:
+    double m_temp = 0;
+    int m_warning = 0;
+    int m_critical = 0;
+};
+
+SensorWidget::SensorWidget(const PanelAppletContext &context, QWidget *parent)
+    : panelbutton(Custom, parent)
+{
     mSensors = new Sensors;
     mDetectedChips = mSensors->getDetectedChips();
-    // Bars run across the panel: vertical on a horizontal panel.
-    bool vertical_panel = layout->direction() == QBoxLayout::TopToBottom;
-    barorientation = vertical_panel ? Qt::Horizontal : Qt::Vertical;
-    pbutton = new panelbutton;
-    QHBoxLayout *hlayout = new QHBoxLayout;
-    hlayout->setContentsMargins(QMargins(0,0,0,0));
-    hlayout->addWidget(this);
 
-    bars = new QFrame;
-    bars->setObjectName("sensorBars");
-    barlayout = new QBoxLayout(vertical_panel ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight, bars);
-    if (vertical_panel) bars->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
-    else bars->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+    tempLabel = new SensorTempLabel(this);
+    tempLabel->setText(QString());
+
+    auto *hlayout = new QHBoxLayout(this);
+    hlayout->setContentsMargins(QMargins(0, 0, 0, 0));
+    hlayout->addWidget(tempLabel);
+
+    bars = new QFrame(this);
+    bars->setObjectName(QStringLiteral("sensorBars"));
+    barlayout = new QBoxLayout(QBoxLayout::LeftToRight, bars);
     hlayout->addWidget(bars);
-    pbutton->setLayout(hlayout);
-    layout->addWidget(pbutton);
+    applyBarOrientation(context.orientation);
 
     popupContent = new SensorsPopup;
     QList<SensorDescriptor> descriptors;
@@ -47,48 +74,52 @@ void SensorWidget::setupPlug(QBoxLayout *layout, QList<QAction*> itemlist){
     }
     popupContent->setSensors(descriptors);
 
-    QVBoxLayout *vlayout = new QVBoxLayout;
+    auto *vlayout = new QVBoxLayout;
     vlayout->setContentsMargins(0, 0, 0, 0);
     vlayout->addWidget(popupContent);
-    popupbox = new popup(vlayout, pbutton, CenteredOnWidget);
-    connect(pbutton, &panelbutton::leftclicked, this, &SensorWidget::togglePopup);
+    popupbox = new popup(vlayout, this, CenteredOnWidget);
+    connect(this, &panelbutton::leftclicked, this, &SensorWidget::togglePopup);
 
-    pmenu = new QMenu;
-    pmenu->addActions(itemlist);
-    connect(pbutton, &panelbutton::rightclicked, this, [this]{ popupMenuOnLauncher(pmenu, pbutton, CenteredOnWidget); });
-
-    timer=new QTimer(this);
+    timer = new QTimer(this);
     connect(timer, &QTimer::timeout, this, &SensorWidget::updateSensor);
 
     loadSettings();
 }
 
-void SensorWidget::closePlug(){
+SensorWidget::~SensorWidget()
+{
     if (timer)
         timer->stop();
     if (popupbox)
         popupbox->closepopup();
-    this->close();
-    deleteLater();
+    delete popupbox;
+    delete mSensors;
 }
 
-void SensorWidget::paintEvent(QPaintEvent *){
-    QPainter painter(this);
-    QPen pen(palette().color(QPalette::WindowText));
-    if (iconTemp >= criticaltemp)
-        pen.setColor(Qt::red);
-    else if (iconTemp >= warningtemp)
-        pen.setColor(Qt::yellow);
-
-    painter.setPen(pen);
-    painter.drawText(0,0,this->width(),this->height(), Qt::AlignCenter, this->text());
+void SensorWidget::applyBarOrientation(Qt::Orientation panelOrientation)
+{
+    // Bars run across the panel: vertical on a horizontal panel.
+    const bool vertical_panel = (panelOrientation == Qt::Vertical);
+    barorientation = vertical_panel ? Qt::Horizontal : Qt::Vertical;
+    barlayout->setDirection(vertical_panel ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    if (vertical_panel)
+        bars->setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    else
+        bars->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
 }
 
-void SensorWidget::loadSettings(){
+void SensorWidget::onPanelEdgeChanged(Qt::Edge, Qt::Orientation orientation)
+{
+    applyBarOrientation(orientation);
+    loadSettings();
+}
+
+void SensorWidget::loadSettings()
+{
     namespace cfg = sensorsconfig;
     timer->stop();
 
-    QSettings settings("Forest", "Temperature Monitor");
+    QSettings settings(QStringLiteral("Forest"), QStringLiteral("Temperature Monitor"));
     settings.sync();
     mTimeUpdat = qMax(1, settings.value(cfg::updateinterval, cfg::updateinterval_default).toInt()) * 1000;
     mFahrenheit = settings.value(cfg::fahrenheit, cfg::fahrenheit_default).toBool();
@@ -107,13 +138,15 @@ void SensorWidget::loadSettings(){
     if (popupContent)
         popupContent->configure(backcolor, maxtemp, warningtemp, criticaltemp, mFahrenheit, mTimeUpdat);
 
-    bool showbars = displaytype == cfg::display_bars;
-    setVisible(!showbars);
+    const bool showbars = (displaytype == cfg::display_bars);
+    tempLabel->setVisible(!showbars);
     bars->setVisible(showbars);
-    bars->setStyleSheet(QString("#sensorBars { background: %1; }").arg(backcolor.name(QColor::HexArgb)));
+    bars->setStyleSheet(QStringLiteral("#sensorBars { background: %1; }").arg(backcolor.name(QColor::HexArgb)));
     barlayout->setSpacing(barspacing);
-    if (barorientation == Qt::Vertical) barlayout->setContentsMargins(margin, 0, margin, 0);
-    else barlayout->setContentsMargins(0, margin, 0, margin);
+    if (barorientation == Qt::Vertical)
+        barlayout->setContentsMargins(margin, 0, margin, 0);
+    else
+        barlayout->setContentsMargins(0, margin, 0, margin);
     qDeleteAll(barlist); // rebuilt by updateSensor() with the new width
     barlist.clear();
 
@@ -122,12 +155,14 @@ void SensorWidget::loadSettings(){
     timer->start(mTimeUpdat);
 }
 
-QString SensorWidget::formatTemp(double celsius){
-    return mFahrenheit ? QString::number(int(celsius2fahrenheit(celsius))) + QChar(0x00B0) + "F"
-                       : QString::number(int(celsius)) + QChar(0x00B0) + "C";
+QString SensorWidget::formatTemp(double celsius)
+{
+    return mFahrenheit ? QString::number(int(celsius2fahrenheit(celsius))) + QChar(0x00B0) + QStringLiteral("F")
+                       : QString::number(int(celsius)) + QChar(0x00B0) + QStringLiteral("C");
 }
 
-void SensorWidget::togglePopup(){
+void SensorWidget::togglePopup()
+{
     if (!popupbox)
         return;
     if (popupbox->isVisible())
@@ -136,16 +171,17 @@ void SensorWidget::togglePopup(){
         popupbox->showpopup();
 }
 
-void SensorWidget::updateSensor(){
+void SensorWidget::updateSensor()
+{
     temps.clear();
 
     int index = -1;
     bool shownfound = false;
     bool anysensor = false;
 
-    for (unsigned int i = 0; i < mDetectedChips.size(); ++i){
-        const std::vector<Feature>& features = mDetectedChips[i].getFeatures();
-        for (unsigned int j = 0; j < features.size(); ++j){
+    for (unsigned int i = 0; i < mDetectedChips.size(); ++i) {
+        const std::vector<Feature> &features = mDetectedChips[i].getFeatures();
+        for (unsigned int j = 0; j < features.size(); ++j) {
             if (features[j].getType() != SENSORS_FEATURE_TEMP)
                 continue;
             index++;
@@ -160,35 +196,37 @@ void SensorWidget::updateSensor(){
                 temps.append(int(curTemp));
 
             // First sensor until the chosen one turns up.
-            if (index == 0 || (!shownfound && id == shownsensor)){
-                shownfound = id == shownsensor;
+            if (index == 0 || (!shownfound && id == shownsensor)) {
+                shownfound = (id == shownsensor);
                 iconTemp = curTemp;
             }
         }
     }
 
-    if (displaytype == sensorsconfig::display_bars){
-        if (barlist.size() != temps.size()){
+    if (displaytype == sensorsconfig::display_bars) {
+        if (barlist.size() != temps.size()) {
             qDeleteAll(barlist);
             barlist.clear();
-            for (int i = 0; i < temps.size(); ++i){
-                SensorBar *bar = new SensorBar(barorientation);
-                if (barorientation == Qt::Vertical) bar->setFixedWidth(barwidth);
-                else bar->setFixedHeight(barwidth);
+            for (int i = 0; i < temps.size(); ++i) {
+                auto *bar = new SensorBar(barorientation);
+                if (barorientation == Qt::Vertical)
+                    bar->setFixedWidth(barwidth);
+                else
+                    bar->setFixedHeight(barwidth);
                 barlayout->addWidget(bar);
                 barlist.append(bar);
             }
         }
         for (int i = 0; i < temps.size(); ++i)
             barlist[i]->setValue(double(temps[i]) / maxtemp);
-    }
-    else{
-        setText(anysensor ? formatTemp(iconTemp) : "N/A");
-        setFixedWidth(sizeHint().width());
-        update();
+    } else {
+        tempLabel->setText(anysensor ? formatTemp(iconTemp) : QStringLiteral("N/A"));
+        tempLabel->setFixedWidth(tempLabel->sizeHint().width());
+        tempLabel->setTempState(iconTemp, warningtemp, criticaltemp);
     }
 }
 
-double SensorWidget::celsius2fahrenheit(double celsius){
+double SensorWidget::celsius2fahrenheit(double celsius)
+{
     return 32 + 1.8 * celsius;
 }

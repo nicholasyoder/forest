@@ -14,11 +14,9 @@ class VramPopup;
 class vrammon : public GraphMonitor
 {
     Q_OBJECT
-    Q_PLUGIN_METADATA(IID "forest.panel.vrammonitor.plugin" FILE "vrammonitor.json")
-    Q_INTERFACES(panelpluginterface)
 
 public:
-    vrammon();
+    explicit vrammon(QWidget *parent = nullptr);
 
 protected:
     QList<QColor> loadSeriesSettings(const QSettings &settings) override;
@@ -32,6 +30,21 @@ private:
     QString resolvedDeviceId;
     std::optional<gpumetrics::GpuDevice> activeDevice;
     VramPopup *popupContent = nullptr;
+};
+
+class VramMonitorFactory : public QObject, public PanelAppletFactory
+{
+    Q_OBJECT
+    Q_PLUGIN_METADATA(IID FOREST_PANEL_APPLET_FACTORY_IID FILE "vrammonitor.json")
+    Q_INTERFACES(PanelAppletFactory)
+
+public:
+    PanelApplet *create(const PanelAppletContext &, QWidget *parent = nullptr) override
+    {
+        auto *applet = new vrammon(parent);
+        applet->init();
+        return applet;
+    }
 };
 
 #endif // VRAMMON_H

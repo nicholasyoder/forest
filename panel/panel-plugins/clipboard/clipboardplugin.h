@@ -9,31 +9,28 @@
 #include "popup.h"
 
 #include <QList>
+#include <QPointer>
 
+class ClipboardFactory;
 class ClipboardPopup;
-class QAction;
 class QDBusServiceWatcher;
 class QMenu;
 
-class ClipboardPlugin : public panelbutton, panelpluginterface {
+class ClipboardPlugin : public panelbutton, public PanelApplet {
     Q_OBJECT
-    Q_CLASSINFO("D-Bus Interface", "org.forest.panel.clipboard")
-    Q_PLUGIN_METADATA(IID "forest.panel.clipboard.plugin" FILE "clipboard.json")
-    Q_INTERFACES(panelpluginterface)
 
 public:
-    ClipboardPlugin();
+    explicit ClipboardPlugin(ClipboardFactory *factory, QWidget *parent = nullptr);
     ~ClipboardPlugin() override;
 
-    void setupPlug(QBoxLayout *layout, QList<QAction *> itemlist) override;
-    void closePlug() override { close(); deleteLater(); }
+    QWidget *widget() override { return this; }
     void reloadSettings() override;
+    void populateContextMenu(QMenu *menu, QWidget *target) override;
 
-public slots:
-    // D-Bus (hotkeys) passes an xdg-activation token for keyboard focus.
-    Q_SCRIPTABLE void toggle(const QString &activationToken = QString());
-    Q_SCRIPTABLE void show(const QString &activationToken = QString());
-    Q_SCRIPTABLE void hide();
+    bool isPopupVisible() const { return m_popup && m_popup->isVisible(); }
+    void toggle(const QString &activationToken = QString());
+    void show(const QString &activationToken = QString());
+    void hide();
 
 protected:
     void changeEvent(QEvent *event) override;
@@ -53,9 +50,7 @@ private:
     bool isAvailable() const { return m_dbusReachable && m_protocolAvailable; }
     void callService(const QString &method, const QVariantList &args = {});
 
-    QMenu *m_menu = nullptr;
-    QAction *m_pauseAction = nullptr;
-    QAction *m_clearAction = nullptr;
+    QPointer<ClipboardFactory> m_factory;
     ClipboardPopup *m_content = nullptr;
     popup *m_popup = nullptr;
     QDBusServiceWatcher *m_watcher = nullptr;
@@ -67,6 +62,31 @@ private:
     bool m_protocolAvailable = false;
     bool m_paused = false;
     bool m_hideWhenEmpty = clipboardconfig::hide_when_empty_default;
+};
+
+class ClipboardFactory : public QObject, public PanelAppletFactory {
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.forest.panel.clipboard")
+    Q_PLUGIN_METADATA(IID FOREST_PANEL_APPLET_FACTORY_IID FILE "clipboard.json")
+    Q_INTERFACES(PanelAppletFactory)
+
+public:
+    ~ClipboardFactory() override;
+
+    PanelApplet *create(const PanelAppletContext &context, QWidget *parent = nullptr) override;
+    void unregisterInstance(ClipboardPlugin *instance);
+
+public slots:
+    // D-Bus (hotkeys) passes an xdg-activation token for keyboard focus.
+    Q_SCRIPTABLE void toggle(const QString &activationToken = QString());
+    Q_SCRIPTABLE void show(const QString &activationToken = QString());
+    Q_SCRIPTABLE void hide();
+
+private:
+    void syncDbusRegistration();
+
+    QList<QPointer<ClipboardPlugin>> m_instances;
+    bool m_dbusRegistered = false;
 };
 
 #endif // CLIPBOARDPLUGIN_H

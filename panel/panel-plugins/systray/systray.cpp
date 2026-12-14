@@ -19,22 +19,11 @@ constexpr char kWatcherInterface[] = "org.kde.StatusNotifierWatcher";
 
 } // namespace
 
-systray::systray()
+systray::systray(QWidget *parent) : QWidget(parent)
 {
-}
-
-systray::~systray()
-{
-}
-
-void systray::setupPlug(QBoxLayout *layout, QList<QAction*> itemlist)
-{
-    Q_UNUSED(itemlist);
-
     mainLayout = new QHBoxLayout(this);
     mainLayout->setContentsMargins(QMargins(0,0,0,0));
     mainLayout->setSpacing(0);
-    layout->addWidget(this);
 
     // services-app (owns the watcher) may load after panel-app; retry when it appears.
     auto *watcherAppeared = new QDBusServiceWatcher(kWatcherService, QDBusConnection::sessionBus(),
@@ -43,6 +32,8 @@ void systray::setupPlug(QBoxLayout *layout, QList<QAction*> itemlist)
 
     registerHost();
 }
+
+systray::~systray() = default;
 
 void systray::registerHost()
 {

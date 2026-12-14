@@ -10,23 +10,8 @@
 
 #include <qt6xdg/XdgDirs>
 
-mainmenu::mainmenu() : panelbutton(Icon) {
-
-}
-
-mainmenu::~mainmenu(){
-    QDBusConnection::sessionBus().unregisterObject(QLatin1String(forestbus::mainmenu.path));
-    // appLdr first: its watcher would otherwise keep rescanning into a dead menu.
-    delete appLdr;
-    delete itemHandler;
-    delete pBox;
-    delete pMenu;
-    delete cMenu;
-}
-
-void mainmenu::setupPlug(QBoxLayout *layout, QList<QAction*> itemlist){
-    layout->addWidget(this);
-
+mainmenu::mainmenu(MainMenuFactory *factory, QWidget *parent)
+    : panelbutton(Icon, parent), m_factory(factory) {
     itemHandler = new itemhandler();
     connect(itemHandler, &itemhandler::categorySelect, this, &mainmenu::setCategory);
     connect(itemHandler, &itemhandler::appLaunch, this, &mainmenu::closemenu);
@@ -41,7 +26,7 @@ void mainmenu::setupPlug(QBoxLayout *layout, QList<QAction*> itemlist){
     // XDG data dirs, so Flatpak exports are included.
     QStringList dataDirs = XdgDirs::dataDirs();
     dataDirs.prepend(XdgDirs::dataHome());
-    foreach (const QString &d, dataDirs) {
+    for (const QString &d : std::as_const(dataDirs)) {
         QString apps = QDir::cleanPath(d) + "/applications/";
         if (QDir(apps).exists() && !watchedDirs.contains(apps))
             watchedDirs << apps;
@@ -50,15 +35,77 @@ void mainmenu::setupPlug(QBoxLayout *layout, QList<QAction*> itemlist){
     connect(appLdr, &apploader::appLoad, this, &mainmenu::reloadMenu);
     appLdr->load();
 
-    //popup menu~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    pMenu = new QMenu;
-    pMenu->addActions(itemlist);
-
     connect(this, &mainmenu::leftclicked, this, [this]{ showmenu(); });
-    connect(this, &mainmenu::rightclicked, this, [this]{ popupMenuOnLauncher(pMenu, this, CenteredOnWidget); });
+}
 
-    if (!QDBusConnection::sessionBus().registerObject(QLatin1String(forestbus::mainmenu.path), this, QDBusConnection::ExportScriptableSlots))
-        qCritical() << "Failed to register" << forestbus::mainmenu.path << "on DBus:" << QDBusConnection::sessionBus().lastError().message();
+mainmenu::~mainmenu(){
+    if (m_factory)
+        m_factory->unregisterInstance(this);
+    // appLdr first: its watcher would otherwise keep rescanning into a dead menu.
+    delete appLdr;
+    delete itemHandler;
+    delete pBox;
+    delete cMenu;
+}
+
+MainMenuFactory::~MainMenuFactory(){
+    if (m_dbusRegistered) {
+        QDBusConnection::sessionBus().unregisterObject(QLatin1String(forestbus::mainmenu.path));
+        m_dbusRegistered = false;
+    }
+}
+
+PanelApplet *MainMenuFactory::create(const PanelAppletContext &, QWidget *parent){
+    auto *applet = new mainmenu(this, parent);
+    m_instances.append(applet);
+    syncDbusRegistration();
+    return applet;
+}
+
+void MainMenuFactory::unregisterInstance(mainmenu *instance){
+    m_instances.removeAll(instance);
+    m_instances.removeAll(nullptr);
+    syncDbusRegistration();
+}
+
+void MainMenuFactory::syncDbusRegistration(){
+    const bool needObject = !m_instances.isEmpty();
+    if (needObject && !m_dbusRegistered) {
+        if (QDBusConnection::sessionBus().registerObject(
+                QLatin1String(forestbus::mainmenu.path), this, QDBusConnection::ExportScriptableSlots)) {
+            m_dbusRegistered = true;
+        } else {
+            qCritical() << "Failed to register" << forestbus::mainmenu.path
+                        << "on DBus:" << QDBusConnection::sessionBus().lastError().message();
+        }
+    } else if (!needObject && m_dbusRegistered) {
+        QDBusConnection::sessionBus().unregisterObject(QLatin1String(forestbus::mainmenu.path));
+        m_dbusRegistered = false;
+    }
+}
+
+void MainMenuFactory::togglemenu(const QString &activationToken){
+    bool anyOpen = false;
+    for (const QPointer<mainmenu> &inst : std::as_const(m_instances)) {
+        if (inst && inst->isMenuVisible()) {
+            inst->closemenu();
+            anyOpen = true;
+        }
+    }
+    if (!anyOpen)
+        showmenu(activationToken);
+}
+
+void MainMenuFactory::showmenu(const QString &activationToken){
+    if (mainmenu *target = pickPanelAppletTarget(m_instances))
+        target->showmenu(activationToken);
+}
+
+void MainMenuFactory::closemenu(){
+    for (const QPointer<mainmenu> &inst : std::as_const(m_instances)) {
+        if (inst)
+            inst->closemenu();
+    }
 }
 
 void mainmenu::togglemenu(const QString &activationToken){

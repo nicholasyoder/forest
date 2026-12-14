@@ -4,6 +4,7 @@
 
 #include "forestbus.h"
 #include "hotkeyconfig.h"
+#include "panelconfig.h"
 
 #include <QDir>
 #include <QStandardPaths>
@@ -325,6 +326,52 @@ static void migrate_group_list_to_array(QSettings &settings, const QString &grou
     settings.endArray();
 }
 
+static void migrate_panel_plugins_to_names(QSettings &panel_settings){
+    const int count = panel_settings.beginReadArray(QStringLiteral("plugins"));
+    bool hasLegacyPath = false;
+    for (int i = 0; i < count; ++i) {
+        panel_settings.setArrayIndex(i);
+        if (panel_settings.contains(QStringLiteral("path"))) {
+            hasLegacyPath = true;
+            break;
+        }
+    }
+    if (!hasLegacyPath) {
+        panel_settings.endArray();
+        return;
+    }
+
+    QList<panelconfig::PluginEntry> entries;
+    QSet<QString> usedIds;
+    for (int i = 0; i < count; ++i) {
+        panel_settings.setArrayIndex(i);
+        if (panel_settings.contains(QStringLiteral("path"))) {
+            if (!panel_settings.value(QStringLiteral("enabled"), false).toBool())
+                continue;
+            const QString name = panelconfig::appletNameFromLegacyPath(
+                panel_settings.value(QStringLiteral("path")).toString());
+            if (name.isEmpty())
+                continue;
+            const QString id = panelconfig::makeInstanceId(name, usedIds);
+            usedIds.insert(id);
+            entries.append({name, id});
+        } else {
+            const QString name = panel_settings.value(QStringLiteral("name")).toString().trimmed();
+            if (name.isEmpty())
+                continue;
+            QString id = panel_settings.value(QStringLiteral("id")).toString().trimmed();
+            if (id.isEmpty() || usedIds.contains(id))
+                id = panelconfig::makeInstanceId(name, usedIds);
+            usedIds.insert(id);
+            entries.append({name, id});
+        }
+    }
+    panel_settings.endArray();
+
+    panelconfig::writePlugins(panel_settings, entries);
+    panel_settings.sync();
+}
+
 void SettingsUpgradeManager::upgrade_0_16_0(){
     // Migrate hand-numbered item-NNNN / plug-NNNN / launch-NNNN lists to QSettings arrays.
     migrate_group_list_to_array(*settings, QStringLiteral("hotkeys"));
@@ -332,6 +379,7 @@ void SettingsUpgradeManager::upgrade_0_16_0(){
 
     QSettings panel_settings("Forest", "Panel");
     migrate_group_list_to_array(panel_settings, QStringLiteral("plugins"));
+    migrate_panel_plugins_to_names(panel_settings);
 
     QSettings session_settings("Forest", "Session");
     migrate_group_list_to_array(session_settings, QStringLiteral("Autostart"));

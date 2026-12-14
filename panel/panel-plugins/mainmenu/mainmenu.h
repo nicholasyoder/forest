@@ -3,39 +3,36 @@
 #ifndef MAINMENU_H
 #define MAINMENU_H
 
-#include <QStackedLayout>
-#include <QMenu>
 #include <QLineEdit>
-
-#include "panelpluginterface.h"
-#include "popup.h"
-#include "panelbutton.h"
-#include "menuitem.h"
-#include "menupage.h"
+#include <QList>
+#include <QPointer>
+#include <QStackedLayout>
 
 #include "apploader.h"
-#include "itemhandler.h"
 #include "contextmenu.h"
+#include "itemhandler.h"
+#include "menuitem.h"
+#include "menupage.h"
+#include "panelbutton.h"
+#include "panelpluginterface.h"
+#include "popup.h"
 
-class mainmenu : public panelbutton, panelpluginterface
+class MainMenuFactory;
+
+class mainmenu : public panelbutton, public PanelApplet
 {
     Q_OBJECT
-    Q_CLASSINFO("D-Bus Interface", "org.forest.panel.mainmenu")
-    Q_PLUGIN_METADATA(IID "forest.panel.mainmenu.plugin" FILE "mainmenu.json")
-    Q_INTERFACES(panelpluginterface)
 
 public:
-    mainmenu();
-    ~mainmenu();
+    explicit mainmenu(MainMenuFactory *factory, QWidget *parent = nullptr);
+    ~mainmenu() override;
 
-    void setupPlug(QBoxLayout *layout, QList<QAction*> itemlist);
-    void closePlug(){this->close(); deleteLater();}
+    QWidget *widget() override { return this; }
 
-public slots:
-    // D-Bus (hotkeys) passes an xdg-activation token for keyboard focus.
-    Q_SCRIPTABLE void togglemenu(const QString &activationToken = QString());
-    Q_SCRIPTABLE void showmenu(const QString &activationToken = QString());
-    Q_SCRIPTABLE void closemenu();
+    bool isMenuVisible() const { return pBox && pBox->isVisible(); }
+    void togglemenu(const QString &activationToken = QString());
+    void showmenu(const QString &activationToken = QString());
+    void closemenu();
 
 private slots:
     void loadSettings();
@@ -45,13 +42,13 @@ private slots:
     void search(QString text);
     void handleKeyPressed(QKeyEvent *event);
     void setCategory(int index);
-    void setAllowClose(){allowClose = true;}
+    void setAllowClose() { allowClose = true; }
 
 private:
-    QSettings *settings = new QSettings("Forest","Main Menu", this);
+    QPointer<MainMenuFactory> m_factory;
+    QSettings *settings = new QSettings("Forest", "Main Menu", this);
 
     popup *pBox = nullptr;
-    QMenu *pMenu = nullptr;
     contextmenu *cMenu = nullptr;
     QStackedLayout *pagesLayout = new QStackedLayout;
     QVBoxLayout *categoriesVLayout = new QVBoxLayout;
@@ -60,9 +57,34 @@ private:
     apploader *appLdr = nullptr;
     QHash<QUuid, int> catIndexList;
 
-    bool allowClose = false;//nasty hack to keep Ctrl+Esc from making the menu go away as soon as it's shown
-
+    bool allowClose = false; // keep Ctrl+Esc from closing the menu as soon as it's shown
     itemhandler *itemHandler = nullptr;
+};
+
+class MainMenuFactory : public QObject, public PanelAppletFactory
+{
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.forest.panel.mainmenu")
+    Q_PLUGIN_METADATA(IID FOREST_PANEL_APPLET_FACTORY_IID FILE "mainmenu.json")
+    Q_INTERFACES(PanelAppletFactory)
+
+public:
+    ~MainMenuFactory() override;
+
+    PanelApplet *create(const PanelAppletContext &context, QWidget *parent = nullptr) override;
+    void unregisterInstance(mainmenu *instance);
+
+public slots:
+    // D-Bus (hotkeys) passes an xdg-activation token for keyboard focus.
+    Q_SCRIPTABLE void togglemenu(const QString &activationToken = QString());
+    Q_SCRIPTABLE void showmenu(const QString &activationToken = QString());
+    Q_SCRIPTABLE void closemenu();
+
+private:
+    void syncDbusRegistration();
+
+    QList<QPointer<mainmenu>> m_instances;
+    bool m_dbusRegistered = false;
 };
 
 #endif // MAINMENU_H

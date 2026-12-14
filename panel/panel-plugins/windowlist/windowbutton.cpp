@@ -86,6 +86,7 @@ void windowbutton::mouseReleaseEvent(QMouseEvent *event){
         raise_w();
     }
     else if(event->button() == Qt::RightButton){
+        event->accept();
         pmenu->setMinimumWidth(width());
         popupMenuOnLauncher(pmenu, this, CenteredOnWidget);
     }

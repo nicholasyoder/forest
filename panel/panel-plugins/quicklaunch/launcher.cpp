@@ -31,10 +31,10 @@ void launcher::mouseReleaseEvent(QMouseEvent *event){
         dragged = false;
         emit movefinished();
     }
-    else if (event->button() == Qt::LeftButton)
+    else if (event->button() == Qt::LeftButton && rect().contains(event->position().toPoint()))
         emit leftclicked();
-    else if (event->button() == Qt::RightButton)
-        emit rightclicked(lnum);
+    else if (event->button() == Qt::RightButton && rect().contains(event->position().toPoint()))
+        event->ignore();
 
     emit mouseReleased(event);
 }

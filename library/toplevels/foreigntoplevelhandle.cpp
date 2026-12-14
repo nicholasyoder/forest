@@ -66,6 +66,7 @@ void ForeignToplevelHandle::zwlr_foreign_toplevel_handle_v1_state(wl_array *stat
 }
 
 void ForeignToplevelHandle::zwlr_foreign_toplevel_handle_v1_done(){
+    m_ready = true;
     emit changed(this);
 }
 

@@ -3,34 +3,31 @@
 #ifndef QUICKLAUNCH_H
 #define QUICKLAUNCH_H
 
-#include <QWidget>
-#include <QMenu>
+#include <QBoxLayout>
+#include <QList>
+#include <QPointer>
 #include <QSettings>
-#include <QHBoxLayout>
-#include <QGenericPlugin>
-#include <QtDBus>
+#include <QWidget>
 
 #include "launcher.h"
 #include "panelpluginterface.h"
-#include "panelanchor.h"
 
-class quicklaunch : public QWidget, panelpluginterface {
+class QuicklaunchFactory;
+
+class quicklaunch : public QWidget, public PanelApplet {
     Q_OBJECT
-    Q_CLASSINFO("D-Bus Interface", "org.forest.panel.quicklaunch")
-    Q_PLUGIN_METADATA(IID "forest.panel.quicklaunch.plugin" FILE "quicklaunch.json")
-    Q_INTERFACES(panelpluginterface)
 
 public:
-    quicklaunch(QWidget *parent = nullptr);
-    ~quicklaunch();
+    explicit quicklaunch(QuicklaunchFactory *factory, const PanelAppletContext &context,
+                         QWidget *parent = nullptr);
+    ~quicklaunch() override;
 
-    //begin plugininterface
-    void setupPlug(QBoxLayout *layout, QList<QAction*> itemlist) override;
-    void closePlug() override {this->close(); deleteLater();}
-    //end plugininterface
+    QWidget *widget() override { return this; }
+    void onPanelEdgeChanged(Qt::Edge edge, Qt::Orientation orientation) override;
+    void populateContextMenu(QMenu *menu, QWidget *target) override;
+    QWidget *contextMenuAnchor(QWidget *target) override;
 
 public slots:
-    Q_SCRIPTABLE void addlauncher(QString desktopfilepath);
     void reloadlaunchers();
     void movelauncher(launcher *l, bool up);
     void savelaunchermove();
@@ -39,18 +36,38 @@ protected:
     void dragEnterEvent(QDragEnterEvent *event) override;
     void dropEvent(QDropEvent *event) override;
 
-private slots:
+private:
     void loadlaunchers();
-    void showpopupmenu(int launchernum);
-    void removelauncher();
+    launcher *launcherForWidget(QWidget *target) const;
+    void removelauncher(launcher *target);
+
+    QPointer<QuicklaunchFactory> m_factory;
+    QList<launcher*> launcherlist;
+    QBoxLayout *basehlayout = nullptr;
+    QSettings *settings = nullptr;
+};
+
+class QuicklaunchFactory : public QObject, public PanelAppletFactory {
+    Q_OBJECT
+    Q_CLASSINFO("D-Bus Interface", "org.forest.panel.quicklaunch")
+    Q_PLUGIN_METADATA(IID FOREST_PANEL_APPLET_FACTORY_IID FILE "quicklaunch.json")
+    Q_INTERFACES(PanelAppletFactory)
+
+public:
+    ~QuicklaunchFactory() override;
+
+    PanelApplet *create(const PanelAppletContext &context, QWidget *parent = nullptr) override;
+    void unregisterInstance(quicklaunch *instance);
+    void notifyLaunchersChanged(quicklaunch *origin = nullptr);
+
+public slots:
+    Q_SCRIPTABLE void addlauncher(QString desktopfilepath);
 
 private:
-    QList<launcher*> launcherlist;
-    QHBoxLayout *basehlayout = new QHBoxLayout;
-    QBoxLayout *parentlayout;
-    QMenu *pmenu = nullptr;
-    int currentlauncher = 0;
-    QSettings *settings;
+    void syncDbusRegistration();
 
+    QList<QPointer<quicklaunch>> m_instances;
+    bool m_dbusRegistered = false;
 };
+
 #endif // QUICKLAUNCH_H
