@@ -118,5 +118,11 @@ rather than turning this file into a spec. Small fixes don't need a doc.
   remain (`forestStartupOverlay` in `notify.cpp` and `hotkeysChanged` inside
   `services.cpp`), so extraction to `forest-services` is straightforward if
   applet isolation becomes a priority.
+- **Drop Qt private APIs where possible.** Private-API users must be rebuilt
+  on every Qt minor bump (6.11 → 6.12 broke every binary). Check which
+  `QtWaylandClient`/`QtGui` private uses (wl_surface/wl_shm/wl_output access,
+  shell integration, Caps Lock state) have public `QNativeInterface` or
+  `QPlatformNativeInterface` replacements; the platform theme plugin will stay
+  private, so pin the RPM to the exact Qt build regardless.
 - **Fingerprint unlock (low priority).** Parallel password and `pam_fprintd`
   conversations so fingerprint wait doesn't block typing.
