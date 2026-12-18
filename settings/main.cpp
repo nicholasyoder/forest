@@ -11,6 +11,7 @@
 #include <QDebug>
 
 #include "fstyleloader.h"
+#include "menuanchor.h"
 
 int main(int argc, char *argv[])
 {
@@ -31,6 +32,7 @@ int main(int argc, char *argv[])
     }
 
     fstyleloader::apply("settings");
+    a.installEventFilter(new menuanchor::MenuFilter(&a));
 
     SettingsManager w;
     w.set_initial_path(path);

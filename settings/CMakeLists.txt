@@ -12,6 +12,7 @@ target_link_libraries(forest-settings PRIVATE
     flogger
     fstyleloader
     activation
+    menuanchor
     settings-widgets
     forestbus
 )
