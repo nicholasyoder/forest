@@ -1,13 +1,11 @@
 forest_add_panel_applet(mainmenu
     SOURCES
-        apploader.cpp
         contextmenu.cpp
         itemhandler.cpp
         mainmenu.cpp
         menuitem.cpp
         menupage.cpp
         propertieswidget.cpp
-        apploader.h
         contextmenu.h
         globals.h
         itemhandler.h
@@ -18,6 +16,7 @@ forest_add_panel_applet(mainmenu
         propertieswidget.ui
     LIBS
         Qt6Xdg
+        appindex
         forestbus
         fileops
 )

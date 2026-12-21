@@ -15,6 +15,7 @@
 #include "autohidemanager.h"
 #include "geometrymanager.h"
 
+class AppIndex;
 class ToplevelTracker;
 
 class panelQFrame : public QFrame
@@ -82,6 +83,7 @@ private:
     QBoxLayout *wlayout = nullptr;
     QList<LoadedApplet> loaded_applets;
     ToplevelTracker *toplevel_tracker = nullptr;
+    AppIndex *app_index = nullptr;
     QMenu *context_menu = nullptr;
     AutoHideManager *autohide_manager = nullptr;
     GeometryManager *geometry_manager = nullptr;

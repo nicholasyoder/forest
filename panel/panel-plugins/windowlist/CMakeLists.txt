@@ -3,15 +3,14 @@ forest_add_panel_applet(windowlist
         imagepopup.cpp
         windowbutton.cpp
         windowlist.cpp
-        iconresolver.cpp
         closebutton.h
         imagepopup.h
         windowbutton.h
         windowlist.h
-        iconresolver.h
         windowlistconfig.h
     LIBS
         toplevels
+        appindex
 )
 
 forest_add_applet_settings(windowlist

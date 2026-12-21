@@ -12,6 +12,7 @@ forest_add_app_plugin(panel-app
         panel-library
         screentracker
         toplevels
+        appindex
         LayerShellQt::Interface
         activation
 )

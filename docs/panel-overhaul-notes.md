@@ -8,35 +8,18 @@ Widgets + QSS and standard Wayland protocols.
 
 ## App index
 
-Code lives in `library/appindex`, but the instance is **owned by the panel
-host** and passed to applets through `PanelAppletContext`, like
-`ToplevelTracker`. Libraries are linked statically into each plugin module, so
-a library singleton would give `mainmenu` and `taskbar` separate catalogs and
-watchers. Sharing one gives zero per-window disk scans.
+`AppIndex` (`library/appindex`) is built: one entry per desktop file ID, kept
+current by watching, plus `app_id` matching. The instance is **owned by the
+panel host** and passed to applets through `PanelAppletContext`, like
+`ToplevelTracker`: libraries are linked statically into each plugin module, so
+a singleton would give each applet its own catalog and watchers.
 
-Ship the index and `app_id` matching first (all the taskbar needs); the main
-menu search rewrite (ranking, frecency, view, multi-source) is a separate PR.
+Remaining, as a separate PR, is the main menu search rewrite:
 
-- **Spec-compliant desktop-ID precedence:** Compute
-  `id = QDir(dir).relativeFilePath(path).replace('/', '-')` across
-  `QStandardPaths::standardLocations(ApplicationsLocation)` in priority order.
-  Insert `id` into `seen` **before** evaluating `Hidden`, `NoDisplay`,
-  `TryExec`, or `OnlyShowIn` so a user's local `Hidden=true` override actually
-  hides the system `.desktop` entry.
-- **Robust watching:** Debounce reloads with a 250 ms single-shot `QTimer`;
-  watch the nearest existing ancestor for XDG dirs that do not exist yet (e.g.
-  user Flatpak exports); watch subdirectories recursively and individual
-  `.desktop` files (in-place edits don't fire `directoryChanged`); track
-  canonical symlink targets for ostree/Flatpak atomic swaps with a 10 s retry
-  timer if `QFileSystemWatcher::addPaths()` rejects any paths.
 - **Precomputed, accent-forgiving 10-tier search:**
   - Normalize once at load: NFD accent-stripping with ASCII fast path,
     camelCase + punctuation word splitting, word initials (`vsc` → Visual
     Studio Code), and `GenericName`/`Keywords`/`Comment` word lists.
-  - Unwrap `Exec=` to a clean command name: skip `env` options/assignments,
-    `sh`/`bash` `-c`, `flatpak run [--command=]` (falling back to the last
-    dotted app-ID segment), `snap run` / `/snap/bin/`, and strip `.AppImage`
-    arch/version suffixes.
   - Rank cheapest checks first: (1) exact name → (2) name prefix → (3) name
     word prefix → (4) initials (len ≥ 2) → (5) command prefix → (6)
     name/command substring (len ≥ 3) → (7) `GenericName`/`Keywords` word
@@ -140,11 +123,10 @@ margins itself.
 - Regroup a window when its `app_id` changes: LibreOffice's differs between
   the Start Center and each app.
 - The protocol has no usage order, so track MRU from `activated` changes.
-- **`findDesktopId(appId)` cascade:** strip a trailing `.desktop`, then match
-  (1) exact ID (case-insensitive) → (2) `StartupWMClass` (case-insensitive) →
-  (3) last reverse-DNS segment (`org.kde.kate` ↔ `kate`) → (4) unwrapped
-  `Exec=` command name. Within a tier prefer visible (`!NoDisplay`) entries;
-  accept tiers 3 and 4 only when the match is unique.
+- **Matching windows to apps:** `AppIndex::findDesktopId()`. In order: desktop
+  ID, then `StartupWMClass` (visible entries first, so a visible WM class match
+  beats a `NoDisplay` ID), then last reverse-DNS segment, then command name.
+  The last two only when a single app matches.
 - **Pins** live in `Taskbar.conf`, shared by every taskbar instance: a desktop
   ID for installed apps, an absolute path for any other `.desktop` file.
 - **`library/toplevels` additions:** `parent`, plus
@@ -169,13 +151,12 @@ margins itself.
 
 ### Rollout
 
-1. App index and `app_id` matching.
-2. `taskbar` with the labelled layout, `windowlist`'s hover preview, the
+1. `taskbar` with the labelled layout, `windowlist`'s hover preview, the
    other-workspaces setting and all QSS states, added by hand in panel settings. `windowlist` stays the default.
-3. Grouped icons layout and preview strip.
-4. Badges and progress.
-5. Drag-hover raise and recent files.
-6. **Switch-over, once tested in daily use** (needs stages 1-2 only): the
+2. Grouped icons layout and preview strip.
+3. Badges and progress.
+4. Drag-hover raise and recent files.
+5. **Switch-over, once tested in daily use** (needs stage 1 only): the
    default `Panel.conf` uses `taskbar` with the default launchers pinned in it
    and no `quicklaunch`; a settings upgrade replaces `windowlist` with
    `taskbar` in place and carries its preview/width settings over, leaving any

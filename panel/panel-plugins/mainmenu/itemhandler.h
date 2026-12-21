@@ -4,6 +4,7 @@
 #define ITEMHANDLER_H
 
 #include <QObject>
+#include <QSettings>
 #include <QTimer>
 
 #include "menuitem.h"
@@ -11,7 +12,7 @@
 #include <QDebug>
 
 enum MOVE_DIRECTION { MOVE_UP, MOVE_DOWN, MOVE_RIGHT, MOVE_LEFT };
-enum ITEM_TYPE { CATEGORY, APP, SEARCH_APP, LEFT_PANE_APP };
+enum ITEM_TYPE { APP, SEARCH_APP, LEFT_PANE_APP };
 
 class itemhandler : public QObject
 {
@@ -22,9 +23,8 @@ public:
     QUuid default_item_id = QUuid::createUuid();
 
 public slots:
-    menuitem* newItem(QString data, ITEM_TYPE type = CATEGORY, int appPageIndex = 0);
     menuitem* newCategoryItem(QString category);
-    menuitem* newAppItem(QString path, bool searchitem = false);
+    menuitem* newAppItem(const XdgDesktopFile &app, ITEM_TYPE type = APP, int appPageIndex = 0);
     menuitem* item(QUuid uuid){return itemHash.value(uuid, nullptr);}
 
     void activateCurrentItem();
@@ -62,7 +62,7 @@ private:
     QHash<QUuid, menuitem*> itemHash;
     QHash<QUuid, XdgDesktopFile> appHash;
     QList<QUuid> catItems;
-    QHash<QString, QString> searchHash;
+    QHash<QString, XdgDesktopFile> searchHash;
     QList<QUuid> searchItems;
     QHash<QString, int> hitHash;
 

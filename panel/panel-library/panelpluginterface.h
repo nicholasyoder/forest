@@ -12,6 +12,7 @@
 #include <QString>
 #include <QWidget>
 
+class AppIndex;
 class QMenu;
 class ToplevelTracker;
 
@@ -23,6 +24,8 @@ struct PanelAppletContext
     Qt::Orientation orientation = Qt::Horizontal;
     // Host-owned; non-owning pointer shared by applets that track windows/workspaces.
     ToplevelTracker *toplevelTracker = nullptr;
+    // Host-owned index of installed applications.
+    AppIndex *appIndex = nullptr;
 };
 
 // One live instance of a panel applet, created per Panel.conf entry.

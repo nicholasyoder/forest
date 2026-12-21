@@ -2,7 +2,7 @@
 
 #include "windowbutton.h"
 
-#include "iconresolver.h"
+#include "appindex.h"
 
 struct MenuItem {
     QString text;
@@ -10,11 +10,12 @@ struct MenuItem {
     void (windowbutton::*slot)();
 };
 
-windowbutton::windowbutton(ForeignToplevelHandle *toplevelHandle, WorkspaceTracker *workspaceTracker)
-    : panelbutton(IconAndText), handle(toplevelHandle), workspaces(workspaceTracker){
+windowbutton::windowbutton(ForeignToplevelHandle *toplevelHandle, WorkspaceTracker *workspaceTracker,
+                           AppIndex *appIndex)
+    : panelbutton(IconAndText), handle(toplevelHandle), workspaces(workspaceTracker), apps(appIndex){
     m_appId = handle->appId();
     setText(handle->title());
-    setIcon(iconresolver::iconForAppId(m_appId));
+    updateIcon();
     setDown(handle->isActivated());
 
     pmenu = new QMenu;
@@ -44,9 +45,14 @@ void windowbutton::syncFromHandle(){
     setText(handle->title());
     if (handle->appId() != m_appId){
         m_appId = handle->appId();
-        setIcon(iconresolver::iconForAppId(m_appId));
+        updateIcon();
     }
     setDown(handle->isActivated());
+}
+
+void windowbutton::updateIcon(){
+    if (apps)
+        setIcon(apps->iconForAppId(m_appId));
 }
 
 void windowbutton::mousePressEvent(QMouseEvent *event){

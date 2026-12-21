@@ -21,29 +21,6 @@ itemhandler::itemhandler()
     settings->endGroup();
 }
 
-menuitem* itemhandler::newItem(QString data, ITEM_TYPE type, int appPageIndex){
-    menuitem *item = nullptr;
-    switch (type) {
-    case CATEGORY:
-        item = newCategoryItem(data);
-        leftPaneItems.append(item->uuid());
-        break;
-    case APP:
-        item = newAppItem(data);
-        rightPaneItems[appPageIndex].append(item->uuid());
-        break;
-    case SEARCH_APP:
-        item = newAppItem(data, true);
-        rightPaneItems[appPageIndex].append(item->uuid());
-        break;
-    case LEFT_PANE_APP:
-        item = newAppItem(data);
-        leftPaneItems.append(item->uuid());
-        break;
-    }
-    return item;
-}
-
 menuitem* itemhandler::newCategoryItem(QString category){
     QUuid uuid = QUuid::createUuid();
     menuitem* item = new menuitem(uuid, categoryIcon(category), category);
@@ -51,14 +28,12 @@ menuitem* itemhandler::newCategoryItem(QString category){
 
     itemHash[uuid] = item;
     catItems.append(uuid);
+    leftPaneItems.append(uuid);
 
     return item;
 }
 
-menuitem* itemhandler::newAppItem(QString path, bool searchitem){
-    XdgDesktopFile app;
-    app.load(path);
-
+menuitem* itemhandler::newAppItem(const XdgDesktopFile &app, ITEM_TYPE type, int appPageIndex){
     QUuid uuid = QUuid::createUuid();
     menuitem *item = new menuitem(uuid, app.icon(QIcon::fromTheme("application-x-executable")), app.name());
     connect(item, &menuitem::activated, this, &itemhandler::itemEvent);
@@ -66,10 +41,15 @@ menuitem* itemhandler::newAppItem(QString path, bool searchitem){
     itemHash[uuid] = item;
     appHash[uuid] = app;
 
-    if(searchitem)
+    if(type == SEARCH_APP)
         searchItems.append(uuid);
     else
-        searchHash[app.name()] = std::move(path);
+        searchHash[app.name()] = app;
+
+    if(type == LEFT_PANE_APP)
+        leftPaneItems.append(uuid);
+    else
+        rightPaneItems[appPageIndex].append(uuid);
 
     return item;
 }
@@ -285,7 +265,7 @@ QList<menuitem*> itemhandler::search(QString text){
             QStringList hitList = hitListMap[hitcounts[i]];
             hitList.sort(Qt::CaseInsensitive);
             foreach (QString key, hitList){
-                menuitem *item = newItem(searchHash[key], SEARCH_APP, currentStackIndex);
+                menuitem *item = newAppItem(searchHash[key], SEARCH_APP, currentStackIndex);
                 itemList.append(item);
                 item->setState(NORMAL);
             }
