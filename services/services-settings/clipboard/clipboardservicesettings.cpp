@@ -10,14 +10,7 @@
 #include <QSpinBox>
 
 ClipboardServiceSettings::ClipboardServiceSettings(QObject *parent) : QObject(parent) {
-    m_page = new settings_page(QLatin1String(clipboardconfig::service_settings_path),
-                               tr("Clipboard"),
-                               QStringLiteral("edit-paste"),
-                               10);
-    m_page->set_keywords({
-        QStringLiteral("clipboard"), QStringLiteral("history"), QStringLiteral("copy"),
-        QStringLiteral("paste"), QStringLiteral("images"), QStringLiteral("persist")
-    });
+    m_page = new settings_page(QLatin1String(clipboardconfig::service_settings_path));
 
     auto *binder = new SettingsBinder(QStringLiteral("Forest"),
                                       QLatin1String(clipboardconfig::settings_app),

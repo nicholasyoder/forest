@@ -1,0 +1,71 @@
+{
+    "pages": [
+        {
+            "path": "appearance/theme",
+            "name": "Theme",
+            "icon": "preferences-desktop-color",
+            "keywords": ["style", "colors", "colour", "accent", "highlight", "dark", "light", "look", "round", "circle", "icons", "icon", "undo"]
+        },
+        {
+            "path": "appearance/icons",
+            "name": "Icons",
+            "icon": "preferences-desktop-icons",
+            "order": 5,
+            "keywords": ["icon", "icons", "theme", "papirus", "adwaita", "breeze"]
+        },
+        {
+            "path": "appearance/fonts",
+            "name": "Fonts",
+            "icon": "preferences-desktop-font",
+            "order": 7,
+            "keywords": ["font", "fonts", "typeface", "typography", "text", "size", "monospace", "fixed", "terminal", "ui", "interface", "sans", "serif"]
+        },
+        {
+            "path": "appearance/lock-screen",
+            "name": "Login & Lock Wallpaper",
+            "icon": "system-lock-screen",
+            "order": 15,
+            "keywords": ["wallpaper", "background", "greeter", "lock", "lockscreen", "image", "photo", "picture", "fill", "fit", "stretch", "center", "solid", "color", "colour"]
+        },
+        {
+            "path": "appearance/cursor",
+            "name": "Cursor",
+            "icon": "preferences-desktop-mouse",
+            "order": 20,
+            "keywords": ["mouse", "pointer", "size"]
+        },
+        {
+            "path": "displays/displays",
+            "name": "Display Configuration",
+            "icon": "preferences-desktop-display",
+            "keywords": ["display", "configuration", "layout", "arrangement", "monitor", "screen", "resolution", "refresh", "scale", "rotation", "orientation", "profile", "primary", "identify", "brightness", "backlight"]
+        },
+        {
+            "path": "displays/night-light",
+            "name": "Night Light",
+            "icon": "preferences-desktop-display-color",
+            "order": 10,
+            "keywords": ["night", "light", "color", "colour", "temperature", "warm", "blue", "filter", "kelvin", "schedule", "screen", "display", "gamma", "tint"]
+        },
+        {
+            "path": "system/about",
+            "name": "About",
+            "icon": "help-about",
+            "keywords": ["system", "info", "version", "hardware", "computer", "ram", "gpu", "graphics", "disk", "storage"]
+        },
+        {
+            "path": "system/hardware",
+            "name": "Hardware",
+            "icon": "cpu",
+            "order": 10,
+            "keywords": ["system", "info", "machine", "computer", "vendor", "model", "motherboard", "board", "bios", "uefi", "firmware", "boot", "secure boot", "cpu", "processor", "cores", "threads", "frequency", "cache", "memory", "ram", "swap", "gpu", "graphics", "video", "vram", "driver", "storage", "disk", "drive", "ssd", "hdd", "nvme", "filesystem", "network", "ethernet", "wifi", "mac", "audio", "sound", "pci", "usb", "devices", "report", "diagnostic"]
+        },
+        {
+            "path": "system/mounts",
+            "name": "Mounts",
+            "icon": "drive-harddisk",
+            "order": 20,
+            "keywords": ["mounts", "mountpoint", "fstab", "drives", "disks", "usb", "removable", "storage", "remount", "login", "automount", "network", "shares", "smb", "samba", "sftp", "ssh", "sshfs", "fuse", "webdav", "dav", "ftp", "nfs", "gvfs", "devices"]
+        }
+    ]
+}

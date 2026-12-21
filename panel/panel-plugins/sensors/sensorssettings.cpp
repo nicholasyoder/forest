@@ -16,8 +16,7 @@ using namespace sensorsconfig;
 
 QList<settings_page*> SensorsSettings::pages()
 {
-    settings_page *page = new settings_page(path, "Sensor Monitor", "temperature-normal");
-    page->set_keywords({"temperature", "thermal", "cpu", "gpu", "lm-sensors", "celsius", "fahrenheit", "bars"});
+    settings_page *page = new settings_page(path);
 
     QList<QPair<QString, QString>> temp_sensors; // id, shown name
     Sensors sensors;

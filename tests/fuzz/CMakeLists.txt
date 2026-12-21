@@ -65,3 +65,11 @@ forest_add_fuzz_target(xcursor 5000
     LIBS
         Qt6::Core
 )
+
+forest_add_fuzz_target(menusearch 5000
+    SOURCES
+        ${CMAKE_SOURCE_DIR}/panel/panel-plugins/mainmenu/calculator.cpp
+        ${CMAKE_SOURCE_DIR}/panel/panel-plugins/mainmenu/searchmatch.cpp
+    LIBS
+        Qt6::Core
+)

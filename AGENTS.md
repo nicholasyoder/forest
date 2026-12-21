@@ -105,7 +105,7 @@ All menus are `QMenu`, styled by the theme's `QMenu` rules. Qt can't place popup
 
 ### Settings Plugins
 
-MODULE libs → `<libdir>/forest/settings/`, all loaded (no config entry). Each implements `settings_plugin_interface` (`library/pluginutills/settings_plugin_interface.h`), returning a flat list of `settings_page`s. A page's path (`desktop/panel`) places it: the first segment is a category ID from the table in `settings/settingsmanager.cpp`, the rest its parent page. Paths double as deep links (`forest-settings desktop/panel`). Pages load/save controls with `SettingsBinder` (`settings/widgets`) against keys + defaults from a shared `<component>config.h`; rows follow their control's `setVisible` / `setEnabled`.
+MODULE libs → `<libdir>/forest/settings/`, all loaded (no config entry). Each implements `settings_plugin_interface` (`library/pluginutills/settings_plugin_interface.h`), returning a flat list of `settings_page`s. Page titles, icons, order and search keywords live in the plugin's JSON metadata (`FILE "clocksettings.json"`, matched to `settings_page`s by path), so the main menu can search them without loading plugins. A page's path (`desktop/panel`) places it: the first segment is a category ID from the table in `library/pluginutills/settingspageinfo.h`, the rest its parent page. Paths double as deep links (`forest-settings desktop/panel`). Pages load/save controls with `SettingsBinder` (`settings/widgets`) against keys + defaults from a shared `<component>config.h`; rows follow their control's `setVisible` / `setEnabled`.
 
 ### Theming System
 
@@ -145,7 +145,7 @@ All in `library/` (except `panel-library`). They're linked into each plugin modu
 - **`menuanchor`** — xdg_positioner placement for `QMenu`s (see Menus above)
 - **`toplevels`** — wlr-foreign-toplevel, ext-foreign-toplevel-list and ext-workspace clients, `WorkspaceTracker` (ext-workspace + `org.biome.Workspaces`, keyed by workspace `id`), `ToplevelTracker` (open windows + which are on the active workspace), and `ToplevelCapture`/`ScreenGrab` (ext-image-copy-capture window and output capture)
 - **`activation`** — xdg-activation client (`XdgActivation`): launch programs with a token so they can raise an existing window. `QMenu` actions need `watch()`; custom popups call `request()` before hiding. Create the instance at startup (binds asynchronously)
-- **`appindex`** — `AppIndex`: installed apps keyed by desktop file ID (XDG precedence, debounced watching) and window `app_id` → desktop ID/icon matching; applets use the host-owned instance, never their own
+- **`appindex`** — `AppIndex`: installed apps keyed by desktop file ID (XDG precedence, debounced watching) and window `app_id` → desktop ID/icon matching; applets use the host-owned instance, never their own. `AppUsage`: launch frecency by desktop ID in `$XDG_STATE_HOME/forest/app-usage` (one instance per process, owned by the `mainmenu` factory)
 - **`outputs`** — wlr-output-management client (`OutputManager`), display profiles (`DisplayProfiles`, `Displays.conf`) and layout fixups; see `docs/development-notes.md` → Display settings
 - **`hotkeyconfig`** — parse/format of `[hotkeys]` `DBUS:` actions, plus the Hotkeys page's built-in actions
 - **`layeroverlay`** — solid-colour layer-shell overlays (startup black, locker/logout dim) without a `QWindow`

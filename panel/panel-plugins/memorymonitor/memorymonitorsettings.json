@@ -1,0 +1,10 @@
+{
+    "pages": [
+        {
+            "path": "desktop/panel/memorymonitor",
+            "name": "Memory Monitor",
+            "icon": "utilities-system-monitor",
+            "keywords": ["ram", "swap", "usage", "graph", "color"]
+        }
+    ]
+}

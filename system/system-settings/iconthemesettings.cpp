@@ -234,8 +234,7 @@ QIcon buildPreviewStrip(const QString &themeId, const QHash<QString, ThemeMeta> 
 
 IconThemeSettings::IconThemeSettings()
 {
-    settings_item = new settings_page("appearance/icons", "Icons", "preferences-desktop-icons", 5);
-    settings_item->set_keywords({"icon", "icons", "theme", "papirus", "adwaita", "breeze"});
+    settings_item = new settings_page("appearance/icons");
     connect(settings_item, &settings_category::opened, this, &IconThemeSettings::load_icon_themes);
 
     icon_theme_list = new ListWidget();

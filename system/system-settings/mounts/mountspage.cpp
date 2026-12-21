@@ -108,19 +108,7 @@ QPushButton *makeIconButton(const QStringList &icons, const QString &tooltip, QW
 } // namespace
 
 MountsPage::MountsPage() {
-    m_page = new settings_page(QLatin1String(mounts::settings_path), tr("Mounts"),
-                               QStringLiteral("drive-harddisk"), 20);
-    m_page->set_keywords({
-        QStringLiteral("mounts"), QStringLiteral("mountpoint"), QStringLiteral("fstab"),
-        QStringLiteral("drives"), QStringLiteral("disks"), QStringLiteral("usb"),
-        QStringLiteral("removable"), QStringLiteral("storage"), QStringLiteral("remount"),
-        QStringLiteral("login"), QStringLiteral("automount"), QStringLiteral("network"),
-        QStringLiteral("shares"), QStringLiteral("smb"), QStringLiteral("samba"),
-        QStringLiteral("sftp"), QStringLiteral("ssh"), QStringLiteral("sshfs"),
-        QStringLiteral("fuse"), QStringLiteral("webdav"), QStringLiteral("dav"),
-        QStringLiteral("ftp"), QStringLiteral("nfs"), QStringLiteral("gvfs"),
-        QStringLiteral("devices")
-    });
+    m_page = new settings_page(QLatin1String(mounts::settings_path));
 
     m_serviceBanner = new QLabel(tr("Mounts service is not running. Start the Forest shell to manage drives and network shares."));
     m_serviceBanner->setObjectName(QStringLiteral("displaysErrorLabel"));

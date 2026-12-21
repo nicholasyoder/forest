@@ -93,11 +93,7 @@ QString formatSpecLabel(const foresttheme::FontSpec &spec)
 
 FontSettings::FontSettings()
 {
-    settings_item = new settings_page("appearance/fonts", tr("Fonts"), "preferences-desktop-font", 7);
-    settings_item->set_keywords({
-        "font", "fonts", "typeface", "typography", "text", "size",
-        "monospace", "fixed", "terminal", "ui", "interface", "sans", "serif"
-    });
+    settings_item = new settings_page("appearance/fonts");
     connect(settings_item, &settings_category::opened, this, &FontSettings::load_fonts);
 
     auto *fonts_group = new settings_widget_group(tr("Fonts"));

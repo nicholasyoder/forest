@@ -4,6 +4,7 @@ add_library(pluginutills STATIC
     pluginloader.h
     app_plugin_interface.h
     settings_plugin_interface.h
+    settingspageinfo.h
 )
 
 set_target_properties(pluginutills PROPERTIES POSITION_INDEPENDENT_CODE ON)

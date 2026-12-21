@@ -140,21 +140,6 @@ private:
     std::function<void()> visibility_changed;
 };
 
-struct category_info { QString id, title, icon; };
-
-// Tree order. Plugins only name the ID; unknown IDs land in "other".
-const QList<category_info> categories = {
-    {"system", "System", "computer"},
-    {"appearance", "Appearance", "preferences-desktop-theme"},
-    {"desktop", "Desktop & Panel", "preferences-desktop"},
-    {"displays", "Displays", "preferences-desktop-display"},
-    {"input", "Input & Hotkeys", "preferences-desktop-keyboard"},
-    {"notifications", "Notifications", "preferences-desktop-notifications"},
-    {"power", "Power & Lock", "system-lock-screen"},
-    {"session", "Session & Startup", "preferences-system-session"},
-    {"other", "Other", "preferences-other"},
-};
-
 }
 
 // Keeps rows whose search text contains every query word; ancestors of matches stay via recursive filtering.
@@ -340,14 +325,22 @@ void SettingsManager::load_plugins(){
     QDir dir(plugin_dir);
     for (const QString &file : dir.entryList({"*.so"}, QDir::Files, QDir::Name)) {
         QString err;
+        QJsonObject metadata;
         settings_plugin_interface *plugin = pluginloader::load<settings_plugin_interface>(
-            dir.filePath(file), QLatin1String(FOREST_SETTINGS_PLUGIN_IID), &err);
+            dir.filePath(file), QLatin1String(FOREST_SETTINGS_PLUGIN_IID), &err, &metadata);
         if (!plugin) {
             qWarning() << "Not a settings plugin:" << file << err;
             continue;
         }
+        const QList<settings_page_info> infos = settingspages::fromMetadata(metadata);
         foreach (settings_page *page, plugin->pages()) {
             if (!page) continue;
+            const auto info = std::find_if(infos.cbegin(), infos.cend(),
+                [page](const settings_page_info &i){ return i.path == page->path(); });
+            if (info != infos.cend())
+                page->set_info(*info);
+            else
+                qWarning() << "No metadata for settings page" << page->path() << "in" << file;
             if (page_hash.contains(page->id())) continue;
             pages.append(page);
             page_hash[page->id()] = page;
@@ -369,7 +362,7 @@ void SettingsManager::build_tree(){
         return a->name().localeAwareCompare(b->name()) < 0;
     });
 
-    foreach (const category_info &cat, categories) {
+    foreach (const settings_category_info &cat, settingspages::categories()) {
         QStandardItem *item = new QStandardItem(QIcon::fromTheme(cat.icon), cat.title);
         model->appendRow(item);
         path_items[cat.id] = item;

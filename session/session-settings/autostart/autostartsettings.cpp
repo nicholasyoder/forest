@@ -68,8 +68,7 @@ void AutostartListWidget::appendRow(const QString &command, bool focus) {
 }
 
 AutostartSettings::AutostartSettings() {
-    settings_item = new settings_page("session/autostart", "Autostart", "preferences-system-session");
-    settings_item->set_keywords({"startup", "login", "xdg", "session", "applications", "apps", "programs", "launch"});
+    settings_item = new settings_page("session/autostart");
 
     binder = new SettingsBinder("Forest", "Session", QString(), this);
     connect(settings_item, &settings_category::opened, binder, &SettingsBinder::load);

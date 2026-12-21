@@ -218,13 +218,7 @@ bool AppletDelegate::helpEvent(QHelpEvent *event, QAbstractItemView *view,
 
 QList<settings_page*> PanelSettings::pages()
 {
-    panel_page = new settings_page(QStringLiteral("desktop/panel"), QStringLiteral("Panel"),
-                                   QStringLiteral("preferences-desktop"), 20);
-    panel_page->set_keywords({
-        QStringLiteral("taskbar"), QStringLiteral("applets"), QStringLiteral("plugins"),
-        QStringLiteral("widgets"), QStringLiteral("position"), QStringLiteral("autohide"),
-        QStringLiteral("top"), QStringLiteral("bottom"),
-    });
+    panel_page = new settings_page(QStringLiteral("desktop/panel"));
 
     auto *binder = new SettingsBinder(QStringLiteral("Forest"), QStringLiteral("Panel"), QString(), this);
     binder->set_callback([] { forestbus::callAsync(forestbus::panel, QStringLiteral("reloadsettings")); });

@@ -21,6 +21,7 @@ struct AppEntry
     QString name;           // localized
     QString command;        // see appindex::commandName()
     QString startupWmClass;
+    QString label;          // tells visible apps with the same name apart; usually empty
     bool visible = false;   // belongs in menus (NoDisplay, OnlyShowIn, TryExec, ...)
     XdgDesktopFile file;    // implicitly shared
 };
@@ -56,6 +57,7 @@ private slots:
 
 private:
     void load();
+    void labelDuplicateNames();
     void scanDir(const QString &dir, QSet<QString> &visited, QStringList &files);
     void watch(const QStringList &paths);
 

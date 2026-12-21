@@ -42,8 +42,7 @@ void populateGpuCombo(QComboBox *combo)
 
 QList<settings_page *> VramMonitorSettings::pages()
 {
-    settings_page *page = new settings_page(path, "VRAM Monitor", "utilities-system-monitor");
-    page->set_keywords({"vram", "gpu", "memory", "graphics", "gtt", "usage", "graph", "color"});
+    settings_page *page = new settings_page(path);
 
     SettingsBinder *binder = SettingsBinder::for_applet(settings_app, path, this);
 

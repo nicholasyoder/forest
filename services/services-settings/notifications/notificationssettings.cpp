@@ -23,8 +23,7 @@ QSpinBox *spin(const QString &suffix, int max){
 }
 
 NotificationsSettings::NotificationsSettings(){
-    settings_item = new settings_page("notifications/notifications", "Notifications", "preferences-desktop-notifications");
-    settings_item->set_keywords({"popups", "timeout", "alerts", "position", "corner"});
+    settings_item = new settings_page("notifications/notifications");
 
     // Popups read these when shown; nothing to reload.
     SettingsBinder *binder = new SettingsBinder("Forest", "Forest", notificationsconfig::group, this);

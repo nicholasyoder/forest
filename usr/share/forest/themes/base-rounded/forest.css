@@ -10,7 +10,7 @@
     border-radius: 5px;
 }
 
-#mainMenuItem {
+#mainMenuList::item, #mainMenuCategories::item {
     border-radius: 3px;
 }
 

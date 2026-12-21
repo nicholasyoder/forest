@@ -1,0 +1,10 @@
+{
+    "pages": [
+        {
+            "path": "power/lockscreen",
+            "name": "Lock Screen",
+            "icon": "system-lock-screen",
+            "keywords": ["idle", "timeout", "blank", "screen", "sleep", "suspend", "dim"]
+        }
+    ]
+}

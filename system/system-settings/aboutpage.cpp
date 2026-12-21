@@ -11,8 +11,7 @@
 #include <QVBoxLayout>
 
 AboutPage::AboutPage(){
-    settings_item = new settings_page("system/about", "About", "help-about", 0);
-    settings_item->set_keywords({"system", "info", "version", "hardware", "computer", "ram", "gpu", "graphics", "disk", "storage"});
+    settings_item = new settings_page("system/about");
     connect(settings_item, &settings_category::opened, this, &AboutPage::load_about_data);
 
     QFrame *logo_base = new QFrame;

@@ -3,6 +3,7 @@
 #include "test.h"
 
 #include "appindex.h"
+#include "appusage.h"
 #include "execcommand.h"
 
 #include <QCoreApplication>
@@ -116,6 +117,66 @@ void testAppIdMatching()
     EXPECT(index.findDesktopId("").isEmpty() && index.findDesktopId(".desktop").isEmpty(), "empty app_id");
 }
 
+void testDuplicateNames()
+{
+    QTemporaryDir tmp;
+    const QString dir = tmp.path();
+    const auto label = [](AppIndex &index, const char *id) { return index.app(id)->label; };
+    writeEntry(dir + "/firefox.desktop", "Firefox", "GenericName=Browser\n");
+    writeEntry(dir + "/org.firefox.desktop", "FireFox", "GenericName=Browser\nX-Flatpak=org.firefox\n");
+    writeEntry(dir + "/view.desktop", "Viewer", "GenericName=Images\n");
+    writeEntry(dir + "/view2.desktop", "Viewer", "GenericName=Documents\n");
+    writeEntry(dir + "/run1.desktop", "Run", {}, "one");
+    writeEntry(dir + "/run2.desktop", "Run", {}, "two");
+    writeEntry(dir + "/same1.desktop", "Same");
+    writeEntry(dir + "/same2.desktop", "Same");
+    writeEntry(dir + "/alone.desktop", "Alone", "GenericName=Unneeded\n");
+    writeEntry(dir + "/alone-hidden.desktop", "Alone", "NoDisplay=true\n");
+
+    AppIndex index({dir});
+    EXPECT(label(index, "firefox.desktop").isEmpty() && label(index, "org.firefox.desktop") == "Flatpak", "by origin");
+    EXPECT(label(index, "view.desktop") == "Images" && label(index, "view2.desktop") == "Documents", "by generic name");
+    EXPECT(label(index, "run1.desktop") == "one" && label(index, "run2.desktop") == "two", "by command");
+    EXPECT(label(index, "same1.desktop") == "same1" && label(index, "same2.desktop") == "same2", "by desktop ID");
+    EXPECT(label(index, "alone.desktop").isEmpty(), "hidden namesake doesn't count");
+}
+
+void testUsage()
+{
+    QTemporaryDir tmp;
+    const QString path = tmp.filePath("state/app-usage");
+    const QDateTime start = QDateTime::fromSecsSinceEpoch(1'800'000'000);
+    {
+        AppUsage usage(path);
+        EXPECT(usage.rank("none") < -1e300, "unused app ranks last");
+        for (int i = 0; i < 5; ++i)
+            usage.recordLaunch("often", start);
+        usage.recordLaunch("once", start.addDays(1));
+        EXPECT(usage.rank("often") > usage.rank("once"), "frequent beats slightly newer");
+        usage.recordLaunch("recent", start.addDays(60));
+        EXPECT(usage.rank("recent") > usage.rank("often"), "recent beats long unused");
+        usage.setScore("half", 2, start);
+        usage.setScore("whole", 1, start.addDays(14));
+        EXPECT(qAbs(usage.rank("half") - usage.rank("whole")) < 1e-6, "two-week half-life");
+        usage.recordLaunch("recent", start); // clock went back
+        EXPECT(usage.rank("recent") > usage.rank("once"), "clock change tolerated");
+    }
+    AppUsage saved(path);
+    EXPECT(saved.contains("often") && saved.rank("often") > saved.rank("once"), "saved and loaded");
+    saved.prune({"often"}, start.addDays(62));
+    EXPECT(saved.contains("often") && !saved.contains("once"), "old uninstalled app forgotten");
+    saved.recordLaunch("new", start.addDays(61));
+    saved.prune({}, start.addDays(62));
+    EXPECT(saved.contains("new"), "recently used app kept though missing");
+
+    QFile broken(tmp.filePath("broken"));
+    EXPECT(broken.open(QIODevice::WriteOnly), "broken file writable");
+    broken.write(R"({"a": 1, "b": {"score": -1}, "c": {"score": "x"}, "d")");
+    broken.close();
+    AppUsage recovered(broken.fileName());
+    EXPECT(!recovered.contains("a") && !recovered.contains("b"), "corrupt file ignored");
+}
+
 void testWatching()
 {
     QTemporaryDir tmp;
@@ -160,6 +221,8 @@ int main(int argc, char **argv)
     testCommandName();
     testPrecedence();
     testAppIdMatching();
+    testDuplicateNames();
+    testUsage();
     testWatching();
     return foresttest::finish("appindex");
 }

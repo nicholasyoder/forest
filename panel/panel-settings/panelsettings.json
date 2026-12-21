@@ -1,0 +1,11 @@
+{
+    "pages": [
+        {
+            "path": "desktop/panel",
+            "name": "Panel",
+            "icon": "preferences-desktop",
+            "order": 20,
+            "keywords": ["taskbar", "applets", "plugins", "widgets", "position", "autohide", "top", "bottom"]
+        }
+    ]
+}

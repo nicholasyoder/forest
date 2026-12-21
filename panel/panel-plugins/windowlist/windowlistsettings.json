@@ -1,0 +1,10 @@
+{
+    "pages": [
+        {
+            "path": "desktop/panel/windowlist",
+            "name": "Window List",
+            "icon": "preferences-system-windows",
+            "keywords": ["taskbar", "tasks", "windows", "thumbnail", "preview", "button"]
+        }
+    ]
+}

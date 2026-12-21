@@ -1,0 +1,10 @@
+{
+    "pages": [
+        {
+            "path": "session/autostart",
+            "name": "Autostart",
+            "icon": "preferences-system-session",
+            "keywords": ["startup", "login", "xdg", "session", "applications", "apps", "programs", "launch"]
+        }
+    ]
+}

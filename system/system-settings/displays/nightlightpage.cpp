@@ -112,12 +112,7 @@ private:
 };
 
 NightLightPage::NightLightPage() {
-    settings_item = new settings_page("displays/night-light", tr("Night Light"),
-                                      "preferences-desktop-display-color", 10);
-    settings_item->set_keywords({
-        "night", "light", "color", "colour", "temperature", "warm", "blue",
-        "filter", "kelvin", "schedule", "screen", "display", "gamma", "tint"
-    });
+    settings_item = new settings_page("displays/night-light");
 
     binder = new SettingsBinder("Forest", "Forest", QLatin1String(nightlightconfig::group), this);
     binder->set_callback([this] { callService("reload"); });

@@ -1,0 +1,10 @@
+{
+    "pages": [
+        {
+            "path": "desktop/panel/cpumonitor",
+            "name": "CPU Monitor",
+            "icon": "utilities-system-monitor",
+            "keywords": ["processor", "usage", "graph", "load", "color"]
+        }
+    ]
+}

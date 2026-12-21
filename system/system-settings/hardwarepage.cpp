@@ -35,16 +35,7 @@ QString short_pci_slot(const QString &slot) {
 } // namespace
 
 HardwarePage::HardwarePage() {
-    settings_item = new settings_page("system/hardware", "Hardware", "cpu", 10);
-    settings_item->set_keywords({
-        "system", "info", "machine", "computer", "vendor", "model",
-        "motherboard", "board", "bios", "uefi", "firmware", "boot", "secure boot",
-        "cpu", "processor", "cores", "threads", "frequency", "cache",
-        "memory", "ram", "swap", "gpu", "graphics", "video", "vram", "driver",
-        "storage", "disk", "drive", "ssd", "hdd", "nvme", "filesystem",
-        "network", "ethernet", "wifi", "mac", "audio", "sound", "pci", "usb", "devices",
-        "report", "diagnostic"
-    });
+    settings_item = new settings_page("system/hardware");
     connect(settings_item, &settings_category::opened, this, [this] {
         if (settings_item->child_items().isEmpty())
             load_hardware();

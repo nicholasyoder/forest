@@ -11,8 +11,7 @@ using namespace cpumonitorconfig;
 
 QList<settings_page*> CpuMonitorSettings::pages()
 {
-    settings_page *page = new settings_page(path, "CPU Monitor", "utilities-system-monitor");
-    page->set_keywords({"processor", "usage", "graph", "load", "color"});
+    settings_page *page = new settings_page(path);
 
     SettingsBinder *binder = SettingsBinder::for_applet(settings_app, path, this);
     connect(page, &settings_page::opened, binder, &SettingsBinder::load);

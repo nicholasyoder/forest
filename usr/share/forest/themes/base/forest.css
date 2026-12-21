@@ -79,29 +79,35 @@
     min-width: 600px;
 }
 
+#mainMenuList, #mainMenuCategories {
+    qproperty-iconSize: 22px 22px;
+}
+
 #mainMenuList {
     background: palette(base);
     border: 1px solid palette(mid);
     border-bottom: none;
+    padding: 3px;
     min-height: 500px;
 }
 
-#mainMenuScroll {
+#mainMenuCategories {
     background: transparent;
-    padding: 3px;
+    border: none;
 }
 
-#mainMenuItem {
+/* :hover is the highlighted row (mouse or keyboard), :pressed also the open category. */
+#mainMenuList::item, #mainMenuCategories::item {
     min-height: 22px;
-    text-align: left;
     padding: 4px;
     border: 1px solid transparent;
     color: palette(text);
-    qproperty-iconSize: 22px 22px;
 }
 
-#mainMenuList #mainMenuItem {
-    min-width: 150px;
+/* Right-hand note on a result, e.g. "Settings" or "Flatpak". */
+#mainMenuList #mainMenuDetail {
+    color: palette(placeholder-text);
+    font-size: 8.5pt;
 }
 
 #mainMenuSearch {

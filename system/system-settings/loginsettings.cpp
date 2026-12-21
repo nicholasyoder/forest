@@ -15,10 +15,7 @@
 #include "loginconfig.h"
 
 LoginSettings::LoginSettings(){
-    settings_item = new settings_page("appearance/lock-screen", "Login & Lock Wallpaper", "system-lock-screen", 15);
-    settings_item->set_keywords({"wallpaper", "background", "greeter", "lock", "lockscreen",
-                                 "image", "photo", "picture", "fill", "fit", "stretch",
-                                 "center", "solid", "color", "colour"});
+    settings_item = new settings_page("appearance/lock-screen");
     connect(settings_item, &settings_category::opened, this, &LoginSettings::load);
 
     WallpaperEditor::Options opts;
