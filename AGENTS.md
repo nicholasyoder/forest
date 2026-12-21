@@ -40,7 +40,8 @@ cmake --build build/Desktop-Debug --target forest-logout   # or any other target
 
 Same model in `forest` and `biome`:
 
-- **Major changes:** branch off an up-to-date `develop`, implement and test there, push, and open a PR into `develop` (`gh pr create --base develop`). The user merges PRs and pulls `develop` locally — don't do either.
+- **Before starting any work:** update `develop` yourself (`git switch develop && git pull --ff-only`); don't wait for the user to pull merged PRs. If uncommitted changes or a diverged `develop` get in the way, ask rather than stashing or resetting.
+- **Major changes:** branch off an up-to-date `develop`, implement and test there, push, and open a PR into `develop` (`gh pr create --base develop`). The user merges PRs — don't do that yourself.
 - **Small tweaks** (roadmap/doc edits, other small standalone doc changes, a code change of a couple of lines): commit straight to `develop` and push — unless a PR is about to be opened, in which case put it on that branch instead.
 - `master` only changes at a release (`develop` fast-forwarded into `master` and tagged, only once the user gives the go-ahead). Never commit directly to or PR against it.
 - **Commit once a change is settled, not on every edit.** If you've asked the user to verify something or answer a question that could change the edit, leave it uncommitted until they reply. Then fold the follow-up into the same commit.
