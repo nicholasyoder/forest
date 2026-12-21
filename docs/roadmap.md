@@ -20,14 +20,15 @@ rather than turning this file into a spec. Small fixes don't need a doc.
   watching, 10-tier accent-forgiving search with `Exec=` unwrapping, O(1)
   frecency, same-name disambiguation, IME-safe search focus, `QListView` +
   minimal diffing, and multi-source search (Settings pages, open windows,
-  calculator). Prerequisite for the combined taskbar.
-- **Combined taskbar and quicklaunch** (#55,
-  [design notes](panel-overhaul-notes.md#combined-taskbar)). Pinned launchers
-  merging with running windows via the shared `AppIndex` 4-stage `app_id`
-  matcher, source/per-panel filtered proxy model, standard
-  `zwlr_foreign_toplevel_handle_v1` `parent`/`output_enter`/`set_rectangle`,
-  `com.canonical.Unity.LauncherEntry` badges/progress, drag-hover
-  spring-loading, and jump lists.
+  calculator). The index and `app_id` matching ship first, as the combined
+  taskbar needs them; the search rewrite is separate.
+- **Combined taskbar** (#55,
+  [design notes](panel-overhaul-notes.md#combined-taskbar)). New `taskbar`
+  applet merging pinned launchers with open windows: labelled buttons by
+  default, grouped icons as a setting, every state themeable from QSS. Built
+  alongside `windowlist`, which it replaces (including in the default config)
+  once tested; `quicklaunch` stays. Badges/progress, drag-hover raise and
+  recent files follow as separate PRs.
 - **Multiple panels (#53), vertical/multi-edge panels & panel tooltips**
   ([design notes](panel-overhaul-notes.md#multi-edge-panels-and-tooltips)).
   Simultaneous panels on any edge, vertical clock & indicator layout, and a
