@@ -73,10 +73,7 @@ QList<settings_page*> DesktopSettings::pages(){
 }
 
 settings_page *DesktopSettings::make_wallpaper_page(){
-    settings_page *wallpaper_page = new settings_page("appearance/wallpaper", "Wallpaper", "preferences-desktop-wallpaper", 10);
-    wallpaper_page->set_keywords({"background", "desktop", "image", "photo", "picture",
-                                  "fill", "fit", "stretch", "center", "slideshow",
-                                  "folder", "interval", "shuffle", "solid", "color", "colour"});
+    settings_page *wallpaper_page = new settings_page("appearance/wallpaper");
 
     WallpaperEditor::Options opts;
     opts.allowSlideshow = true;
@@ -103,9 +100,7 @@ settings_page *DesktopSettings::make_wallpaper_page(){
 }
 
 settings_page *DesktopSettings::make_icons_page(){
-    settings_page *page = new settings_page("desktop/icons", "Desktop Icons", "user-desktop", 0);
-    page->set_keywords({"desktop", "icons", "grid", "spacing", "size", "sort", "arrange",
-                        "hidden", "single", "click", "home", "trash", "computer"});
+    settings_page *page = new settings_page("desktop/icons");
 
     SettingsBinder *binder = new SettingsBinder("Forest", "Forest", desktopconfig::group, this);
     binder->set_callback([]{ forestbus::callAsync(forestbus::desktop, QStringLiteral("reloadicons")); });

@@ -293,11 +293,7 @@ private:
 
 ForestThemeSettings::ForestThemeSettings()
 {
-    settings_item = new settings_page("appearance/theme", "Theme", "preferences-desktop-color");
-    settings_item->set_keywords({
-        "style", "colors", "colour", "accent", "highlight", "dark", "light",
-        "look", "round", "circle", "icons", "icon", "undo"
-    });
+    settings_item = new settings_page("appearance/theme");
     connect(settings_item, &settings_category::opened, this, &ForestThemeSettings::load_desktop_themes);
 
     auto *theme_group = new settings_widget_group(tr("Theme"));

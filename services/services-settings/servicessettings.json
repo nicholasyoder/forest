@@ -1,0 +1,23 @@
+{
+    "pages": [
+        {
+            "path": "desktop/clipboard",
+            "name": "Clipboard",
+            "icon": "edit-paste",
+            "order": 10,
+            "keywords": ["clipboard", "history", "copy", "paste", "images", "persist"]
+        },
+        {
+            "path": "input/hotkeys",
+            "name": "Hotkeys",
+            "icon": "preferences-desktop-keyboard",
+            "keywords": ["keyboard", "shortcuts", "keybindings", "global"]
+        },
+        {
+            "path": "notifications/notifications",
+            "name": "Notifications",
+            "icon": "preferences-desktop-notifications",
+            "keywords": ["popups", "timeout", "alerts", "position", "corner"]
+        }
+    ]
+}

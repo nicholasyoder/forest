@@ -10,6 +10,8 @@
 #include <QUuid>
 #include <QWidget>
 
+#include "settingspageinfo.h"
+
 // Base settings item class with name and optional description
 class settings_item : public QObject {
     Q_OBJECT
@@ -97,17 +99,21 @@ private:
     bool custom_widget = false;
 };
 
-// Page in the settings tree. Path is "<category>/[<parent>/...]<page>": deep link and placement.
+// Page in the settings tree. Its title, icon, order and keywords come from the plugin's
+// JSON metadata (settings_page_info), matched by path.
 class settings_page : public settings_category {
     Q_OBJECT
 public:
-    settings_page(const QString &path, const QString &name,
-                  const QString &icon = QString(), int order = 0)
-        : settings_category(name, QString(), icon), page_path(path), page_order(order) {}
+    explicit settings_page(const QString &path) : settings_category(path), page_path(path) {}
+    void set_info(const settings_page_info &info) {
+        set_name(info.name);
+        set_icon(info.icon);
+        page_order = info.order;
+        page_keywords = info.keywords;
+    }
     const QString &path() const { return page_path; }
     int order() const { return page_order; }
     const QStringList &keywords() const { return page_keywords; }
-    void set_keywords(const QStringList &keywords) { page_keywords = keywords; }
     const QHash<QString, bool> &child_visibility() const { return child_vis; }
     void set_child_visible(const QString &path, bool visible) {
         if (child_vis.value(path, true) == visible && child_vis.contains(path))
@@ -122,7 +128,7 @@ signals:
     void child_visibility_changed(const QString &path, bool visible);
 private:
     QString page_path;
-    int page_order;
+    int page_order = 0;
     QStringList page_keywords;
     QHash<QString, bool> child_vis;
 };
@@ -133,7 +139,7 @@ public:
     virtual QList<settings_page *> pages() = 0;
 };
 
-#define FOREST_SETTINGS_PLUGIN_IID "forest.settings.plugin.interface/2"
+#define FOREST_SETTINGS_PLUGIN_IID "forest.settings.plugin.interface/3"
 
 QT_BEGIN_NAMESPACE
 Q_DECLARE_INTERFACE(settings_plugin_interface, FOREST_SETTINGS_PLUGIN_IID)

@@ -1,0 +1,10 @@
+{
+    "pages": [
+        {
+            "path": "desktop/panel/devices",
+            "name": "Mounts Manager",
+            "icon": "drive-removable-media",
+            "keywords": ["devices", "drives", "mounts", "usb", "removable", "internal", "panel", "popup"]
+        }
+    ]
+}

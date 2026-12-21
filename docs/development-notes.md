@@ -115,6 +115,22 @@ throwaway `QPluginLoader` program (register `org.forest` first, disable
 quit-on-last-window-closed) under `dbus-run-session`, and drive it with
 `gdbus call` and `wlr-randr`.
 
+## Main menu search
+
+- **Ranking:** results sort by match tier (`searchmatch::Tier`, best first),
+  then kind (apps, settings pages, windows), then launch frecency, then name. A
+  better text match always beats a more used app. Everything searchable is
+  folded once when apps reload; only window titles are folded per keystroke.
+- **Frecency (`AppUsage`)** is keyed by desktop ID with a two-week half-life.
+  Because every score decays at the same rate, `log2(score) + last / halfLife`
+  is computed once per launch and sorts correctly at any later time. The menu
+  factory owns the one instance, shared by every menu.
+- **Settings pages** are found through their plugins' JSON metadata, so the
+  panel never loads a settings plugin. Pages of applets that aren't on the
+  panel are left out, as in Forest Settings.
+- **Focus** stays in the search box. The highlighted row is plain state in
+  `MenuList`, and keys go to the input method while it is composing.
+
 ## Greeter structure
 
 `greeter/greeter-app`: a `QStackedWidget` in one card with `userselectview.*`

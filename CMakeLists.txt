@@ -25,7 +25,10 @@ if(FOREST_LINKER_FULL_RELRO)
 endif()
 
 # Plugins are dlopen'd; an undefined symbol only fails at load (silently skipped) on distros that link with -z now.
-string(APPEND CMAKE_MODULE_LINKER_FLAGS " -Wl,--no-undefined")
+# Clang leaves the sanitizer runtime out of modules; the executable provides it.
+if(NOT CMAKE_MODULE_LINKER_FLAGS MATCHES "-fsanitize")
+    string(APPEND CMAKE_MODULE_LINKER_FLAGS " -Wl,--no-undefined")
+endif()
 
 # Custom cmake modules
 list(APPEND CMAKE_MODULE_PATH ${CMAKE_SOURCE_DIR}/cmake)

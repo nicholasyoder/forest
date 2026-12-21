@@ -8,7 +8,7 @@
 class SensorsSettings : public QObject, settings_plugin_interface
 {
     Q_OBJECT
-    Q_PLUGIN_METADATA(IID FOREST_SETTINGS_PLUGIN_IID)
+    Q_PLUGIN_METADATA(IID FOREST_SETTINGS_PLUGIN_IID FILE "sensorssettings.json")
     Q_INTERFACES(settings_plugin_interface)
 
 public:

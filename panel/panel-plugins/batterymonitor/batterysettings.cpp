@@ -41,14 +41,7 @@ void checkLogin1Can(QObject *ctx, QComboBox *combo, int rowIndex, const QString 
 } // namespace
 
 QList<settings_page *> BatterySettings::pages() {
-    auto *page = new settings_page(batteryconfig::path, tr("Battery Monitor"),
-                                   QStringLiteral("battery"));
-    page->set_keywords({
-        QStringLiteral("battery"), QStringLiteral("power"), QStringLiteral("charge"),
-        QStringLiteral("low"), QStringLiteral("critical"), QStringLiteral("suspend"),
-        QStringLiteral("hibernate"), QStringLiteral("mouse"), QStringLiteral("keyboard"),
-        QStringLiteral("peripheral"), QStringLiteral("upower"), QStringLiteral("panel")
-    });
+    auto *page = new settings_page(batteryconfig::path);
 
     auto *binder = SettingsBinder::for_applet(QStringLiteral("Forest"),
                                               QLatin1String(batteryconfig::path), this);

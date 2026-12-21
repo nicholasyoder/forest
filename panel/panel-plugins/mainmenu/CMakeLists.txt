@@ -1,22 +1,27 @@
 forest_add_panel_applet(mainmenu
     SOURCES
+        calculator.cpp
         contextmenu.cpp
-        itemhandler.cpp
         mainmenu.cpp
-        menuitem.cpp
-        menupage.cpp
+        menulist.cpp
+        menumodel.cpp
+        menusearch.cpp
         propertieswidget.cpp
+        searchmatch.cpp
+        calculator.h
         contextmenu.h
-        globals.h
-        itemhandler.h
         mainmenu.h
-        menuitem.h
-        menupage.h
+        menulist.h
+        menumodel.h
+        menusearch.h
         propertieswidget.h
         propertieswidget.ui
+        searchmatch.h
     LIBS
         Qt6Xdg
         appindex
         forestbus
         fileops
+        pluginutills
+        toplevels
 )

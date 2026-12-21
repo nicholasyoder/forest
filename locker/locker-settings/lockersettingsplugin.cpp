@@ -23,8 +23,7 @@ QSpinBox *minutesSpin(int max)
 
 QList<settings_page*> LockerSettingsPlugin::pages()
 {
-    settings_page *page = new settings_page("power/lockscreen", "Lock Screen", "system-lock-screen");
-    page->set_keywords({"idle", "timeout", "blank", "screen", "sleep", "suspend", "dim"});
+    settings_page *page = new settings_page("power/lockscreen");
 
     // forest-locker reloads on its own when Locker.conf changes.
     SettingsBinder *binder = new SettingsBinder("Forest", "Locker", QString(), this);

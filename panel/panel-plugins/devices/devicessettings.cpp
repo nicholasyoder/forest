@@ -10,13 +10,7 @@
 #include <QPushButton>
 
 QList<settings_page *> DevicesSettings::pages() {
-    auto *page = new settings_page(devicesconfig::path, tr("Mounts Manager"),
-                                   QStringLiteral("drive-removable-media"));
-    page->set_keywords({
-        QStringLiteral("devices"), QStringLiteral("drives"), QStringLiteral("mounts"),
-        QStringLiteral("usb"), QStringLiteral("removable"), QStringLiteral("internal"),
-        QStringLiteral("panel"), QStringLiteral("popup")
-    });
+    auto *page = new settings_page(devicesconfig::path);
 
     auto *binder = SettingsBinder::for_applet(QStringLiteral("Forest"),
                                               QLatin1String(devicesconfig::path), this);

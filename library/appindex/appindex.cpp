@@ -45,6 +45,23 @@ QString reverseDnsName(const QString &id)
     return !last.isEmpty() && last.at(0).isLetter() ? last : QString();
 }
 
+// How the app was installed, or empty for a normal package.
+QString originName(const AppEntry &app)
+{
+    const QStringList args = app.file.expandExecString();
+    if (app.file.contains(QStringLiteral("X-Flatpak")))
+        return AppIndex::tr("Flatpak");
+    if (app.file.contains(QStringLiteral("X-SnapInstanceName")))
+        return AppIndex::tr("Snap");
+    for (const QString &arg : args) {
+        if (arg.endsWith(QLatin1String(".AppImage"), Qt::CaseInsensitive))
+            return AppIndex::tr("AppImage");
+        if (arg.startsWith(QLatin1String("--app-id=")) || arg.startsWith(QLatin1String("--app=")))
+            return AppIndex::tr("Web app");
+    }
+    return {};
+}
+
 } // namespace
 
 AppIndex::AppIndex(QObject *parent)
@@ -207,10 +224,43 @@ void AppIndex::load()
         const int order = a.name.compare(b.name, Qt::CaseInsensitive);
         return order != 0 ? order < 0 : a.id < b.id;
     });
+    labelDuplicateNames();
 
     m_byId.clear();
     for (qsizetype i = 0; i < m_apps.size(); ++i)
         m_byId.insert(m_apps.at(i).id, i);
+}
+
+void AppIndex::labelDuplicateNames()
+{
+    QHash<QString, QList<qsizetype>> byName;
+    for (qsizetype i = 0; i < m_apps.size(); ++i) {
+        if (m_apps.at(i).visible)
+            byName[m_apps.at(i).name.toCaseFolded()].append(i);
+    }
+
+    // The first kind of label that differs for every app in the group; IDs always do.
+    using Labeller = QString (*)(const AppEntry &);
+    static constexpr Labeller labellers[] = {
+        [](const AppEntry &e) { return e.file.localizedValue(QStringLiteral("GenericName")).toString(); },
+        originName,
+        [](const AppEntry &e) { return e.command; },
+        [](const AppEntry &e) { return withoutSuffix(e.id); },
+    };
+    for (const QList<qsizetype> &group : std::as_const(byName)) {
+        if (group.size() < 2)
+            continue;
+        for (const Labeller labeller : labellers) {
+            QStringList labels;
+            for (const qsizetype i : group)
+                labels.append(labeller(m_apps.at(i)));
+            if (QSet<QString>(labels.cbegin(), labels.cend()).size() < group.size())
+                continue;
+            for (qsizetype i = 0; i < group.size(); ++i)
+                m_apps[group.at(i)].label = labels.at(i);
+            break;
+        }
+    }
 }
 
 QString AppIndex::findDesktopId(const QString &appId)

@@ -1,7 +1,9 @@
 add_library(appindex STATIC
     appindex.cpp
+    appusage.cpp
     execcommand.cpp
     appindex.h
+    appusage.h
     execcommand.h
 )
 

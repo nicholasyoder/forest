@@ -6,18 +6,15 @@
 #include <QLineEdit>
 #include <QList>
 #include <QPointer>
-#include <QSettings>
-#include <QStackedLayout>
 
+#include "appusage.h"
 #include "contextmenu.h"
-#include "itemhandler.h"
-#include "menuitem.h"
-#include "menupage.h"
+#include "menulist.h"
+#include "menusearch.h"
 #include "panelbutton.h"
 #include "panelpluginterface.h"
 #include "popup.h"
 
-class AppIndex;
 class MainMenuFactory;
 
 class mainmenu : public panelbutton, public PanelApplet
@@ -25,41 +22,48 @@ class mainmenu : public panelbutton, public PanelApplet
     Q_OBJECT
 
 public:
-    explicit mainmenu(MainMenuFactory *factory, AppIndex *appIndex, QWidget *parent = nullptr);
+    mainmenu(MainMenuFactory *factory, const PanelAppletContext &context, QWidget *parent = nullptr);
     ~mainmenu() override;
 
     QWidget *widget() override { return this; }
 
     bool isMenuVisible() const { return pBox && pBox->isVisible(); }
-    void togglemenu(const QString &activationToken = QString());
     void showmenu(const QString &activationToken = QString());
     void closemenu();
 
-private slots:
-    void loadSettings();
-    void loadUI();
-    void reloadMenu();
-    void loadMenu();
-    void search(QString text);
-    void handleKeyPressed(QKeyEvent *event);
-    void setCategory(int index);
-    void setAllowClose() { allowClose = true; }
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+    void loadUI();
+    void loadMenu();
+    void search(const QString &text);
+    void selectCategory(int row);
+
+    bool handleKey(int key);
+    void highlight(MenuList *list, int row);
+    MenuList *highlightedList() const;
+    void moveHighlight(int step);
+
+    void activate(MenuList *list, int row);
+    void launchApp(const MenuEntry &entry);
+    void drag(MenuList *list, int row);
+
     QPointer<MainMenuFactory> m_factory;
-    QSettings *settings = new QSettings("Forest", "Main Menu", this);
+    AppIndex *apps = nullptr; // host-owned
+    MenuSearch menuSearch;
 
     popup *pBox = nullptr;
     contextmenu *cMenu = nullptr;
-    QStackedLayout *pagesLayout = new QStackedLayout;
-    QVBoxLayout *categoriesVLayout = new QVBoxLayout;
-    QLineEdit *searchBox = new QLineEdit;
+    MenuList *categoryList = nullptr;
+    MenuList *powerList = nullptr;
+    MenuList *resultList = nullptr;
+    QLineEdit *searchBox = nullptr;
 
-    AppIndex *apps = nullptr; // host-owned
-    QHash<QUuid, int> catIndexList;
-
+    QList<QList<MenuEntry>> categoryApps; // by categoryList row; the last one is everything
+    bool settingsPagesLoaded = false;
+    bool composing = false;  // an input method has uncommitted text
     bool allowClose = false; // keep Ctrl+Esc from closing the menu as soon as it's shown
-    itemhandler *itemHandler = nullptr;
 };
 
 class MainMenuFactory : public QObject, public PanelAppletFactory
@@ -75,6 +79,9 @@ public:
     PanelApplet *create(const PanelAppletContext &context, QWidget *parent = nullptr) override;
     void unregisterInstance(mainmenu *instance);
 
+    // Shared by every instance.
+    AppUsage *usage();
+
 public slots:
     // D-Bus (hotkeys) passes an xdg-activation token for keyboard focus.
     Q_SCRIPTABLE void togglemenu(const QString &activationToken = QString());
@@ -85,6 +92,7 @@ private:
     void syncDbusRegistration();
 
     QList<QPointer<mainmenu>> m_instances;
+    AppUsage *m_usage = nullptr;
     bool m_dbusRegistered = false;
 };
 

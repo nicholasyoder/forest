@@ -12,6 +12,7 @@ ENDPOINT_RE = re.compile(
 )
 CLASSINFO_RE = re.compile(r'Q_CLASSINFO\(\s*"D-Bus Interface"\s*,\s*"([^"]+)"\s*\)')
 PLUGIN_META_RE = re.compile(r"Q_PLUGIN_METADATA\(\s*IID\s+([^\s,)]+)")
+SETTINGS_META_RE = re.compile(r'Q_PLUGIN_METADATA\(\s*IID\s+FOREST_SETTINGS_PLUGIN_IID(?:\s+FILE\s+"([^"]+)")?\s*\)')
 ALLOWED_PLUGIN_IIDS = {
     "FOREST_APP_PLUGIN_IID",
     "FOREST_SETTINGS_PLUGIN_IID",
@@ -131,6 +132,8 @@ def check_panel_applets(repo: Path, errors: list[str]) -> None:
         except json.JSONDecodeError as exc:
             errors.append(f"{jf.relative_to(repo)}: invalid JSON: {exc}")
             continue
+        if isinstance(data, dict) and "pages" in data:
+            continue  # a settings plugin; see check_settings_metadata()
         if not isinstance(data, dict) or not isinstance(data.get("name"), str) or not data["name"].strip():
             errors.append(f"{jf.relative_to(repo)}: missing or empty 'name'")
         settings_path = data.get("settings")
@@ -139,6 +142,39 @@ def check_panel_applets(repo: Path, errors: list[str]) -> None:
                 errors.append(
                     f"{jf.relative_to(repo)}: settings path {settings_path!r} matches no registered settings_page"
                 )
+
+
+def check_settings_metadata(repo: Path, errors: list[str]) -> None:
+    """Every settings_page needs a named entry in its plugin's JSON, and vice versa."""
+    described: set[str] = set()
+    for header in repo.rglob("*.h"):
+        if should_skip(repo, header):
+            continue
+        m = SETTINGS_META_RE.search(header.read_text(encoding="utf-8", errors="replace"))
+        if not m:
+            continue
+        if not m.group(1):
+            errors.append(f"{header.relative_to(repo)}: settings plugin has no metadata FILE")
+            continue
+        jf = header.parent / m.group(1)
+        try:
+            pages = json.loads(jf.read_text(encoding="utf-8"))["pages"]
+        except (OSError, ValueError, KeyError) as exc:
+            errors.append(f"{jf.relative_to(repo)}: unreadable settings metadata: {exc!r}")
+            continue
+        for page in pages:
+            path = page.get("path", "")
+            if not page.get("name") or not page.get("icon"):
+                errors.append(f"{jf.relative_to(repo)}: page {path!r} needs a name and an icon")
+            if path in described:
+                errors.append(f"{jf.relative_to(repo)}: page {path!r} is described twice")
+            described.add(path)
+
+    created = collect_settings_pages(repo)
+    for path in sorted(created - described):
+        errors.append(f"settings_page {path!r} has no entry in its plugin's JSON metadata")
+    for path in sorted(described - created):
+        errors.append(f"JSON metadata describes {path!r}, but no settings_page has that path")
 
 
 def check_plugin_iids(repo: Path, errors: list[str]) -> None:
@@ -158,6 +194,7 @@ def main() -> int:
     errors: list[str] = []
     check_dbus_endpoints(repo, errors)
     check_panel_applets(repo, errors)
+    check_settings_metadata(repo, errors)
     check_plugin_iids(repo, errors)
 
     if errors:

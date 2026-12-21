@@ -10,8 +10,7 @@
 
 QList<settings_page*> ClockSettings::pages()
 {
-    settings_page *page = new settings_page(clockconfig::path, "Clock", "preferences-system-time");
-    page->set_keywords({"time", "format", "12-hour", "24-hour", "am", "pm", "seconds"});
+    settings_page *page = new settings_page(clockconfig::path);
 
     SettingsBinder *binder = SettingsBinder::for_applet("Clock", clockconfig::path, this);
     connect(page, &settings_page::opened, binder, &SettingsBinder::load);

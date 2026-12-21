@@ -10,8 +10,7 @@
 
 QList<settings_page*> WindowListSettings::pages()
 {
-    settings_page *page = new settings_page(windowlistconfig::path, "Window List", "preferences-system-windows");
-    page->set_keywords({"taskbar", "tasks", "windows", "thumbnail", "preview", "button"});
+    settings_page *page = new settings_page(windowlistconfig::path);
 
     SettingsBinder *binder = SettingsBinder::for_applet("Window List", windowlistconfig::path, this);
     connect(page, &settings_page::opened, binder, &SettingsBinder::load);

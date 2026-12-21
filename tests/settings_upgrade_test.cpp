@@ -2,6 +2,7 @@
 
 #include "test.h"
 #include "forest/settings_upgrade_manager.h"
+#include "appusage.h"
 #include "hotkeyconfig.h"
 #include "panel/panel-library/panelconfig.h"
 #include "panel/panel-plugins/quicklaunch/quicklaunchconfig.h"
@@ -41,6 +42,9 @@ int main(int argc, char **argv) {
 
     qputenv("HOME", homeDir.path().toUtf8());
     qputenv("XDG_CONFIG_HOME", cfgRoot.path().toUtf8());
+    qputenv("XDG_STATE_HOME", homeDir.filePath("state").toUtf8());
+    qputenv("XDG_DATA_HOME", homeDir.filePath("data").toUtf8());
+    qputenv("XDG_DATA_DIRS", homeDir.filePath("none").toUtf8());
     QStandardPaths::setTestModeEnabled(false);
 
     QCoreApplication app(argc, argv);
@@ -341,6 +345,33 @@ int main(int argc, char **argv) {
                && plugins[0].name == "clock" && plugins[0].id == "clock-1"
                && plugins[1].name == "clock" && plugins[1].id == "clock-2",
                "array-format legacy Panel.conf migrated with distinct instance ids");
+    }
+
+    // 7. Main menu launch counts by name become usage scores by desktop ID.
+    {
+        QDir(cfgRoot.filePath("Forest")).removeRecursively();
+        const QString forestCfgDir = cfgRoot.filePath("Forest");
+        writeFile(homeDir.filePath("data/applications/org.app.One.desktop"),
+            "[Desktop Entry]\nType=Application\nName=App One\nExec=true\n");
+        writeFile(homeDir.filePath("data/applications/two.desktop"),
+            "[Desktop Entry]\nType=Application\nName=App/Two\nExec=true\n");
+        // Unlike any earlier size: QSettings misses a rewrite within one mtime tick otherwise.
+        writeFile(forestCfgDir + "/Forest.conf", "[General]\ntheme=Circle-Light\nversion=0.15.0\n");
+        writeFile(forestCfgDir + "/Main Menu.conf",
+            "[General]\nmenuicon=/icon.png\n\n[hitCounts]\nApp%20One=3\nApp\\Two=5\nGone=9\nPower=7\n");
+
+        SettingsUpgradeManager mgr(nullptr, defaultsDir.path());
+        mgr.perform_upgrades();
+
+        const AppUsage usage;
+        EXPECT(usage.contains("org.app.One.desktop") && usage.contains("two.desktop")
+               && usage.contains("power-manager.desktop"), "launch counts keyed by desktop ID");
+        EXPECT(usage.rank("power-manager.desktop") > usage.rank("two.desktop")
+               && usage.rank("two.desktop") > usage.rank("org.app.One.desktop"), "launch count order kept");
+        QSettings menuConf("Forest", "Main Menu");
+        EXPECT(menuConf.value("menuicon").toString() == "/icon.png", "other main menu settings kept");
+        menuConf.beginGroup("hitCounts");
+        EXPECT(menuConf.allKeys().isEmpty(), "old launch counts removed");
     }
 
     return foresttest::finish("settings_upgrade");

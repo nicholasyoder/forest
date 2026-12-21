@@ -36,6 +36,28 @@ target_include_directories(appindex_test PRIVATE ${CMAKE_SOURCE_DIR})
 target_link_libraries(appindex_test PRIVATE appindex Qt6::Core)
 add_test(NAME unit.appindex COMMAND appindex_test)
 
+find_package(Qt6 REQUIRED COMPONENTS Test) # QAbstractItemModelTester
+set(MAINMENU_DIR ${CMAKE_SOURCE_DIR}/panel/panel-plugins/mainmenu)
+add_executable(mainmenu_test
+    mainmenu_test.cpp
+    ${MAINMENU_DIR}/calculator.cpp
+    ${MAINMENU_DIR}/menulist.cpp
+    ${MAINMENU_DIR}/menulist.h
+    ${MAINMENU_DIR}/menumodel.cpp
+    ${MAINMENU_DIR}/menumodel.h
+    ${MAINMENU_DIR}/menusearch.cpp
+    ${MAINMENU_DIR}/searchmatch.cpp
+)
+target_include_directories(mainmenu_test PRIVATE ${CMAKE_SOURCE_DIR})
+target_compile_definitions(mainmenu_test PRIVATE
+    TEST_MAINMENU_APPLET_PATH="$<TARGET_FILE:mainmenu>"
+    TEST_THEMES_DIR="${CMAKE_SOURCE_DIR}/usr/share/forest/themes"
+)
+target_link_libraries(mainmenu_test PRIVATE appindex toplevels pluginutills fstyleloader Qt6::Widgets Qt6::Test)
+add_dependencies(mainmenu_test mainmenu)
+add_test(NAME unit.mainmenu COMMAND mainmenu_test)
+set_tests_properties(unit.mainmenu PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+
 add_executable(record_lists_test record_lists_test.cpp)
 target_include_directories(record_lists_test PRIVATE ${CMAKE_SOURCE_DIR})
 target_link_libraries(record_lists_test PRIVATE hotkeyconfig sessionconfig Qt6::Core)
@@ -47,7 +69,7 @@ add_executable(settings_upgrade_test
     ${CMAKE_SOURCE_DIR}/forest/settings_upgrade_manager.h
 )
 target_include_directories(settings_upgrade_test PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/panel/panel-library)
-target_link_libraries(settings_upgrade_test PRIVATE hotkeyconfig forestbus sessionconfig Qt6::Core)
+target_link_libraries(settings_upgrade_test PRIVATE appindex hotkeyconfig forestbus sessionconfig Qt6::Core)
 add_test(NAME unit.settings_upgrade COMMAND settings_upgrade_test)
 
 add_executable(panel_anchor_test panel_anchor_test.cpp)

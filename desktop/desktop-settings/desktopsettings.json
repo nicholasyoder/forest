@@ -1,0 +1,17 @@
+{
+    "pages": [
+        {
+            "path": "appearance/wallpaper",
+            "name": "Wallpaper",
+            "icon": "preferences-desktop-wallpaper",
+            "order": 10,
+            "keywords": ["background", "desktop", "image", "photo", "picture", "fill", "fit", "stretch", "center", "slideshow", "folder", "interval", "shuffle", "solid", "color", "colour"]
+        },
+        {
+            "path": "desktop/icons",
+            "name": "Desktop Icons",
+            "icon": "user-desktop",
+            "keywords": ["desktop", "icons", "grid", "spacing", "size", "sort", "arrange", "hidden", "single", "click", "home", "trash", "computer"]
+        }
+    ]
+}

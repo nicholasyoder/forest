@@ -1,50 +1,9 @@
 # Panel Overhaul Design Notes (0.16.0)
 
-Supplemental technical notes for Forest 0.16.0's `app-index`, combined
-taskbar/quicklaunch, multi-edge panels, and panel tooltips in
-[`docs/roadmap.md`](roadmap.md) (building on
+Supplemental technical notes for Forest 0.16.0's combined taskbar, multi-edge
+panels, and panel tooltips in [`docs/roadmap.md`](roadmap.md) (building on
 [`docs/review-2026-11.md`](review-2026-11.md)). All patterns target pure Qt 6
 Widgets + QSS and standard Wayland protocols.
-
-## App index
-
-`AppIndex` (`library/appindex`) is built: one entry per desktop file ID, kept
-current by watching, plus `app_id` matching. The instance is **owned by the
-panel host** and passed to applets through `PanelAppletContext`, like
-`ToplevelTracker`: libraries are linked statically into each plugin module, so
-a singleton would give each applet its own catalog and watchers.
-
-Remaining, as a separate PR, is the main menu search rewrite:
-
-- **Precomputed, accent-forgiving 10-tier search:**
-  - Normalize once at load: NFD accent-stripping with ASCII fast path,
-    camelCase + punctuation word splitting, word initials (`vsc` → Visual
-    Studio Code), and `GenericName`/`Keywords`/`Comment` word lists.
-  - Rank cheapest checks first: (1) exact name → (2) name prefix → (3) name
-    word prefix → (4) initials (len ≥ 2) → (5) command prefix → (6)
-    name/command substring (len ≥ 3) → (7) `GenericName`/`Keywords` word
-    prefix → (8) 1-edit bounded Damerau–Levenshtein on name word prefixes
-    (len ≥ 4, zero matrix allocation) → (9) bounded word-start subsequence
-    (len ≥ 3, max gap 3) → (10) `Comment` word prefix.
-- **O(1) keystroke frecency:** Key by desktop ID (not localized `Name`) with a
-  14-day half-life (`score * 2^(-(now - last) / halfLife)`). Precompute
-  `log2(score) + last / halfLife` on usage change so keystroke sorting is
-  order-invariant without decay math per key; sort by
-  `(tier ASC, frecency DESC, name ASC)`. Batch writes via a 10 s timer +
-  `QSaveFile` in `$XDG_STATE_HOME/forest/app-usage`, pruning uninstalled IDs.
-- **Same-name disambiguation:** For folded-name collisions (e.g. native +
-  Flatpak Firefox), compute the first distinguishing label once on reload:
-  `GenericName` → origin (`Flatpak` / `Snap` / `AppImage` / `Web app`) →
-  command name → desktop ID.
-- **View & IME hygiene:** Replace per-keystroke widget teardown in `mainmenu`
-  with `QListView` + `QAbstractListModel` + `QStyledItemDelegate` (fully
-  QSS-stylable via `QListView::item`) and minimal range diffs (resetting past
-  ~32 steps). Keep real keyboard focus permanently in the search `QLineEdit`
-  with a virtual selection index, ignoring navigation keys while
-  `inputMethodComposing` is true so dead keys and CJK IME work smoothly.
-- **Multi-source results:** Merge apps with a bounded recursive-descent
-  calculator, open windows (from `ToplevelTracker`), and `forest-settings`
-  pages (already carrying IDs, titles, and keywords in `settingsmanager.cpp`).
 
 ## Combined taskbar
 

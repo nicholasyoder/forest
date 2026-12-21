@@ -1,0 +1,10 @@
+{
+    "pages": [
+        {
+            "path": "desktop/panel/sensors",
+            "name": "Sensor Monitor",
+            "icon": "temperature-normal",
+            "keywords": ["temperature", "thermal", "cpu", "gpu", "lm-sensors", "celsius", "fahrenheit", "bars"]
+        }
+    ]
+}

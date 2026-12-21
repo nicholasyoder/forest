@@ -19,6 +19,7 @@ target_link_libraries(forest PRIVATE
     hotkeyconfig
     forestbus
     sessionenv
+    appindex
 )
 
 install(TARGETS forest RUNTIME DESTINATION bin)

@@ -2,6 +2,8 @@
 
 #include "settings_upgrade_manager.h"
 
+#include "appindex.h"
+#include "appusage.h"
 #include "forestbus.h"
 #include "hotkeyconfig.h"
 #include "panelconfig.h"
@@ -372,7 +374,33 @@ static void migrate_panel_plugins_to_names(QSettings &panel_settings){
     panel_settings.sync();
 }
 
+// The main menu's launch counts, by localized app name, become usage scores by desktop ID.
+static void migrate_menu_hit_counts(){
+    QSettings menu_settings("Forest", "Main Menu");
+    menu_settings.beginGroup(QStringLiteral("hitCounts"));
+    const QStringList names = menu_settings.allKeys();
+    if (names.isEmpty())
+        return;
+
+    QHash<QString, QString> ids{{QStringLiteral("Power"), QStringLiteral("power-manager.desktop")}};
+    AppIndex index;
+    for (const AppEntry &app : index.apps()) {
+        if (app.visible && !ids.contains(app.name))
+            ids.insert(app.name, app.id);
+    }
+    AppUsage usage;
+    for (const QString &name : names) {
+        const QString id = ids.value(name);
+        if (!id.isEmpty() && !usage.contains(id))
+            usage.setScore(id, menu_settings.value(name).toInt());
+    }
+    if (usage.flush())
+        menu_settings.remove(QString());
+}
+
 void SettingsUpgradeManager::upgrade_0_16_0(){
+    migrate_menu_hit_counts();
+
     // Migrate hand-numbered item-NNNN / plug-NNNN / launch-NNNN lists to QSettings arrays.
     migrate_group_list_to_array(*settings, QStringLiteral("hotkeys"));
     migrate_group_list_to_array(*settings, QStringLiteral("plugins"));

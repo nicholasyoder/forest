@@ -42,8 +42,7 @@ void populateGpuCombo(QComboBox *combo)
 
 QList<settings_page *> GpuMonitorSettings::pages()
 {
-    settings_page *page = new settings_page(path, "GPU Monitor", "utilities-system-monitor");
-    page->set_keywords({"gpu", "graphics", "video", "usage", "graph", "amd", "nvidia", "intel", "color"});
+    settings_page *page = new settings_page(path);
 
     SettingsBinder *binder = SettingsBinder::for_applet(settings_app, path, this);
 

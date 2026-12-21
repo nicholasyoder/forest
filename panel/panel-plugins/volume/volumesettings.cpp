@@ -62,14 +62,7 @@ void populateDeviceList(ListWidget *listWidget, const QList<volume::VolumeDevice
 } // namespace
 
 QList<settings_page *> VolumeSettings::pages() {
-    auto *page = new settings_page(volumeconfig::path, tr("Volume Control"), QStringLiteral("preferences-sound"));
-    page->set_keywords({
-        QStringLiteral("sound"), QStringLiteral("audio"), QStringLiteral("pulse"),
-        QStringLiteral("pipewire"), QStringLiteral("mixer"), QStringLiteral("volume"),
-        QStringLiteral("device"), QStringLiteral("speaker"), QStringLiteral("headphone"),
-        QStringLiteral("microphone"), QStringLiteral("input"), QStringLiteral("output"),
-        QStringLiteral("bluetooth"), QStringLiteral("hdmi")
-    });
+    auto *page = new settings_page(volumeconfig::path);
 
     auto *binder = new SettingsBinder(QStringLiteral("Forest"), QLatin1String(volumeconfig::settings_app),
                                       QString(), this);

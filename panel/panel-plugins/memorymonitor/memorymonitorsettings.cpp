@@ -13,8 +13,7 @@ using namespace memorymonitorconfig;
 
 QList<settings_page*> MemoryMonitorSettings::pages()
 {
-    settings_page *page = new settings_page(path, "Memory Monitor", "utilities-system-monitor");
-    page->set_keywords({"ram", "swap", "usage", "graph", "color"});
+    settings_page *page = new settings_page(path);
 
     SettingsBinder *binder = SettingsBinder::for_applet(settings_app, path, this);
     connect(page, &settings_page::opened, binder, &SettingsBinder::load);

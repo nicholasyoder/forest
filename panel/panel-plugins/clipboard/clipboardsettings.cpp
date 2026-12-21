@@ -9,12 +9,7 @@
 #include <QPushButton>
 
 QList<settings_page *> ClipboardSettings::pages() {
-    auto *page = new settings_page(QLatin1String(clipboardconfig::applet_settings_path),
-                                   tr("Clipboard Manager"),
-                                   QStringLiteral("edit-paste"));
-    page->set_keywords({
-        QStringLiteral("clipboard"), QStringLiteral("panel"), QStringLiteral("popup")
-    });
+    auto *page = new settings_page(QLatin1String(clipboardconfig::applet_settings_path));
 
     auto *binder = SettingsBinder::for_applet(QLatin1String(clipboardconfig::settings_app),
                                               QLatin1String(clipboardconfig::applet_settings_path),
