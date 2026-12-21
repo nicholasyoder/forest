@@ -1,17 +1,34 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "mainmenu.h"
+#include "appindex.h"
 #include "forestbus.h"
 
 #include <QDBusConnection>
 #include <QDBusError>
 #include <QTimer>
-#include <QDir>
 
-#include <qt6xdg/XdgDirs>
+namespace {
 
-mainmenu::mainmenu(MainMenuFactory *factory, QWidget *parent)
-    : panelbutton(Icon, parent), m_factory(factory) {
+// First match wins, so an app is listed under one category only.
+QString menuCategory(const QStringList &categories){
+    // TODO: make this configurable
+    static const std::pair<QString, QString> menuCategories[] = {
+        {"Utility", "Utility"}, {"AudioVideo", "Multimedia"}, {"Development", "Development"},
+        {"Education", "Education"}, {"Game", "Games"}, {"Graphics", "Graphics"},
+        {"Network", "Network"}, {"Office", "Office"}, {"Settings", "Settings"}, {"System", "System"},
+    };
+    for (const auto &[category, title] : menuCategories) {
+        if (categories.contains(category))
+            return title;
+    }
+    return "Other";
+}
+
+} // namespace
+
+mainmenu::mainmenu(MainMenuFactory *factory, AppIndex *appIndex, QWidget *parent)
+    : panelbutton(Icon, parent), m_factory(factory), apps(appIndex) {
     itemHandler = new itemhandler();
     connect(itemHandler, &itemhandler::categorySelect, this, &mainmenu::setCategory);
     connect(itemHandler, &itemhandler::appLaunch, this, &mainmenu::closemenu);
@@ -22,18 +39,9 @@ mainmenu::mainmenu(MainMenuFactory *factory, QWidget *parent)
     loadSettings();
     loadUI();
 
-    QStringList watchedDirs;
-    // XDG data dirs, so Flatpak exports are included.
-    QStringList dataDirs = XdgDirs::dataDirs();
-    dataDirs.prepend(XdgDirs::dataHome());
-    for (const QString &d : std::as_const(dataDirs)) {
-        QString apps = QDir::cleanPath(d) + "/applications/";
-        if (QDir(apps).exists() && !watchedDirs.contains(apps))
-            watchedDirs << apps;
-    }
-    appLdr = new apploader(watchedDirs);
-    connect(appLdr, &apploader::appLoad, this, &mainmenu::reloadMenu);
-    appLdr->load();
+    if (apps)
+        connect(apps, &AppIndex::changed, this, &mainmenu::reloadMenu);
+    loadMenu();
 
     connect(this, &mainmenu::leftclicked, this, [this]{ showmenu(); });
 }
@@ -41,8 +49,6 @@ mainmenu::mainmenu(MainMenuFactory *factory, QWidget *parent)
 mainmenu::~mainmenu(){
     if (m_factory)
         m_factory->unregisterInstance(this);
-    // appLdr first: its watcher would otherwise keep rescanning into a dead menu.
-    delete appLdr;
     delete itemHandler;
     delete pBox;
     delete cMenu;
@@ -55,8 +61,8 @@ MainMenuFactory::~MainMenuFactory(){
     }
 }
 
-PanelApplet *MainMenuFactory::create(const PanelAppletContext &, QWidget *parent){
-    auto *applet = new mainmenu(this, parent);
+PanelApplet *MainMenuFactory::create(const PanelAppletContext &context, QWidget *parent){
+    auto *applet = new mainmenu(this, context.appIndex, parent);
     m_instances.append(applet);
     syncDbusRegistration();
     return applet;
@@ -165,7 +171,7 @@ void mainmenu::loadUI(){
     connect(pBox, &popup::outsideclicked, this, &mainmenu::closemenu);
 }
 
-void mainmenu::reloadMenu(QMap<QString, QStringList> menuHash){
+void mainmenu::reloadMenu(){
     QLayoutItem *child;
     while ((child = categoriesVLayout->takeAt(0)) != nullptr){
         delete child->widget();
@@ -179,38 +185,43 @@ void mainmenu::reloadMenu(QMap<QString, QStringList> menuHash){
     catIndexList.clear();
     itemHandler->clear();
 
-    loadMenu(menuHash);
+    loadMenu();
+    if (isMenuVisible())
+        search(searchBox->text());
 }
 
-void mainmenu::loadMenu(QMap<QString, QStringList> menuHash){
-    QStringList cats = menuHash.keys();
-    cats.removeOne("Everything");
-    cats.append("Everything");
-    int stackIndex = 0;
-    foreach(QString category, cats){
-        menuitem *categoryItem = itemHandler->newItem(category);
-        QUuid catUuid = categoryItem->uuid();
-        QList<menuitem*> itemList;
-        menuHash[category].sort(Qt::CaseInsensitive);
-
-        foreach(QString id, menuHash[category]){
-            QString path = id.split(",").last();
-
-            menuitem *appItem = itemHandler->newItem(path, APP, stackIndex);
-            itemList.append(appItem);
-
+void mainmenu::loadMenu(){
+    QMap<QString, QList<XdgDesktopFile>> menu; // already in name order
+    QList<XdgDesktopFile> everything;
+    if (apps) {
+        for (const AppEntry &app : apps->apps()) {
+            if (!app.visible)
+                continue;
+            menu[menuCategory(app.file.categories())].append(app.file);
+            everything.append(app.file);
         }
-        menupage *categoryPage = new menupage(itemList);
+    }
+
+    int stackIndex = 0;
+    auto addCategory = [&](const QString &category, const QList<XdgDesktopFile> &files){
+        menuitem *categoryItem = itemHandler->newCategoryItem(category);
+        QList<menuitem*> itemList;
+        for (const XdgDesktopFile &file : files)
+            itemList.append(itemHandler->newAppItem(file, APP, stackIndex));
 
         categoriesVLayout->addWidget(categoryItem);
-        pagesLayout->addWidget(categoryPage);
-        catIndexList[catUuid] = stackIndex;
-
+        pagesLayout->addWidget(new menupage(itemList));
+        catIndexList[categoryItem->uuid()] = stackIndex;
         stackIndex++;
-    }
+    };
+    for (auto it = menu.cbegin(); it != menu.cend(); ++it)
+        addCategory(it.key(), it.value());
+    addCategory("Everything", everything);
     categoriesVLayout->addStretch(1);
 
-    menuitem *pitem = itemHandler->newItem("/usr/share/forest/power-manager.desktop", LEFT_PANE_APP);
+    XdgDesktopFile power;
+    power.load("/usr/share/forest/power-manager.desktop");
+    menuitem *pitem = itemHandler->newAppItem(power, LEFT_PANE_APP);
     categoriesVLayout->addWidget(pitem);
 
     pagesLayout->addWidget(new QWidget());

@@ -10,11 +10,13 @@
 #include "foreigntoplevelhandle.h"
 #include "workspacetracker.h"
 
+class AppIndex;
+
 class windowbutton : public panelbutton{
     Q_OBJECT
 
 public:
-    windowbutton(ForeignToplevelHandle *handle, WorkspaceTracker *workspaces);
+    windowbutton(ForeignToplevelHandle *handle, WorkspaceTracker *workspaces, AppIndex *appIndex);
     ~windowbutton() override { delete pmenu; }
 
     ForeignToplevelHandle *toplevelHandle(){return handle;}
@@ -22,6 +24,7 @@ public:
     // Updates text/icon/state from the handle; the icon is only re-resolved
     // when app_id changes.
     void syncFromHandle();
+    void updateIcon();
 
 signals:
     void moved(windowbutton *wbt, bool left);
@@ -52,6 +55,7 @@ protected:
 private:
     ForeignToplevelHandle *handle;
     WorkspaceTracker *workspaces;
+    AppIndex *apps; // host-owned
     QString m_appId;
 
     bool dragActive = false;

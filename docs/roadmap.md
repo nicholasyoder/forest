@@ -14,14 +14,10 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 
 ## 0.16.0 — panel overhaul, WM hotkeys & service tests (with Biome 0.8.0)
 
-- **Main menu app index** ([detail](review-2026-11.md#app-index),
-  [design notes](panel-overhaul-notes.md#app-index)). Spec-compliant XDG
-  desktop-ID precedence (`seen` before `Hidden`), debounced recursive/file
-  watching, 10-tier accent-forgiving search with `Exec=` unwrapping, O(1)
-  frecency, same-name disambiguation, IME-safe search focus, `QListView` +
-  minimal diffing, and multi-source search (Settings pages, open windows,
-  calculator). The index and `app_id` matching ship first, as the combined
-  taskbar needs them; the search rewrite is separate.
+- **Main menu search rewrite** ([design notes](panel-overhaul-notes.md#app-index)).
+  On top of `AppIndex`: 10-tier accent-forgiving search, O(1) frecency,
+  same-name disambiguation, IME-safe search focus, `QListView` + minimal
+  diffing, and multi-source search (Settings pages, open windows, calculator).
 - **Combined taskbar** (#55,
   [design notes](panel-overhaul-notes.md#combined-taskbar)). New `taskbar`
   applet merging pinned launchers with open windows: labelled buttons by

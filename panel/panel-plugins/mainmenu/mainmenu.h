@@ -6,9 +6,9 @@
 #include <QLineEdit>
 #include <QList>
 #include <QPointer>
+#include <QSettings>
 #include <QStackedLayout>
 
-#include "apploader.h"
 #include "contextmenu.h"
 #include "itemhandler.h"
 #include "menuitem.h"
@@ -17,6 +17,7 @@
 #include "panelpluginterface.h"
 #include "popup.h"
 
+class AppIndex;
 class MainMenuFactory;
 
 class mainmenu : public panelbutton, public PanelApplet
@@ -24,7 +25,7 @@ class mainmenu : public panelbutton, public PanelApplet
     Q_OBJECT
 
 public:
-    explicit mainmenu(MainMenuFactory *factory, QWidget *parent = nullptr);
+    explicit mainmenu(MainMenuFactory *factory, AppIndex *appIndex, QWidget *parent = nullptr);
     ~mainmenu() override;
 
     QWidget *widget() override { return this; }
@@ -37,8 +38,8 @@ public:
 private slots:
     void loadSettings();
     void loadUI();
-    void reloadMenu(QMap<QString, QStringList> menuHash);
-    void loadMenu(QMap<QString, QStringList> menuHash);
+    void reloadMenu();
+    void loadMenu();
     void search(QString text);
     void handleKeyPressed(QKeyEvent *event);
     void setCategory(int index);
@@ -54,7 +55,7 @@ private:
     QVBoxLayout *categoriesVLayout = new QVBoxLayout;
     QLineEdit *searchBox = new QLineEdit;
 
-    apploader *appLdr = nullptr;
+    AppIndex *apps = nullptr; // host-owned
     QHash<QUuid, int> catIndexList;
 
     bool allowClose = false; // keep Ctrl+Esc from closing the menu as soon as it's shown

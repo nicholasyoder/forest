@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "windowlist.h"
+#include "appindex.h"
 #include "toplevelcapture.h"
 #include "windowlistconfig.h"
 
 #include <QSettings>
 
 windowlist::windowlist(const PanelAppletContext &context, QWidget *parent)
-    : QWidget(parent), tracker(context.toplevelTracker)
+    : QWidget(parent), tracker(context.toplevelTracker), apps(context.appIndex)
 {
     // Preload capture globals in this plugin module (toplevels is statically linked per DSO).
     ToplevelCapture::preload();
@@ -26,6 +27,12 @@ windowlist::windowlist(const PanelAppletContext &context, QWidget *parent)
 
     loadsettings();
 
+    if (apps) {
+        connect(apps, &AppIndex::changed, this, [this] {
+            for (windowbutton *wbt : std::as_const(button_list))
+                wbt->updateIcon();
+        });
+    }
     if (tracker) {
         connect(tracker, &ToplevelTracker::workspaceMembershipChanged, this, &windowlist::refreshVisibility);
         connect(tracker, &ToplevelTracker::toplevelAdded, this, &windowlist::onWindowAdded);
@@ -72,7 +79,7 @@ void windowlist::onWindowChanged(ForeignToplevelHandle *handle)
         return;
     }
 
-    auto *wbt = new windowbutton(handle, tracker ? tracker->workspaces() : nullptr);
+    auto *wbt = new windowbutton(handle, tracker ? tracker->workspaces() : nullptr, apps);
     connect(wbt, &windowbutton::moved, this, &windowlist::onButtonMoved);
     connect(wbt, &windowbutton::mouseEnter, ipopup, &imagepopup::btmouseEnter);
     connect(wbt, &windowbutton::mouseLeave, ipopup, &imagepopup::btmouseLeave);

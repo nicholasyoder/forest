@@ -7,6 +7,7 @@
 #include <QJsonObject>
 #include <QMouseEvent>
 
+#include "appindex.h"
 #include "forestbus.h"
 #include "panelanchor.h"
 #include "panelconfig.h"
@@ -27,6 +28,7 @@ void panel::setupPlug(){
 
     geometry_manager = new GeometryManager(this);
     toplevel_tracker = new ToplevelTracker(this);
+    app_index = new AppIndex(this);
     context_menu = new QMenu;
     XdgActivation::instance();
 
@@ -152,6 +154,7 @@ void panel::addplugin(const QString &name, const QString &instanceId){
     ctx.panelEdge = edge;
     ctx.orientation = panelOrientation(edge);
     ctx.toplevelTracker = toplevel_tracker;
+    ctx.appIndex = app_index;
 
     PanelApplet *applet = factory->create(ctx, pframe);
     if (!applet) {

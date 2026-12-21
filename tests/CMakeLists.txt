@@ -31,6 +31,11 @@ target_include_directories(hotkeyconfig_test PRIVATE ${CMAKE_SOURCE_DIR})
 target_link_libraries(hotkeyconfig_test PRIVATE hotkeyconfig forestbus PkgConfig::XKBCOMMON Qt6::Core Qt6::Gui)
 add_test(NAME unit.hotkeyconfig COMMAND hotkeyconfig_test)
 
+add_executable(appindex_test appindex_test.cpp)
+target_include_directories(appindex_test PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(appindex_test PRIVATE appindex Qt6::Core)
+add_test(NAME unit.appindex COMMAND appindex_test)
+
 add_executable(record_lists_test record_lists_test.cpp)
 target_include_directories(record_lists_test PRIVATE ${CMAKE_SOURCE_DIR})
 target_link_libraries(record_lists_test PRIVATE hotkeyconfig sessionconfig Qt6::Core)

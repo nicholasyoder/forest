@@ -41,6 +41,7 @@ private:
     QMap<ForeignToplevelHandle*, windowbutton*> button_list;
 
     ToplevelTracker *tracker = nullptr; // host-owned
+    AppIndex *apps = nullptr;           // host-owned
     int maxbtsize = 0;
     imagepopup *ipopup = nullptr;
 };
