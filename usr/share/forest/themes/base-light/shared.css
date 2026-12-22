@@ -1,8 +1,11 @@
-/* Shared hover/pressed outline for flat buttons, menus, sidebar rows and notification actions. */
+/* Shared hover/pressed outline for flat buttons, menus, sidebar rows and notification actions.
+   TaskbarButton is a type selector, so that its state rules (#taskbarButton[...]) win. */
 QMenu::item:selected,
 #panelButton:hover,
+TaskbarButton[hover="true"] > #taskbarFace,
 #panelButton:pressed,
-#taskbarPreviewItem[hover="true"][selected="false"],
+TaskbarButton[pressed="true"] > #taskbarFace,
+TaskbarButton[layout="labelled"][active="true"] > #taskbarFace,
 #mainMenuList::item:hover,
 #mainMenuCategories::item:hover,
 #mainMenuList::item:pressed,
@@ -33,8 +36,7 @@ QMenu::item:selected,
 
 QMenu::item:selected,
 #panelButton:hover,
-#taskbarPreviewItem[hover="true"],
-#taskbarPreviewItem[selected="true"],
+TaskbarButton[hover="true"] > #taskbarFace,
 #mainMenuList::item:hover,
 #mainMenuCategories::item:hover,
 #deviceActionButton:enabled:hover,
@@ -53,6 +55,8 @@ QMenu::item:selected,
 
 QMenu::item:selected:pressed,
 #panelButton:pressed,
+TaskbarButton[pressed="true"] > #taskbarFace,
+TaskbarButton[layout="labelled"][active="true"] > #taskbarFace,
 #mainMenuList::item:pressed,
 #mainMenuCategories::item:pressed,
 #deviceActionButton:enabled:pressed,

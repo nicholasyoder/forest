@@ -141,27 +141,38 @@ void TaskbarTitle::changeEvent(QEvent *event)
 }
 
 TaskbarButton::TaskbarButton(QWidget *parent)
-    : QFrame(parent), m_layout(new QGridLayout(this)), m_stack(new QFrame(this)), m_face(new QFrame(this)),
-      m_icon(new TaskbarIcon(this)), m_title(new TaskbarTitle(this)), m_progress(new QProgressBar(this)),
+    : QFrame(parent), m_layout(new QGridLayout(this)), m_face(new QFrame(this)), m_icon(new TaskbarIcon(this)), m_title(new TaskbarTitle(this)), m_progress(new QProgressBar(this)),
       m_badge(new QLabel(this))
 {
     setObjectName("taskbarButton");
     setMouseTracking(true); // to notice a drag whose release never came
-    m_stack->setObjectName("taskbarStack");
+    for (QFrame *&card : m_stack) {
+        card = new QFrame(this);
+        card->setObjectName("taskbarStack");
+        card->setAttribute(Qt::WA_TransparentForMouseEvents);
+        card->lower(); // so the furthest ends up at the bottom
+        card->hide();
+    }
+    m_back = new QFrame(this);
+    m_back->setObjectName("taskbarBack");
+    m_back->setAttribute(Qt::WA_TransparentForMouseEvents);
+    m_back->stackUnder(m_face);
+    m_back->hide();
+    m_face->installEventFilter(this); // the cards behind follow its geometry
     m_face->setObjectName("taskbarFace");
     m_icon->setObjectName("taskbarIcon");
     m_title->setObjectName("taskbarTitle");
     m_progress->setObjectName("taskbarProgress");
     m_badge->setObjectName("taskbarBadge");
-    for (QWidget *child : {static_cast<QWidget *>(m_stack), static_cast<QWidget *>(m_face),
-                           static_cast<QWidget *>(m_icon), static_cast<QWidget *>(m_title),
-                           static_cast<QWidget *>(m_progress), static_cast<QWidget *>(m_badge)})
+    for (QWidget *child : {static_cast<QWidget *>(m_face), static_cast<QWidget *>(m_icon),
+                           static_cast<QWidget *>(m_title), static_cast<QWidget *>(m_progress),
+                           static_cast<QWidget *>(m_badge)})
         child->setAttribute(Qt::WA_TransparentForMouseEvents);
 
-    // The cards and progress bar span the whole button, the badge just the icon.
+    // The card and progress bar span the whole button, the badge just the icon.
+    // Column 2 or row 1 is the room for the cards behind, see updateStack().
     m_layout->setContentsMargins(0, 0, 0, 0);
     m_layout->setSpacing(0);
-    m_layout->addWidget(m_stack, 0, 0, 1, 2);
     m_layout->addWidget(m_face, 0, 0, 1, 2);
     m_layout->addWidget(m_icon, 0, 0);
     m_layout->addWidget(m_title, 0, 1);
@@ -171,7 +182,6 @@ TaskbarButton::TaskbarButton(QWidget *parent)
     m_progress->setRange(0, 100);
     m_badge->setTextFormat(Qt::PlainText);
     // None of these may change the button's size.
-    m_stack->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     m_face->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     m_progress->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     m_badge->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
@@ -211,8 +221,11 @@ void TaskbarButton::setState(const TaskbarButtonState &state)
         {"minimized", state.minimized},
         {"elsewhere", state.elsewhere},
         {"urgent", state.urgent},
+        {"gap", state.gap},
         {"windows", state.windows > 1 ? QStringLiteral("many") : QString::number(state.windows)},
     });
+    m_stackCount = qBound(0, state.windows - 1, int(m_stack.size()));
+    updateStack();
     m_badge->setText(state.count > 99 ? QStringLiteral("99+") : QString::number(state.count));
     m_badge->setVisible(state.count > 0);
     if (state.progress >= 0)
@@ -224,6 +237,7 @@ void TaskbarButton::setState(const TaskbarButtonState &state)
 void TaskbarButton::setEdge(Qt::Edge edge)
 {
     setStyleProperties(this, {{"edge", edgeName(edge)}});
+    updateStack();
 }
 
 void TaskbarButton::setGrouped(bool grouped)
@@ -234,7 +248,7 @@ void TaskbarButton::setGrouped(bool grouped)
 
 void TaskbarButton::updateTitleVisible()
 {
-    const bool visible = isRunning() && property("layout") == QLatin1String("labelled");
+    const bool visible = isRunning() && !isGrouped();
     m_title->setVisible(visible);
     m_layout->setColumnStretch(0, visible ? 0 : 1); // centres the icon
     m_layout->setColumnStretch(1, visible ? 1 : 0);
@@ -249,8 +263,82 @@ void TaskbarButton::setMaximumTitledWidth(int width)
     updateGeometry();
 }
 
+bool TaskbarButton::isVertical() const
+{
+    const QString edge = property("edge").toString();
+    return edge == QLatin1String("left") || edge == QLatin1String("right");
+}
+
+void TaskbarButton::setStackOffset(int offset)
+{
+    if (offset == m_stackOffset)
+        return;
+    m_stackOffset = offset;
+    updateStack();
+}
+
+void TaskbarButton::updateStack()
+{
+    const int room = m_stackCount * m_stackOffset;
+    m_layout->setRowStretch(0, 1);
+    m_layout->setColumnMinimumWidth(2, isVertical() ? 0 : room);
+    m_layout->setRowMinimumHeight(1, isVertical() ? room : 0);
+    for (int i = 0; i < int(m_stack.size()); ++i)
+        m_stack[i]->setVisible(i < m_stackCount);
+    m_back->setVisible(m_stackCount > 0);
+    placeStack();
+    updateGeometry();
+}
+
+void TaskbarButton::placeStack()
+{
+    m_back->setGeometry(m_face->geometry());
+    for (int i = 0; i < int(m_stack.size()); ++i) {
+        const int offset = (i + 1) * m_stackOffset;
+        m_stack[i]->setGeometry(m_face->geometry().translated(isVertical() ? QPoint(0, offset) : QPoint(offset, 0)));
+    }
+}
+
+bool TaskbarButton::eventFilter(QObject *watched, QEvent *event)
+{
+    if (watched == m_face && (event->type() == QEvent::Resize || event->type() == QEvent::Move))
+        placeStack();
+    return QFrame::eventFilter(watched, event);
+}
+
+void TaskbarButton::resizeEvent(QResizeEvent *event)
+{
+    QFrame::resizeEvent(event);
+    const bool thicknessChanged = isVertical() ? event->size().width() != event->oldSize().width()
+                                               : event->size().height() != event->oldSize().height();
+    if (thicknessChanged && isGrouped())
+        updateGeometry(); // see squareHint()
+}
+
+// As long as the panel is thick, plus the cards behind.
+QSize TaskbarButton::squareHint() const
+{
+    ensurePolished();
+    const QMargins margins = contentsMargins();
+    const QSize content = contentsRect().size();
+    const int room = m_stackCount * m_stackOffset;
+    QSize size = QFrame::minimumSizeHint();
+    if (isVertical())
+        size.setHeight(content.width() + room + margins.top() + margins.bottom());
+    else
+        size.setWidth(content.height() + room + margins.left() + margins.right());
+    return size;
+}
+
+QSize TaskbarButton::minimumSizeHint() const
+{
+    return isGrouped() ? squareHint() : QFrame::minimumSizeHint();
+}
+
 QSize TaskbarButton::sizeHint() const
 {
+    if (isGrouped())
+        return squareHint();
     QSize size = QFrame::sizeHint();
     if (!m_title->isHidden())
         size.setWidth(qMax(minimumSizeHint().width(), m_maximumTitledWidth));

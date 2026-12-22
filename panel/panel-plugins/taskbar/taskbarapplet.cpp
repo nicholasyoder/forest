@@ -5,6 +5,7 @@
 #include "appindex.h"
 #include "launcherentries.h"
 #include "panelanchor.h"
+#include "panelseparator.h"
 #include "taskbarbutton.h"
 #include "taskbarconfig.h"
 #include "taskbarmodel.h"
@@ -29,6 +30,24 @@ constexpr int raiseDelay = 600;
 QBoxLayout::Direction direction(Qt::Orientation orientation)
 {
     return orientation == Qt::Vertical ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
+}
+
+TaskbarView::OpenPins openPinsMode(const QString &value)
+{
+    if (value == QLatin1String(taskbarconfig::openpins_slide))
+        return TaskbarView::OpenPins::Slide;
+    if (value == QLatin1String(taskbarconfig::openpins_inplace))
+        return TaskbarView::OpenPins::InPlace;
+    return TaskbarView::OpenPins::Separate;
+}
+
+TaskbarView::Elsewhere elsewhereMode(const QString &value)
+{
+    if (value == QLatin1String(taskbarconfig::elsewhere_pins))
+        return TaskbarView::Elsewhere::OnPins;
+    if (value == QLatin1String(taskbarconfig::elsewhere_show))
+        return TaskbarView::Elsewhere::Show;
+    return TaskbarView::Elsewhere::Hide;
 }
 
 // Empty unless everything dragged is a pinnable .desktop file.
@@ -72,13 +91,14 @@ TaskbarApplet::TaskbarApplet(TaskbarModel *model, TaskbarView::Filter isHere, co
                              QWidget *parent, LauncherEntries *entries)
     : QWidget(parent), m_model(model), m_entries(entries), m_view(new TaskbarView(model, std::move(isHere), this)),
       m_edge(context.panelEdge), m_layout(new QBoxLayout(direction(context.orientation), this)),
-      m_preview(new TaskbarPreview(this))
+      m_separator(new PanelSeparator(this)), m_preview(new TaskbarPreview(this))
 {
     XdgActivation::instance(); // binds asynchronously; must be ready by the first launch
 
     m_layout->setContentsMargins(0, 0, 0, 0);
     m_layout->setSpacing(0);
     m_layout->addStretch(1);
+    m_separator->hide();
     setAcceptDrops(true);
     m_raiseTimer.setSingleShot(true);
     m_raiseTimer.setInterval(raiseDelay);
@@ -108,15 +128,18 @@ void TaskbarApplet::reloadSettings()
     QSettings settings(QStringLiteral("Forest"), QStringLiteral("Taskbar"));
     settings.sync();
     m_groupedSetting = settings.value(taskbarconfig::grouped, taskbarconfig::grouped_default).toBool();
-    updateGrouped();
+    m_openPins = openPinsMode(settings.value(taskbarconfig::openpins, taskbarconfig::openpins_default).toString());
+    m_separatorSetting = settings.value(taskbarconfig::separator, taskbarconfig::separator_default).toBool();
+    updateLayout();
     m_maxButtonSize = settings.value(taskbarconfig::maxbuttonsize, taskbarconfig::maxbuttonsize_default).toInt();
     for (TaskbarButton *button : std::as_const(m_buttons))
         button->setMaximumTitledWidth(m_maxButtonSize);
-    m_view->setShowElsewhere(
-        settings.value(taskbarconfig::showelsewhere, taskbarconfig::showelsewhere_default).toBool());
+    m_elsewhere = elsewhereMode(settings.value(taskbarconfig::elsewhere, taskbarconfig::elsewhere_default).toString());
+    m_view->setElsewhere(m_elsewhere);
     m_preview->setEnabled(
         settings.value(taskbarconfig::showpreviews, taskbarconfig::showpreviews_default).toBool());
     m_preview->setImageWidth(settings.value(taskbarconfig::previewsize, taskbarconfig::previewsize_default).toInt());
+    syncButtons(); // for the separator, as the view may not have changed
 }
 
 void TaskbarApplet::onPanelEdgeChanged(Qt::Edge edge, Qt::Orientation orientation)
@@ -125,18 +148,22 @@ void TaskbarApplet::onPanelEdgeChanged(Qt::Edge edge, Qt::Orientation orientatio
     m_layout->setDirection(direction(orientation));
     for (TaskbarButton *button : std::as_const(m_buttons))
         button->setEdge(edge);
-    updateGrouped();
+    updateLayout();
     updateGeometry();
 }
 
-void TaskbarApplet::updateGrouped()
+void TaskbarApplet::updateLayout()
 {
     const bool grouped = m_groupedSetting || panelOrientation(m_edge) == Qt::Vertical;
-    if (grouped == m_grouped)
-        return;
+    const bool changed = grouped != m_grouped;
     m_grouped = grouped;
-    m_preview->close();
-    syncButtons();
+    if (changed)
+        m_preview->close();
+    setStyleProperties(m_separator, {{"panel", panelOrientation(m_edge) == Qt::Vertical
+                                                   ? QStringLiteral("vertical") : QStringLiteral("horizontal")}});
+    m_view->setOpenPins(m_openPins, !grouped);
+    if (changed)
+        syncButtons();
 }
 
 QWidget *TaskbarApplet::contextMenuAnchor(QWidget *target)
@@ -225,7 +252,7 @@ void TaskbarApplet::syncButtons()
     const auto reuseByApp = [&] {
         for (Entry &entry : entries) {
             if (!entry.button)
-                entry.button = take([&](TaskbarButton *b) { return b->key() == entry.group.key; });
+                entry.button = take([&](TaskbarButton *b) { return b->groupId() == entry.group.id; });
         }
     };
     // Labelled windows keep their buttons. Then an app's spare one is reused,
@@ -251,6 +278,38 @@ void TaskbarApplet::syncButtons()
         button->deleteLater(); // we may be inside one of its events
     }
 
+    // An app's badge, progress and urgency go on one button: its first with a
+    // window, or else its pin.
+    QHash<QString, const TaskbarButton *> launcherButtons;
+    for (const Entry &entry : std::as_const(entries)) {
+        if (entry.group.isRunning() && !launcherButtons.contains(entry.group.key))
+            launcherButtons.insert(entry.group.key, entry.button);
+    }
+    for (const Entry &entry : std::as_const(entries)) {
+        if (!launcherButtons.contains(entry.group.key))
+            launcherButtons.insert(entry.group.key, entry.button);
+    }
+
+    // Where the separator goes; -1 for nowhere.
+    const qsizetype pins =
+        std::count_if(entries.cbegin(), entries.cend(), [](const Entry &e) { return e.group.atPins; });
+    const bool separate = m_openPins == TaskbarView::OpenPins::Separate;
+    const qsizetype separatorAt = m_separatorSetting && separate && pins > 0 ? pins : -1;
+    // Pins that never show a window only light up one at a time, by hovering.
+    const bool plainPins = separate
+        || (m_openPins == TaskbarView::OpenPins::Slide && m_elsewhere != TaskbarView::Elsewhere::OnPins);
+    if (separatorAt < 0)
+        m_layout->removeWidget(m_separator);
+    m_separator->setVisible(separatorAt >= 0);
+    int slot = 0;
+    const auto place = [this, &slot](QWidget *widget) {
+        if (m_layout->indexOf(widget) != slot) {
+            m_layout->removeWidget(widget);
+            m_layout->insertWidget(slot, widget);
+        }
+        ++slot;
+    };
+
     m_buttons.clear();
     for (const Entry &entry : std::as_const(entries)) {
         TaskbarButton *button = entry.button;
@@ -259,6 +318,7 @@ void TaskbarApplet::syncButtons()
             button->setKey(group.key);
             button->setIcon(m_model->icon(group.key));
         }
+        button->setGroupId(group.id);
         QList<TaskbarWindow *> windows;
         for (const TaskbarItem &item : group.windows)
             windows.append(item.window);
@@ -273,9 +333,9 @@ void TaskbarApplet::syncButtons()
         state.minimized = group.isMinimized();
         state.elsewhere = group.elsewhere;
         state.windows = windows.size();
-        const int index = m_buttons.size();
-        // An app's badge, progress and urgency go on its first button only.
-        if (m_entries && (index == 0 || m_buttons.constLast()->key() != group.key)) {
+        const qsizetype next = m_buttons.size() + 1;
+        state.gap = !(plainPins && (next < pins || next == separatorAt));
+        if (m_entries && launcherButtons.value(group.key) == button) {
             const LauncherState app = m_entries->state(group.key);
             state.urgent = app.urgent;
             state.count = app.count;
@@ -283,12 +343,14 @@ void TaskbarApplet::syncButtons()
         }
         button->setState(state);
 
-        if (m_layout->indexOf(button) != index) {
-            m_layout->removeWidget(button);
-            m_layout->insertWidget(index, button);
-        }
+        if (m_buttons.size() == separatorAt)
+            place(m_separator);
+        place(button);
         m_buttons.append(button);
     }
+
+    if (m_buttons.size() == separatorAt)
+        place(m_separator); // no windows after it
 
     m_preview->sync();
     if (m_dragged && !m_buttons.contains(m_dragged))
@@ -322,14 +384,9 @@ void TaskbarApplet::updateIcons()
 
 void TaskbarApplet::click(TaskbarButton *button)
 {
-    if (m_preview->dismiss(button))
-        return;
-    if (button->windows().size() > 1) {
-        m_preview->pin(button);
-        return;
-    }
     m_preview->close();
-    if (TaskbarWindow *window = button->target())
+    TaskbarWindow *window = button->isRunning() ? button->windows().value(0) : button->target();
+    if (window)
         window->activate();
     else
         launch(button);
@@ -455,11 +512,11 @@ int TaskbarApplet::along(const QPoint &pos) const
     return panelOrientation(m_edge) == Qt::Vertical ? pos.y() : pos.x();
 }
 
-int TaskbarApplet::groupCenter(const QString &key) const
+int TaskbarApplet::groupCenter(const QString &id) const
 {
     QRect rect;
     for (const TaskbarButton *button : m_buttons) {
-        if (button->key() == key)
+        if (button->groupId() == id)
             rect |= button->geometry();
     }
     return along(rect.center());
@@ -473,15 +530,15 @@ void TaskbarApplet::drag(TaskbarButton *button, const QPoint &pos)
 
     const QList<TaskbarGroup> &groups = m_view->groups();
     const auto group = std::find_if(groups.cbegin(), groups.cend(),
-                                    [button](const TaskbarGroup &g) { return g.key == button->key(); });
+                                    [button](const TaskbarGroup &g) { return g.id == button->groupId(); });
     if (group == groups.cend())
         return;
     int to = group - groups.cbegin();
-    while (to + 1 < groups.size() && groupCenter(groups.at(to + 1).key) < along(pos))
+    while (to + 1 < groups.size() && groupCenter(groups.at(to + 1).id) < along(pos))
         ++to;
-    while (to > 0 && groupCenter(groups.at(to - 1).key) > along(pos))
+    while (to > 0 && groupCenter(groups.at(to - 1).id) > along(pos))
         --to;
-    m_view->previewMove(button->key(), to);
+    m_view->previewMove(button->groupId(), to);
 }
 
 void TaskbarApplet::endDrag(bool save)
@@ -537,7 +594,7 @@ void TaskbarApplet::dropEvent(QDropEvent *event)
     }
     QString before;
     for (const TaskbarGroup &group : m_view->groups()) {
-        if (group.pinned && groupCenter(group.key) > along(event->position().toPoint())) {
+        if (group.atPins && groupCenter(group.id) > along(event->position().toPoint())) {
             before = group.key;
             break;
         }

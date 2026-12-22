@@ -1,19 +1,13 @@
-/* Opaque, as the taskbar's cards can overlap. Same rules in base-dark and base-light. */
-#taskbarButton[running="true"] #taskbarFace,
+/* Same rules in base-dark and base-light. Labelled windows need no border, as
+   their label shows that they're open. */
+#taskbarButton[layout="grouped"][running="true"][active="false"][urgent="false"] #taskbarFace,
 #taskbarButton[windows="many"] #taskbarStack {
     border-color: rgb(182, 182, 182);
 }
 #taskbarButton[elsewhere="true"] #taskbarFace {
     border-color: rgb(128, 128, 128);
 }
-#taskbarButton[hover="true"] #taskbarFace {
-    background: rgb(216, 216, 216);
-}
-#taskbarButton[active="true"] #taskbarFace,
-#taskbarButton[pressed="true"] #taskbarFace {
-    background: rgb(198, 198, 198);
-}
-#taskbarButton[active="true"] #taskbarFace,
+#taskbarButton[layout="grouped"][active="true"] #taskbarFace,
 #taskbarButton[active="true"][windows="many"] #taskbarStack {
     border-color: palette(highlight);
 }

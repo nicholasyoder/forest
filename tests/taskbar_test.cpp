@@ -262,11 +262,11 @@ void testPins()
            "external change not overwritten");
 
     QSettings settings(QStringLiteral("Forest"), QStringLiteral("Taskbar"));
-    settings.setValue(taskbarconfig::showelsewhere, true);
+    settings.setValue(taskbarconfig::elsewhere, taskbarconfig::elsewhere_pins);
     settings.sync();
     f.model->unpin("a.desktop");
     settings.sync();
-    EXPECT(settings.value(taskbarconfig::showelsewhere).toBool(), "other settings left alone");
+    EXPECT(settings.value(taskbarconfig::elsewhere).toString() == taskbarconfig::elsewhere_pins, "other settings left alone");
 }
 
 void testMissingPins()
@@ -404,7 +404,7 @@ void testWorkspaces()
     TaskbarGroup a = w.group("a.desktop");
     EXPECT(a.pinned && !a.isRunning() && !a.elsewhere && !a.mruWindow, "ignored: looks not running");
 
-    w.view.setShowElsewhere(true);
+    w.view.setElsewhere(TaskbarView::Elsewhere::OnPins);
     a = w.group("a.desktop");
     EXPECT(a.elsewhere && !a.isRunning() && !a.isActive() && !a.isMinimized(), "elsewhere state");
     EXPECT(a.mruWindow == a2.get(), "MRU window elsewhere");
@@ -457,7 +457,7 @@ void testDialogs()
 
     // All elsewhere, with the pin shown: still attributed to the parent's app.
     f.model->pin("a.desktop");
-    w.view.setShowElsewhere(true);
+    w.view.setElsewhere(TaskbarView::Elsewhere::OnPins);
     main->here = other->here = dialog->here = nested->here = false;
     w.view.refresh();
     EXPECT(w.keys() == QStringList({"a.desktop"}) && w.group("a.desktop").mruWindow == main.get(),

@@ -24,8 +24,10 @@ struct TaskbarItem
 
 struct TaskbarGroup
 {
+    QString id;  // unique in the view; the key unless pins are separate
     QString key; // see TaskbarModel
     bool pinned = false;
+    bool atPins = false;        // among the pins, rather than the open apps after them
     bool elsewhere = false;     // all its windows are on other workspaces
     QList<TaskbarItem> windows; // the ones here, in the order they opened
     // Most recently used of windows, or of those elsewhere if that's set.
@@ -45,18 +47,25 @@ class TaskbarView : public QObject
 public:
     using Filter = std::function<bool(TaskbarWindow *)>;
 
+    // See taskbarconfig::openpins.
+    enum class OpenPins { InPlace, Slide, Separate };
+    // See taskbarconfig::elsewhere.
+    enum class Elsewhere { Hide, OnPins, Show };
+
     // isHere: whether a window belongs on this panel. Call refresh() when its
     // answers change.
     TaskbarView(TaskbarModel *model, Filter isHere, QObject *parent = nullptr);
 
     const QList<TaskbarGroup> &groups() const { return m_groups; }
 
-    // See taskbarconfig::showelsewhere.
-    void setShowElsewhere(bool show);
+    // byWindow: separate from the pins, every window is a group of its own.
+    void setOpenPins(OpenPins mode, bool byWindow);
 
-    // For drags: shows a group at `to`, clamped to its own pinned or unpinned
-    // section, in this view only. finishMove() saves that to the model or undoes it.
-    void previewMove(const QString &key, int to);
+    void setElsewhere(Elsewhere mode);
+
+    // For drags: shows a group at `to`, clamped to its own section (pins or open
+    // apps), in this view only. finishMove() saves that to the model or undoes it.
+    void previewMove(const QString &id, int to);
     void finishMove(bool save);
 
 public slots:
@@ -67,7 +76,7 @@ signals:
     void groupInserted(int index);
     void groupRemoved(int index);
     void groupMoved(int from, int to);
-    // Anything in the group but its key. Titles aren't tracked here.
+    // Anything in the group but its id. Titles aren't tracked here.
     void groupChanged(int index);
     // Once after all of the above, with the final groups().
     void updated();
@@ -78,8 +87,10 @@ private:
 
     TaskbarModel *m_model;
     Filter m_isHere;
-    bool m_showElsewhere = false;
-    QString m_moveKey; // empty unless a move is being previewed
+    OpenPins m_openPins = OpenPins::InPlace;
+    bool m_byWindow = false;
+    Elsewhere m_elsewhere = Elsewhere::Hide;
+    QString m_moveId; // empty unless a move is being previewed
     int m_moveTo = 0;
     QList<TaskbarGroup> m_groups;
     bool m_refreshing = false;

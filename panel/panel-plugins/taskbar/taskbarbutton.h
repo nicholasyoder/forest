@@ -12,6 +12,7 @@
 #include <QString>
 #include <QVariant>
 
+#include <array>
 #include <initializer_list>
 #include <utility>
 
@@ -73,6 +74,7 @@ struct TaskbarButtonState
     bool minimized = false;
     bool elsewhere = false;
     bool urgent = false;
+    bool gap = true;   // room after it, so two highlighted buttons can't touch
     int windows = 0;
     int count = 0;     // badge; hidden at 0
     int progress = -1; // percent; hidden below 0
@@ -80,7 +82,8 @@ struct TaskbarButtonState
 
 // All looks come from QSS: state is exposed as properties on this widget and
 // its children are plain widgets. This one is only the space they share: the
-// card is #taskbarFace, with #taskbarStack behind it to hint at more windows. See docs/panel-overhaul-notes.md, "Styling".
+// card is #taskbarFace, with up to two #taskbarStack behind it for more windows.
+// See docs/panel-overhaul-notes.md, "Styling".
 class TaskbarButton : public QFrame
 {
     Q_OBJECT
@@ -89,6 +92,7 @@ class TaskbarButton : public QFrame
     Q_PROPERTY(bool minimized MEMBER m_minimized DESIGNABLE false)
     // For themes only: a repolish overrides whatever C++ sets.
     Q_PROPERTY(QSize iconSize READ iconSize WRITE setIconSize)
+    Q_PROPERTY(int stackOffset READ stackOffset WRITE setStackOffset)
     Q_PROPERTY(Qt::Edge progressSide READ progressSide WRITE setProgressSide)
     Q_PROPERTY(Qt::Corner badgeCorner READ badgeCorner WRITE setBadgeCorner)
 
@@ -98,12 +102,15 @@ public:
     // Model key of the app.
     QString key() const { return m_key; }
     void setKey(const QString &key) { m_key = key; }
+    // TaskbarGroup::id
+    QString groupId() const { return m_groupId; }
+    void setGroupId(const QString &id) { m_groupId = id; }
 
     // The windows here that it stands for; at most one unless grouped.
     const QList<TaskbarWindow *> &windows() const { return m_windows; }
     void setWindows(const QList<TaskbarWindow *> &windows) { m_windows = windows; }
 
-    // The window a click activates; null launches the app.
+    // The last used window, which may be elsewhere; null if there's none.
     TaskbarWindow *target() const { return m_target; }
     void setTarget(TaskbarWindow *window);
 
@@ -114,18 +121,22 @@ public:
     void setIcon(const QIcon &icon) { m_icon->setIcon(icon); }
     void setState(const TaskbarButtonState &state);
     void setEdge(Qt::Edge edge);
-    // Icon only.
+    // Icon only, with a square card.
     void setGrouped(bool grouped);
     void setMaximumTitledWidth(int width);
 
     QSize iconSize() const { return m_icon->iconSize(); }
     void setIconSize(const QSize &size) { m_icon->setIconSize(size); }
+    // How far each card behind the front one sticks out, along the panel.
+    int stackOffset() const { return m_stackOffset; }
+    void setStackOffset(int offset);
     Qt::Edge progressSide() const { return m_progressSide; }
     void setProgressSide(Qt::Edge side);
     Qt::Corner badgeCorner() const { return m_badgeCorner; }
     void setBadgeCorner(Qt::Corner corner);
 
     QSize sizeHint() const override;
+    QSize minimumSizeHint() const override;
 
 signals:
     void clicked();
@@ -140,6 +151,8 @@ signals:
     void dragEnded(bool dropped);
 
 protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+    void resizeEvent(QResizeEvent *event) override;
     void enterEvent(QEnterEvent *event) override;
     void leaveEvent(QEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
@@ -149,22 +162,31 @@ protected:
 private:
     enum class Drag { None, Armed, Active, Cancelled };
 
+    bool isGrouped() const { return property("layout") == QLatin1String("grouped"); }
+    bool isVertical() const;
+    QSize squareHint() const;
+    void updateStack();
+    void placeStack();
     void cancelDrag();
     void updateTitle();
     void updateTitleVisible();
 
     QString m_key;
+    QString m_groupId;
     QList<TaskbarWindow *> m_windows;
     QPointer<TaskbarWindow> m_target;
     bool m_minimized = false;
     Drag m_drag = Drag::None;
     QPoint m_pressPos;
+    int m_stackCount = 0; // cards behind the front one
+    int m_stackOffset = 0;
     int m_maximumTitledWidth = QWIDGETSIZE_MAX;
     Qt::Edge m_progressSide = Qt::BottomEdge;
     Qt::Corner m_badgeCorner = Qt::TopRightCorner;
 
     QGridLayout *m_layout;
-    QFrame *m_stack;
+    std::array<QFrame *, 2> m_stack; // nearest first
+    QFrame *m_back; // hides them behind the face, whose fill may be translucent
     QFrame *m_face;
     TaskbarIcon *m_icon;
     TaskbarTitle *m_title;

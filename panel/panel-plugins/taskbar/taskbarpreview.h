@@ -3,7 +3,6 @@
 #ifndef TASKBARPREVIEW_H
 #define TASKBARPREVIEW_H
 
-#include "panelanchor.h"
 #include "taskbarwindow.h"
 
 #include <QFrame>
@@ -14,7 +13,6 @@
 #include <QTimer>
 
 class QLabel;
-class QScrollArea;
 class TaskbarButton;
 class TaskbarIcon;
 class TaskbarTitle;
@@ -22,7 +20,7 @@ class popup;
 
 // One window in the preview popup: its title and close button with a live
 // image, or an icon when it's a list row. Knows nothing of its popup. QSS sees
-// the properties view (strip/list), hover and selected.
+// the properties view (strip/list), hover and alone (the only window).
 class TaskbarPreviewItem : public QFrame
 {
     Q_OBJECT
@@ -44,8 +42,7 @@ public:
     // Width the theme adds around the image.
     int imageMargins() const;
 
-    bool isSelected() const { return property("selected").toBool(); }
-    void setSelected(bool selected);
+    void setAlone(bool alone);
 
     QSize iconSize() const { return m_iconSize; }
     void setIconSize(const QSize &size);
@@ -88,8 +85,7 @@ private:
 
 // The popup with a button's windows, side by side or as a list if images are
 // off or don't fit. Opened by hovering, it stays while the pointer is on the
-// button or the popup, and switches at once to other buttons. Pinned, it has the
-// keyboard and stays until dismissed.
+// button or the popup, and switches at once to other buttons.
 class TaskbarPreview : public QObject
 {
     Q_OBJECT
@@ -98,18 +94,13 @@ public:
     explicit TaskbarPreview(QObject *parent = nullptr);
     ~TaskbarPreview() override;
 
-    // Off: no images, and only opens pinned.
+    // Off: no images, and only opens for several windows.
     void setEnabled(bool enabled);
     // Maximum width; the height is limited to 5/8 of it.
     void setImageWidth(int width) { m_imageWidth = width; }
 
     void enter(TaskbarButton *button);
     void leave();
-    // Opens it pinned, or pins it if it's open.
-    void pin(TaskbarButton *button);
-    // For clicks on button: closes what's pinned to it. True if that was the
-    // case, or if this click's press already did it.
-    bool dismiss(TaskbarButton *button);
     void close();
     // Follows the button's windows; closes if it has none of the ones shown.
     void sync();
@@ -132,25 +123,17 @@ private:
     void discardPopup();
     void closeIfLeft();
 
-    void handleKey(QKeyEvent *event);
-    int selectedIndex() const;
-    void select(int index);
     void activateWindow(TaskbarPreviewItem *item);
     void closeWindow(TaskbarPreviewItem *item);
 
     bool m_enabled = true;
     int m_imageWidth = 250;
-    bool m_pinned = false;
     QTimer m_openTimer;
-    QTimer m_closeTimer; // runs while open and not pinned
+    QTimer m_closeTimer; // runs while open
     QPointer<TaskbarButton> m_button;
     QList<TaskbarPreviewItem *> m_items; // set while open; m_popup may still hold the previous ones
     int m_fittedWidth = 0;               // of the images; 0 for a list
     QPointer<popup> m_popup;
-    QPointer<QScrollArea> m_scroll; // only for a list that's too long
-
-    PressCloseGuard m_pressGuard;
-    QPointer<TaskbarButton> m_dismissedButton; // while m_pressGuard is active
 };
 
 #endif // TASKBARPREVIEW_H

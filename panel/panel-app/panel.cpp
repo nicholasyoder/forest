@@ -11,6 +11,7 @@
 #include "forestbus.h"
 #include "panelanchor.h"
 #include "panelconfig.h"
+#include "panelseparator.h"
 #include "pluginloader.h"
 #include "topleveltracker.h"
 #include "xdgactivation.h"
@@ -93,8 +94,7 @@ void panel::loadplugins(){
     int sindex = 1; // for styling individual separators
     for (const panelconfig::PluginEntry &entry : panelconfig::readPlugins(*settings)){
         if (entry.name == QLatin1String(panelconfig::separator_name)){
-            QFrame *sepframe = new QFrame;
-            sepframe->setObjectName("panelSeparator");
+            auto *sepframe = new PanelSeparator;
             sepframe->setProperty("SeparatorIndex", sindex);
             wlayout->addWidget(sepframe);
             sindex++;

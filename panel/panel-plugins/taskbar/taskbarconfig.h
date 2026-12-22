@@ -16,15 +16,29 @@ constexpr char path[] = "desktop/panel/taskbar"; // must match taskbar.json's "s
 constexpr char grouped[] = "grouped";
 constexpr bool grouped_default = false;
 
+// Where pinned apps go once they're open.
+constexpr char openpins[] = "openpins";
+constexpr char openpins_inplace[] = "inplace";   // the pin becomes the app's button
+constexpr char openpins_slide[] = "slide";       // same, but moves after the remaining pins
+constexpr char openpins_separate[] = "separate"; // pins stay launchers; windows get their own buttons
+constexpr const char *openpins_default = openpins_separate;
+
+// Between separate pins and the windows.
+constexpr char separator[] = "separator";
+constexpr bool separator_default = true;
+
 constexpr char showpreviews[] = "showpreviews";
 constexpr bool showpreviews_default = true;
 
 constexpr char previewsize[] = "previewsize"; // maximum width, px
 constexpr int previewsize_default = 250;
 
-// Show windows on other workspaces on pinned apps, instead of ignoring them.
-constexpr char showelsewhere[] = "showelsewhere";
-constexpr bool showelsewhere_default = false;
+// Windows on other workspaces.
+constexpr char elsewhere[] = "elsewhere";
+constexpr char elsewhere_hide[] = "hide";
+constexpr char elsewhere_pins[] = "pins"; // only as a state of their pin, unless pins are separate
+constexpr char elsewhere_show[] = "show"; // like any other window
+constexpr const char *elsewhere_default = elsewhere_hide;
 
 constexpr char maxbuttonsize[] = "maxbuttonsize"; // labelled buttons, px
 constexpr int maxbuttonsize_default = 170;

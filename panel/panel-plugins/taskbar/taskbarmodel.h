@@ -39,12 +39,14 @@ public:
 
     // Not owned. Appears once ready, and is dropped when closed or destroyed.
     void addWindow(TaskbarWindow *window);
-    // Ready windows, in the order they opened.
+    // Ready windows, in the order they opened unless moved.
     const QList<Window> &windows() const { return m_windows; }
 
     // Pins, then unpinned apps in the order they opened. Leaves out pins whose
     // app is missing; those stay in the config.
     QStringList appKeys() const;
+    // Every open app, pinned or not, in the order they opened.
+    const QStringList &openKeys() const { return m_openOrder; }
     bool isPinned(const QString &key) const { return m_pins.contains(key); }
     // The key a window with this app_id gets.
     QString keyForAppId(const QString &appId) const;
@@ -60,6 +62,9 @@ public:
     void unpin(const QString &key);
     // Moves an app to target's place; no-op unless both are pinned or both unpinned.
     void moveApp(const QString &key, const QString &target);
+    // Same for the order of openKeys() and windows(), which aren't saved.
+    void moveOpenApp(const QString &key, const QString &target);
+    void moveWindow(TaskbarWindow *window, TaskbarWindow *target);
 
 public slots:
     // Also runs by itself when Taskbar.conf changes on disk.

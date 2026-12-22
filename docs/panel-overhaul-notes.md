@@ -14,22 +14,30 @@ want launchers without a taskbar.
 
 ### Layouts
 
-- **Labelled windows (default).** One icon + title button per window. A pinned
-  app's icon-only button becomes the button of its first window; further
-  windows of that app sit next to it.
-- **Grouped icons (setting).** One fixed-width icon button per app. With
-  several windows, a click opens the preview strip.
+- **Labelled windows (default).** One icon + title button per window.
+- **Grouped icons (setting).** One square icon button per app, longer by the
+  cards behind it when it has several windows.
 - Vertical panels always use grouped icons.
-- **Order:** pins first, then unpinned apps in the order they opened. Dragging
-  reorders within the pinned or unpinned section; it never pins or unpins.
+- **Pinned apps (setting, either layout):**
+  - *Open in place*: the pin becomes the app's button (or its first window's,
+    with further windows next to it) where it is.
+  - *Move after the pins*: an open app's button moves to the open apps after
+    the remaining pins, and back when its last window closes.
+  - *Keep separate from windows* (default, closest to `quicklaunch` +
+    `windowlist`): pins are plain launchers, like `quicklaunch`,
+    and always launch. Labelled windows follow in the order they opened, not
+    grouped by app, like `windowlist`; grouped icons still get one per app.
+    Optionally with the panel's own separator (`PanelSeparator`) in between.
+- **Order:** pins first, then the other open apps in the order they opened.
+  Dragging reorders within either section; it never pins or unpins.
 - **Too many windows:** labelled buttons shrink down to icon-only. An overflow
   menu can come later.
 
 ### Behaviour
 
 - **Left click:** launches a pin with no window here, otherwise activates the
-  window. Clicking the focused window doesn't minimize it (same as
-  `windowlist`).
+  window, or the first one of a grouped icon. Clicking the focused window
+  doesn't minimize it (same as `windowlist`).
 - **Middle click:** always launches a new instance.
 - **Windows on other workspaces (setting):**
   - *Ignore* (default): never shown, like `windowlist`. A pin whose windows are
@@ -38,7 +46,8 @@ want launchers without a taskbar.
     through xdg-activation.
   - *Show on pinned apps*: the pin gets the `elsewhere` state, and clicking it
     switches to the app's most recently used window. Unpinned apps open only
-    elsewhere stay hidden.
+    elsewhere stay hidden. No effect on separate pins.
+  - *Always show*: like any other window.
 - **Pinning:** "Pin to Taskbar" / "Unpin from Taskbar" in the button's menu,
   "Pin to taskbar" in the main menu, or dropping a `.desktop` file.
 - **Context menu:** `[Desktop Action ...]` entries, then the window actions
@@ -56,22 +65,29 @@ margins itself.
 
 - **Real child widgets, not `paintEvent` drawing:** `#taskbarButton` contains
   `#taskbarFace` (the button's card, with the border and fill that show its
-  state), `#taskbarStack` (a second card behind it for several windows),
+  state), `#taskbarStack` (one or two cards behind it for several windows,
+  with an opaque `#taskbarBack` between them and the face),
   `#taskbarIcon`, `#taskbarTitle`, `#taskbarBadge` and `#taskbarProgress`, each
   a plain widget with the full QSS box model. The preview strip and its items
   are named the same way.
 - **State as dynamic properties on `#taskbarButton`:** `layout`
   (`labelled`/`grouped`), `pinned`, `running`, `active`, `minimized`,
-  `elsewhere`, `urgent`, `windows` (`0`/`1`/`many`) and `edge` (panel edge).
+  `elsewhere`, `urgent`, `windows` (`0`/`1`/`many`), `gap` (`false` for pins
+  that are only launchers, unless a window is next) and `edge` (panel edge).
   Always set them, even where the base theme ignores them, so themes can use
   any of them.
 - **Placement QSS can't express** (which side the progress bar is on, badge
-  corner, icon size) goes through `Q_PROPERTY`s settable with `qproperty-*`.
+  corner, icon size, how far the cards behind stick out) goes through
+  `Q_PROPERTY`s settable with `qproperty-*`.
 - **Gotchas:** property selectors only match at polish time, so repolish the
   button *and its children* when a property changes, and only when it actually
   changed. Qt doesn't match pseudo-states on ancestors
   (`#taskbarButton:hover #taskbarFace`), so expose hover/pressed as
   properties too.
+- Hover and pressed share `#panelButton`'s rules in `shared.css`. Open windows
+  get a border when grouped, but not when labelled: the label shows it. The
+  focused one gets an accent border when grouped, and the pressed look when
+  labelled, like `windowlist`.
 - Defaults go in `base/forest.css`, with variants overriding as usual.
 
 ### Model
@@ -96,15 +112,15 @@ margins itself.
 
 ### Previews, badges, drags and recent files
 
-- **Preview strip** for grouped icons: live previews of each window with a
-  close button. Clicking pins it open (arrows / Enter / Delete / Esc); a click
-  while it is open from hover must not close it. Falls back to a title list
-  when previews are off.
+- **Preview strip** for grouped icons, opened by hovering: live previews of each
+  window with a close button. Falls back to a title list when previews are off
+  or don't fit. The images' drop shadow is set in C++, as QSS has none.
 - **`com.canonical.Unity.LauncherEntry` badges and progress:** own
   `com.canonical.Unity` and track `Update(s, a{sv})` per
   `(desktopId, sender)`, cleaned up with `QDBusServiceWatcher`. Provides count
   (`1..99`, `99+`), progress and `urgent`. Counts belong to the app, so they
-  show on a pin wherever its windows are.
+  show on a pin wherever its windows are, but on the first window's button if
+  the app has one apart from its pin.
 - **Drag-hover raise:** 600 ms over a button during a file drag activates the
   window; non-`.desktop` drops are ignored so the drag continues.
 - **Recent files** in the context menu, from
