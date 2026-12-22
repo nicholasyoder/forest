@@ -18,7 +18,8 @@ class TaskbarModel;
 class TaskbarPreview;
 class WorkspaceTracker;
 
-// One taskbar: a view of the shared model and a button per window or idle pin.
+// One taskbar: a view of the shared model, with a button per window or idle pin,
+// or one per app when grouped.
 class TaskbarApplet : public QWidget, public PanelApplet
 {
     Q_OBJECT
@@ -43,6 +44,7 @@ protected:
     void dropEvent(QDropEvent *event) override;
 
 private:
+    void updateGrouped();
     void syncButtons();
     TaskbarButton *createButton();
     void updateIcons();
@@ -64,6 +66,8 @@ private:
     WorkspaceTracker *m_workspaces = nullptr; // host-owned
     TaskbarView *m_view;
     Qt::Edge m_edge;
+    bool m_groupedSetting = false;
+    bool m_grouped = false; // the setting, or a vertical panel
     int m_maxButtonSize = 0;
     QBoxLayout *m_layout;
     QList<TaskbarButton *> m_buttons; // in layout order
@@ -73,7 +77,7 @@ private:
     QMenu m_menu;
     QMenu m_workspaceMenu;
     QPointer<TaskbarButton> m_menuButton;
-    QPointer<TaskbarWindow> m_menuWindow;
+    QList<TaskbarWindow *> m_menuWindows; // only to compare
 };
 
 #endif // TASKBARAPPLET_H

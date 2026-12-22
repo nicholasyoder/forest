@@ -55,7 +55,7 @@
     qproperty-badgeCorner: TopRightCorner;
 }
 
-#taskbarButton[running="true"] {
+#taskbarButton[layout="labelled"][running="true"] {
     margin-right: 3px;
 }
 
@@ -92,13 +92,28 @@
     max-width: 16px;
 }
 
+#taskbarButton[layout="grouped"] #taskbarIndicator {
+    max-width: 6px;
+}
+
+#taskbarButton[layout="grouped"][windows="many"] #taskbarIndicator {
+    max-width: 16px;
+}
+
 #taskbarButton[edge="left"] #taskbarIndicator,
 #taskbarButton[edge="right"] #taskbarIndicator {
     min-width: 2px;
     max-width: 2px;
+    min-height: 6px;
+    max-height: 6px;
+    margin: 2px 0px;
+}
+
+#taskbarButton[edge="left"][windows="many"] #taskbarIndicator,
+#taskbarButton[edge="right"][windows="many"] #taskbarIndicator {
+    max-width: 2px;
     min-height: 16px;
     max-height: 16px;
-    margin: 2px 0px;
 }
 
 #taskbarButton[running="true"] #taskbarIndicator {
@@ -118,8 +133,21 @@
 }
 
 #taskbarPreviewItem {
+    border: 1px solid transparent;
+    padding: 3px;
     min-width: 120px;
     qproperty-iconSize: 120px 120px;
+}
+
+/* selected: by keyboard, while the preview is pinned open. */
+#taskbarPreviewItem[selected="true"] {
+    border-color: palette(highlight);
+}
+
+#taskbarPreviewItem[view="list"] {
+    padding: 1px 3px;
+    min-width: 260px;
+    qproperty-iconSize: 16px 16px;
 }
 
 #taskbarPreviewTitle {

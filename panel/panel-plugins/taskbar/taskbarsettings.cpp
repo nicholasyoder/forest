@@ -15,6 +15,12 @@ QList<settings_page *> TaskbarSettings::pages()
     SettingsBinder *binder = SettingsBinder::for_applet("Taskbar", taskbarconfig::path, this);
     connect(page, &settings_page::opened, binder, &SettingsBinder::load);
 
+    auto *layout = new QComboBox;
+    layout->addItem(tr("Labelled windows"), false);
+    layout->addItem(tr("Grouped icons"), true);
+    binder->bind(layout, taskbarconfig::grouped, taskbarconfig::grouped_default, SettingsBinder::item_data(layout));
+    page->add_child(new settings_widget(tr("Layout"), tr("A button for each window, or one icon for each app"), layout));
+
     auto *elsewhere = new QComboBox;
     elsewhere->addItem(tr("Hide"), false);
     elsewhere->addItem(tr("Show on pinned apps"), true);
@@ -26,6 +32,8 @@ QList<settings_page *> TaskbarSettings::pages()
     auto *maxWidth = new QSpinBox;
     maxWidth->setRange(40, 1000);
     maxWidth->setSuffix(tr(" px"));
+    connect(layout, &QComboBox::currentIndexChanged, maxWidth,
+            [layout, maxWidth] { maxWidth->setEnabled(!layout->currentData().toBool()); });
     binder->bind(maxWidth, taskbarconfig::maxbuttonsize, taskbarconfig::maxbuttonsize_default);
     page->add_child(new settings_widget(tr("Maximum button width"), "", maxWidth));
 

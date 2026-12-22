@@ -49,14 +49,17 @@ void testPage()
     window.show();
     processFor(50);
 
-    auto *elsewhere = window.findChild<QComboBox *>();
+    const QList<QComboBox *> combos = window.findChildren<QComboBox *>();
     auto *previews = window.findChild<QCheckBox *>();
     const QList<QSpinBox *> spins = window.findChildren<QSpinBox *>();
-    EXPECT(elsewhere && previews && spins.size() == 2, "controls");
-    if (!elsewhere || !previews || spins.size() != 2)
+    EXPECT(combos.size() == 2 && previews && spins.size() == 2, "controls");
+    if (combos.size() != 2 || !previews || spins.size() != 2)
         return;
+    QComboBox *layout = combos.at(0);
+    QComboBox *elsewhere = combos.at(1);
     QSpinBox *buttonWidth = spins.at(0);
     QSpinBox *previewSize = spins.at(1);
+    EXPECT(layout->currentIndex() == 0 && buttonWidth->isEnabled(), "labelled by default");
     EXPECT(elsewhere->currentIndex() == 0 && previews->isChecked()
                && buttonWidth->value() == taskbarconfig::maxbuttonsize_default && previewSize->value() == 300, "loaded");
     const QString dir = qEnvironmentVariable("TASKBAR_SCREENSHOT_DIR");
@@ -65,14 +68,20 @@ void testPage()
 
     elsewhere->setCurrentIndex(1);
     buttonWidth->setValue(200);
+    layout->setCurrentIndex(1);
+    EXPECT(!buttonWidth->isEnabled(), "no button width when grouped");
+    if (!dir.isEmpty())
+        window.grab().save(dir + "/settings-grouped.png");
     previews->setChecked(false);
     EXPECT(!previewSize->isEnabled(), "size follows the previews");
     processFor(700);
     QSettings settings("Forest", "Taskbar");
-    EXPECT(settings.value(taskbarconfig::showelsewhere).toBool()
+    EXPECT(settings.value(taskbarconfig::showelsewhere).toBool() && settings.value(taskbarconfig::grouped).toBool()
                && settings.value(taskbarconfig::maxbuttonsize).toInt() == 200
                && !settings.value(taskbarconfig::showpreviews, true).toBool(), "saved");
     EXPECT(taskbarconfig::readPins(settings) == pins, "pins untouched");
+    layout->setCurrentIndex(0);
+    EXPECT(buttonWidth->isEnabled(), "labelled again");
 }
 
 } // namespace

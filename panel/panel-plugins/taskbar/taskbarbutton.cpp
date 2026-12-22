@@ -43,7 +43,35 @@ Qt::Alignment cornerAlignment(Qt::Corner corner)
     return (top ? Qt::AlignTop : Qt::AlignBottom) | (left ? Qt::AlignLeft : Qt::AlignRight);
 }
 
+// QSS matches property selectors only when polishing, and a child's rules can
+// depend on the widget's properties.
+void repolish(QWidget *widget)
+{
+    const QList<QWidget *> widgets = QList<QWidget *>{widget} + widget->findChildren<QWidget *>();
+    for (QWidget *w : widgets) {
+        if (!w->testAttribute(Qt::WA_WState_Polished))
+            continue; // happens when first shown
+        w->style()->unpolish(w);
+        w->style()->polish(w);
+        QEvent event(QEvent::StyleChange); // applies changed margins and padding
+        QApplication::sendEvent(w, &event);
+    }
+}
+
 } // namespace
+
+void setStyleProperties(QWidget *widget, std::initializer_list<std::pair<const char *, QVariant>> properties)
+{
+    bool changed = false;
+    for (const auto &[name, value] : properties) {
+        if (widget->property(name) == value)
+            continue;
+        widget->setProperty(name, value);
+        changed = true;
+    }
+    if (changed)
+        repolish(widget);
+}
 
 TaskbarIcon::TaskbarIcon(QWidget *parent) : QFrame(parent) {}
 
@@ -146,10 +174,10 @@ TaskbarButton::TaskbarButton(QWidget *parent)
     m_progress->hide();
     m_badge->hide();
 
-    setProperty("layout", QStringLiteral("labelled"));
     setProperty("hover", false);
     setProperty("pressed", false);
     setEdge(Qt::BottomEdge);
+    setGrouped(false);
     setState({});
 }
 
@@ -172,7 +200,7 @@ void TaskbarButton::updateTitle()
 
 void TaskbarButton::setState(const TaskbarButtonState &state)
 {
-    setProperties({
+    setStyleProperties(this, {
         {"pinned", state.pinned},
         {"running", state.running},
         {"active", state.active},
@@ -186,16 +214,20 @@ void TaskbarButton::setState(const TaskbarButtonState &state)
 
 void TaskbarButton::setEdge(Qt::Edge edge)
 {
-    setProperties({{"edge", edgeName(edge)}});
+    setStyleProperties(this, {{"edge", edgeName(edge)}});
+}
+
+void TaskbarButton::setGrouped(bool grouped)
+{
+    setStyleProperties(this, {{"layout", grouped ? QStringLiteral("grouped") : QStringLiteral("labelled")}});
     updateTitleVisible();
 }
 
 void TaskbarButton::updateTitleVisible()
 {
-    const QString edge = property("edge").toString();
-    const bool vertical = edge == QLatin1String("left") || edge == QLatin1String("right");
-    const bool visible = isRunning() && !vertical;
+    const bool visible = isRunning() && property("layout") == QLatin1String("labelled");
     m_title->setVisible(visible);
+    m_layout->setColumnStretch(0, visible ? 0 : 1); // centres the icon
     m_layout->setColumnStretch(1, visible ? 1 : 0);
     updateGeometry();
 }
@@ -235,13 +267,13 @@ void TaskbarButton::setBadgeCorner(Qt::Corner corner)
 
 void TaskbarButton::enterEvent(QEnterEvent *)
 {
-    setProperties({{"hover", true}});
+    setStyleProperties(this, {{"hover", true}});
     emit entered();
 }
 
 void TaskbarButton::leaveEvent(QEvent *)
 {
-    setProperties({{"hover", false}});
+    setStyleProperties(this, {{"hover", false}});
     cancelDrag(); // Qt delays this event while a button is held, so the grab is gone
     emit left();
 }
@@ -249,7 +281,7 @@ void TaskbarButton::leaveEvent(QEvent *)
 void TaskbarButton::mousePressEvent(QMouseEvent *event)
 {
     cancelDrag();
-    setProperties({{"pressed", true}});
+    setStyleProperties(this, {{"pressed", true}});
     if (event->buttons() != event->button())
         return; // another button was already down
     m_drag = event->button() == Qt::LeftButton ? Drag::Armed : Drag::None;
@@ -274,13 +306,13 @@ void TaskbarButton::cancelDrag()
     if (m_drag != Drag::Active)
         return;
     m_drag = Drag::Cancelled;
-    setProperties({{"pressed", false}});
+    setStyleProperties(this, {{"pressed", false}});
     emit dragEnded(false);
 }
 
 void TaskbarButton::mouseReleaseEvent(QMouseEvent *event)
 {
-    setProperties({{"pressed", false}});
+    setStyleProperties(this, {{"pressed", false}});
     const Drag drag = m_drag;
     if (event->button() == Qt::LeftButton)
         m_drag = Drag::None;
@@ -298,33 +330,4 @@ void TaskbarButton::mouseReleaseEvent(QMouseEvent *event)
         emit menuRequested();
     else
         event->ignore();
-}
-
-void TaskbarButton::setProperties(std::initializer_list<std::pair<const char *, QVariant>> properties)
-{
-    bool changed = false;
-    for (const auto &[name, value] : properties) {
-        if (property(name) == value)
-            continue;
-        setProperty(name, value);
-        changed = true;
-    }
-    if (changed)
-        repolish();
-}
-
-// QSS matches property selectors only when polishing, and a child's rules can
-// depend on our properties.
-void TaskbarButton::repolish()
-{
-    QList<QWidget *> widgets = findChildren<QWidget *>();
-    widgets.prepend(this);
-    for (QWidget *widget : std::as_const(widgets)) {
-        if (!widget->testAttribute(Qt::WA_WState_Polished))
-            continue; // happens when first shown
-        widget->style()->unpolish(widget);
-        widget->style()->polish(widget);
-        QEvent event(QEvent::StyleChange); // applies changed margins and padding
-        QApplication::sendEvent(widget, &event);
-    }
 }
