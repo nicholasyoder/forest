@@ -9,6 +9,7 @@ Changelog
   - Rewrite main menu search: tolerate typos and missing accents, match initials, keywords and commands, rank by how often and recently apps are used, and also find settings pages, open windows and calculator results
   - Add a Taskbar panel applet combining pinned apps with open windows, as labelled buttons or grouped icons, with pins kept separate or combined with their windows, live previews, app badges and recent files (add it in Panel Settings; Window List stays the default)
   - Render Quick Launch icons sharply on scaled screens, matching the Taskbar
+  - Replace the Forest logo PNGs with an SVG, so the main menu button and About page are sharp on scaled screens
 
 * Release 0.15.0 - 2026-12-11
   - Add a Forest Settings portal backend (`xdg-desktop-portal-forest`) exposing color scheme, arbitrary RGB accent colour, and contrast over `org.freedesktop.appearance` so GTK 4, libadwaita, Flatpak apps, and browsers follow Forest's theme and custom accent colour live

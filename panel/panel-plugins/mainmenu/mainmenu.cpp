@@ -90,7 +90,7 @@ mainmenu::mainmenu(MainMenuFactory *factory, const PanelAppletContext &context, 
 {
     XdgActivation::instance(); // binds asynchronously; must be ready by the first launch
     cMenu = new contextmenu();
-    setIcon(QSettings("Forest", "Main Menu").value("menuicon", "/usr/share/forest/pics/logo-small.png").toString());
+    setIcon(QSettings("Forest", "Main Menu").value("menuicon", "/usr/share/forest/pics/logo.svg").toString());
 
     loadUI();
     loadMenu();

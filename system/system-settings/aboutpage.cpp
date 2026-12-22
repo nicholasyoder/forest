@@ -6,9 +6,31 @@
 
 #include <QFrame>
 #include <QHBoxLayout>
-#include <QPixmap>
+#include <QIcon>
+#include <QPainter>
 #include <QPushButton>
 #include <QVBoxLayout>
+
+namespace {
+
+// Not a QLabel pixmap, so it's rendered for whichever screen it's on.
+class LogoWidget : public QWidget
+{
+public:
+    LogoWidget() { setFixedSize(100, 100); }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        m_icon.paint(&painter, rect());
+    }
+
+private:
+    QIcon m_icon{QStringLiteral("/usr/share/forest/pics/logo.svg")};
+};
+
+} // namespace
 
 AboutPage::AboutPage(){
     settings_item = new settings_page("system/about");
@@ -22,12 +44,11 @@ AboutPage::AboutPage(){
     QVBoxLayout *logo_v_layout = new QVBoxLayout;
     logo_v_layout->setContentsMargins(QMargins(0,0,0,0));
     logo_v_layout->setSpacing(5);
-    logo_image = new QLabel;
     QHBoxLayout *logo_center_layout = new QHBoxLayout;
     logo_center_layout->setContentsMargins(QMargins(0,0,0,0));
     logo_center_layout->setSpacing(0);
     logo_center_layout->addStretch(1);
-    logo_center_layout->addWidget(logo_image);
+    logo_center_layout->addWidget(new LogoWidget);
     logo_center_layout->addStretch(1);
     logo_v_layout->addLayout(logo_center_layout);
     logo_label = new QLabel("Forest 0.0.0");
@@ -90,7 +111,6 @@ QLabel *AboutPage::make_info_label(){
 
 void AboutPage::load_about_data(){
     logo_label->setText("Forest " FOREST_VERSION);
-    logo_image->setPixmap(QPixmap("/usr/share/forest/pics/logo.png"));
 
     const HardwareInfo::Overview ov = HardwareInfo::collect_overview();
     os_name_label->setText(ov.os_name);
