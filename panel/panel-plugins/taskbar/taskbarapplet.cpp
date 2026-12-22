@@ -7,10 +7,13 @@
 #include "taskbarbutton.h"
 #include "taskbarconfig.h"
 #include "taskbarmodel.h"
+#include "taskbarpreview.h"
 #include "topleveltracker.h"
 #include "xdgactivation.h"
 
 #include <QBoxLayout>
+#include <QDragEnterEvent>
+#include <QMimeData>
 #include <QSettings>
 
 #include <algorithm>
@@ -22,18 +25,33 @@ QBoxLayout::Direction direction(Qt::Orientation orientation)
     return orientation == Qt::Vertical ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
 }
 
+// Empty unless everything dragged is a pinnable .desktop file.
+QStringList pinnableFiles(const QMimeData *data, const TaskbarModel *model)
+{
+    QStringList files;
+    for (const QUrl &url : data->urls()) {
+        const QString file = url.toLocalFile();
+        if (!model->canPin(file))
+            return {};
+        files.append(file);
+    }
+    return files;
+}
+
 } // namespace
 
 TaskbarApplet::TaskbarApplet(TaskbarModel *model, TaskbarView::Filter isHere, const PanelAppletContext &context,
                              QWidget *parent)
     : QWidget(parent), m_model(model), m_view(new TaskbarView(model, std::move(isHere), this)),
-      m_edge(context.panelEdge), m_layout(new QBoxLayout(direction(context.orientation), this))
+      m_edge(context.panelEdge), m_layout(new QBoxLayout(direction(context.orientation), this)),
+      m_preview(new TaskbarPreview(this))
 {
     XdgActivation::instance(); // binds asynchronously; must be ready by the first launch
 
     m_layout->setContentsMargins(0, 0, 0, 0);
     m_layout->setSpacing(0);
     m_layout->addStretch(1);
+    setAcceptDrops(true);
     m_workspaceMenu.setTitle(tr("Move to workspace"));
     m_workspaceMenu.setIcon(QIcon::fromTheme(QStringLiteral("window-next")));
 
@@ -58,6 +76,9 @@ void TaskbarApplet::reloadSettings()
         button->setMaximumTitledWidth(m_maxButtonSize);
     m_view->setShowElsewhere(
         settings.value(taskbarconfig::showelsewhere, taskbarconfig::showelsewhere_default).toBool());
+    m_preview->setEnabled(
+        settings.value(taskbarconfig::showpreviews, taskbarconfig::showpreviews_default).toBool());
+    m_preview->setImageWidth(settings.value(taskbarconfig::previewsize, taskbarconfig::previewsize_default).toInt());
 }
 
 void TaskbarApplet::onPanelEdgeChanged(Qt::Edge edge, Qt::Orientation orientation)
@@ -70,6 +91,26 @@ void TaskbarApplet::onPanelEdgeChanged(Qt::Edge edge, Qt::Orientation orientatio
 }
 
 QWidget *TaskbarApplet::contextMenuAnchor(QWidget *target)
+{
+    return buttonFor(target);
+}
+
+void TaskbarApplet::populateContextMenu(QMenu *menu, QWidget *target)
+{
+    const TaskbarButton *button = buttonFor(target);
+    if (!button)
+        return;
+    const QList<QAction *> actions = desktopActions(button->key(), menu);
+    if (!actions.isEmpty()) {
+        QAction *first = menu->actions().value(0);
+        menu->insertActions(first, actions);
+        menu->insertSeparator(first);
+    }
+    menu->addSeparator();
+    addPinAction(menu, button->key());
+}
+
+TaskbarButton *TaskbarApplet::buttonFor(QWidget *target) const
 {
     for (TaskbarButton *button : std::as_const(m_buttons)) {
         if (button == target || button->isAncestorOf(target))
@@ -131,6 +172,7 @@ void TaskbarApplet::syncButtons()
     }
 
     for (TaskbarButton *button : std::as_const(spare)) {
+        button->disconnect(this);
         button->setTarget(nullptr);
         m_layout->removeWidget(button);
         button->hide();
@@ -166,6 +208,9 @@ void TaskbarApplet::syncButtons()
         m_buttons.append(button);
     }
 
+    m_preview->sync();
+    if (m_dragged && !m_buttons.contains(m_dragged))
+        endDrag(false);
     if (m_menu.isVisible() && (!m_menuButton || m_menuButton->target() != m_menuWindow))
         m_menu.close();
 }
@@ -178,6 +223,10 @@ TaskbarButton *TaskbarApplet::createButton()
     connect(button, &TaskbarButton::clicked, this, [this, button] { click(button); });
     connect(button, &TaskbarButton::middleClicked, this, [this, button] { launch(button); });
     connect(button, &TaskbarButton::menuRequested, this, [this, button] { showWindowMenu(button); });
+    connect(button, &TaskbarButton::entered, m_preview, [this, button] { m_preview->enter(button); });
+    connect(button, &TaskbarButton::left, m_preview, &TaskbarPreview::leave);
+    connect(button, &TaskbarButton::dragMoved, this, [this, button](const QPoint &pos) { drag(button, pos); });
+    connect(button, &TaskbarButton::dragEnded, this, &TaskbarApplet::endDrag);
     return button;
 }
 
@@ -189,6 +238,7 @@ void TaskbarApplet::updateIcons()
 
 void TaskbarApplet::click(TaskbarButton *button)
 {
+    m_preview->close();
     if (TaskbarWindow *window = button->target())
         window->activate();
     else
@@ -197,6 +247,7 @@ void TaskbarApplet::click(TaskbarButton *button)
 
 void TaskbarApplet::launch(TaskbarButton *button)
 {
+    m_preview->close();
     const XdgDesktopFile file = m_model->desktopFile(button->key());
     if (!file.isValid())
         return;
@@ -208,11 +259,18 @@ void TaskbarApplet::showWindowMenu(TaskbarButton *button)
 {
     if (menuClosedByLauncherClick(&m_menu, button))
         return;
+    m_preview->close();
 
     m_menuButton = button;
     m_menuWindow = button->target();
     m_menu.clear();
     m_workspaceMenu.clear();
+
+    const QList<QAction *> actions = desktopActions(button->key(), &m_menu);
+    if (!actions.isEmpty()) {
+        m_menu.addActions(actions);
+        m_menu.addSeparator();
+    }
 
     const QPointer<TaskbarWindow> window = m_menuWindow;
     if (m_workspaces && m_workspaces->canMoveWindows()) {
@@ -234,8 +292,107 @@ void TaskbarApplet::showWindowMenu(TaskbarButton *button)
     add("arrow-up-double", tr("Maximize"), [](TaskbarWindow *w) { w->setMaximized(true); });
     add("arrow-down", tr("Demaximize"), [](TaskbarWindow *w) { w->setMaximized(false); });
     add("arrow-down-double", tr("Minimize"), [](TaskbarWindow *w) { w->minimize(); });
+    addPinAction(&m_menu, button->key());
     add("window-close", tr("Close"), [](TaskbarWindow *w) { w->requestClose(); });
 
     m_menu.setMinimumWidth(button->width());
     popupMenuOnLauncher(&m_menu, button, CenteredOnWidget);
+}
+
+QList<QAction *> TaskbarApplet::desktopActions(const QString &key, QMenu *menu)
+{
+    const XdgDesktopFile file = m_model->desktopFile(key);
+    QList<QAction *> actions;
+    if (!file.isValid())
+        return actions;
+    for (const QString &id : file.actions()) {
+        const QString name = file.actionName(id);
+        if (name.isEmpty())
+            continue;
+        auto *action = new QAction(QIcon::fromTheme(file.actionIconName(id)),
+                                   QString(name).replace(QLatin1Char('&'), QLatin1String("&&")), menu);
+        XdgActivation::instance()->watch(action);
+        connect(action, &QAction::triggered, this, [file, id] {
+            XdgActivation::instance()->launch([file, id] { file.actionActivate(id, {}); });
+        });
+        actions.append(action);
+    }
+    return actions;
+}
+
+void TaskbarApplet::addPinAction(QMenu *menu, const QString &key)
+{
+    if (m_model->isPinned(key)) {
+        menu->addAction(QIcon::fromTheme(QStringLiteral("window-unpin")), tr("Unpin from Taskbar"), this,
+                        [this, key] { m_model->unpin(key); });
+    } else if (m_model->desktopFile(key).isValid()) { // not an unmatched window
+        menu->addAction(QIcon::fromTheme(QStringLiteral("window-pin")), tr("Pin to Taskbar"), this,
+                        [this, key] { m_model->pin(key); });
+    }
+}
+
+int TaskbarApplet::along(const QPoint &pos) const
+{
+    return panelOrientation(m_edge) == Qt::Vertical ? pos.y() : pos.x();
+}
+
+int TaskbarApplet::groupCenter(const QString &key) const
+{
+    QRect rect;
+    for (const TaskbarButton *button : m_buttons) {
+        if (button->key() == key)
+            rect |= button->geometry();
+    }
+    return along(rect.center());
+}
+
+void TaskbarApplet::drag(TaskbarButton *button, const QPoint &pos)
+{
+    m_dragged = button;
+    m_preview->close();
+    m_layout->activate(); // geometry may be left over from the last step
+
+    const QList<TaskbarGroup> &groups = m_view->groups();
+    const auto group = std::find_if(groups.cbegin(), groups.cend(),
+                                    [button](const TaskbarGroup &g) { return g.key == button->key(); });
+    if (group == groups.cend())
+        return;
+    int to = group - groups.cbegin();
+    while (to + 1 < groups.size() && groupCenter(groups.at(to + 1).key) < along(pos))
+        ++to;
+    while (to > 0 && groupCenter(groups.at(to - 1).key) > along(pos))
+        --to;
+    m_view->previewMove(button->key(), to);
+}
+
+void TaskbarApplet::endDrag(bool save)
+{
+    m_dragged = nullptr;
+    m_view->finishMove(save);
+}
+
+void TaskbarApplet::dragEnterEvent(QDragEnterEvent *event)
+{
+    // Never a move: the source would delete the file.
+    if (!event->possibleActions().testFlag(Qt::CopyAction) || pinnableFiles(event->mimeData(), m_model).isEmpty()) {
+        event->ignore();
+        return;
+    }
+    event->setDropAction(Qt::CopyAction);
+    event->accept();
+}
+
+void TaskbarApplet::dropEvent(QDropEvent *event)
+{
+    QString before;
+    for (const TaskbarGroup &group : m_view->groups()) {
+        if (group.pinned && groupCenter(group.key) > along(event->position().toPoint())) {
+            before = group.key;
+            break;
+        }
+    }
+    for (const QString &file : pinnableFiles(event->mimeData(), m_model))
+        m_model->pinBefore(file, before);
+    event->setDropAction(Qt::CopyAction);
+    event->accept();
 }

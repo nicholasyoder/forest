@@ -15,6 +15,18 @@
 
 #include <functional>
 
+class FakeCapture : public TaskbarCapture
+{
+public:
+    using TaskbarCapture::TaskbarCapture;
+
+    void start(const QSize &size) override { maxSize = size; }
+    void requestFrame() override { ++requests; }
+
+    QSize maxSize;
+    int requests = 0;
+};
+
 class FakeWindow : public TaskbarWindow
 {
 public:
@@ -35,6 +47,13 @@ public:
     void setMaximized(bool maximized) override { calls << (maximized ? "maximize" : "demaximize"); }
     void minimize() override { calls << "minimize"; }
     void requestClose() override { calls << "close"; }
+    TaskbarCapture *createCapture(QObject *parent) override
+    {
+        if (!capturable)
+            return nullptr;
+        capture = new FakeCapture(parent);
+        return capture;
+    }
 
     void setTitle(const QString &title) { m_title = title; emit changed(); }
 
@@ -46,6 +65,8 @@ public:
     void close() { emit closed(); }
 
     bool here = true;
+    bool capturable = false;
+    QPointer<FakeCapture> capture; // the latest
     QStringList calls; // requests received
 
 private:

@@ -16,8 +16,10 @@ target_link_libraries(taskbar-model PUBLIC toplevels appindex Qt6::Core)
 add_library(taskbar-widgets STATIC
     taskbarapplet.cpp
     taskbarbutton.cpp
+    taskbarpreview.cpp
     taskbarapplet.h
     taskbarbutton.h
+    taskbarpreview.h
 )
 set_target_properties(taskbar-widgets PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(taskbar-widgets PUBLIC taskbar-model panel-library Qt6::Widgets)
@@ -28,4 +30,11 @@ forest_add_panel_applet(taskbar
         taskbarfactory.h
     LIBS
         taskbar-widgets
+)
+
+forest_add_applet_settings(taskbar
+    SOURCES
+        taskbarsettings.cpp
+        taskbarsettings.h
+        taskbarconfig.h
 )

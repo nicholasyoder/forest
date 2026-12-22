@@ -11,6 +11,25 @@
 #include <QStringList>
 
 #include <algorithm>
+#include <utility>
+
+namespace {
+
+int indexOf(const QList<TaskbarGroup> &groups, const QString &key)
+{
+    const auto it = std::find_if(groups.cbegin(), groups.cend(),
+                                 [&key](const TaskbarGroup &g) { return g.key == key; });
+    return it == groups.cend() ? -1 : int(it - groups.cbegin());
+}
+
+// Keeps a move within the group's own pinned or unpinned section.
+int clampMove(const QList<TaskbarGroup> &groups, int from, int to)
+{
+    const int pins = std::count_if(groups.cbegin(), groups.cend(), [](const TaskbarGroup &g) { return g.pinned; });
+    return groups.at(from).pinned ? qBound(0, to, pins - 1) : qBound(pins, to, int(groups.size()) - 1);
+}
+
+} // namespace
 
 bool TaskbarItem::operator==(const TaskbarItem &other) const
 {
@@ -48,15 +67,25 @@ void TaskbarView::setShowElsewhere(bool show)
     refresh();
 }
 
-void TaskbarView::moveGroup(int from, int to)
+void TaskbarView::previewMove(const QString &key, int to)
 {
-    if (from < 0 || from >= m_groups.size())
+    if (key == m_moveKey && to == m_moveTo)
         return;
-    const auto isPinned = [](const TaskbarGroup &g) { return g.pinned; };
-    const int pins = std::count_if(m_groups.cbegin(), m_groups.cend(), isPinned);
-    to = isPinned(m_groups.at(from)) ? qBound(0, to, pins - 1) : qBound(pins, to, int(m_groups.size()) - 1);
-    if (to != from)
-        m_model->moveApp(m_groups.at(from).key, m_groups.at(to).key);
+    m_moveKey = key;
+    m_moveTo = to;
+    refresh();
+}
+
+void TaskbarView::finishMove(bool save)
+{
+    const QString key = std::exchange(m_moveKey, {});
+    if (save) {
+        const QList<TaskbarGroup> unmoved = buildGroups();
+        const int from = indexOf(unmoved, key);
+        if (from >= 0)
+            m_model->moveApp(key, unmoved.at(clampMove(unmoved, from, m_moveTo)).key);
+    }
+    refresh();
 }
 
 void TaskbarView::refresh()
@@ -147,6 +176,9 @@ QList<TaskbarGroup> TaskbarView::buildGroups() const
             }
         }
     }
+    const int moving = indexOf(groups, m_moveKey);
+    if (moving >= 0)
+        groups.move(moving, clampMove(groups, moving, m_moveTo));
     return groups;
 }
 
@@ -177,7 +209,7 @@ void TaskbarView::applyGroups(const QList<TaskbarGroup> &next)
         }
     }
     for (int i = 0; i < next.size(); ++i) {
-        const int from = indexOf(next.at(i).key);
+        const int from = indexOf(m_groups, next.at(i).key);
         if (from < 0) {
             m_groups.insert(i, next.at(i));
             emit groupInserted(i);
@@ -187,16 +219,9 @@ void TaskbarView::applyGroups(const QList<TaskbarGroup> &next)
         }
     }
     for (const QString &key : std::as_const(changedKeys)) {
-        const int index = indexOf(key);
+        const int index = indexOf(m_groups, key);
         if (index >= 0)
             emit groupChanged(index);
     }
     emit updated();
-}
-
-int TaskbarView::indexOf(const QString &key) const
-{
-    const auto it = std::find_if(m_groups.cbegin(), m_groups.cend(),
-                                 [&key](const TaskbarGroup &g) { return g.key == key; });
-    return it == m_groups.cend() ? -1 : int(it - m_groups.cbegin());
 }

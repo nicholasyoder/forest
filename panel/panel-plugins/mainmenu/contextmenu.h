@@ -7,6 +7,7 @@
 #include <QPoint>
 #include <qt6xdg/XdgDesktopFile>
 
+class QAction;
 class QMenu;
 class QWidget;
 
@@ -19,18 +20,22 @@ public:
     ~contextmenu();
 
 public slots:
-    // pos is in anchor's coordinates.
-    void show(XdgDesktopFile deskfile, QWidget *anchor, QPoint pos);
+    // pos is in anchor's coordinates. pinId: what the taskbar would pin, see
+    // taskbarconfig::readPins().
+    void show(XdgDesktopFile deskfile, const QString &pinId, QWidget *anchor, QPoint pos);
 
 private slots:
     void add2Quicklaunch();
+    void togglePin();
     void showOnDesktop();
     void runAsRoot();
     void showProperties();
 
 private:
     XdgDesktopFile currentDeskFile;
+    QString currentPinId;
     QMenu *cmenu = nullptr;
+    QAction *pinAction = nullptr;
 };
 
 #endif // CONTEXTMENU_H

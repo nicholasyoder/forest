@@ -1,4 +1,5 @@
 {
     "name": "Taskbar",
+    "settings": "desktop/panel/taskbar",
     "stretch": true
 }

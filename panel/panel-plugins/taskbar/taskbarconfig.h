@@ -10,6 +10,14 @@
 // QSettings("Forest", "Taskbar") keys and defaults, shared by every taskbar instance.
 namespace taskbarconfig {
 
+constexpr char path[] = "desktop/panel/taskbar"; // must match taskbar.json's "settings"
+
+constexpr char showpreviews[] = "showpreviews";
+constexpr bool showpreviews_default = true;
+
+constexpr char previewsize[] = "previewsize"; // maximum width, px
+constexpr int previewsize_default = 250;
+
 // Show windows on other workspaces on pinned apps, instead of ignoring them.
 constexpr char showelsewhere[] = "showelsewhere";
 constexpr bool showelsewhere_default = false;

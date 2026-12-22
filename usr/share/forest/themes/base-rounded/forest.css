@@ -14,6 +14,10 @@
     border-radius: 1px;
 }
 
+#taskbarPreviewClose {
+    border-radius: 3px;
+}
+
 #panelPopup {
     border-radius: 5px;
 }

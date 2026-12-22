@@ -75,6 +75,27 @@ add_dependencies(taskbar_applet_test taskbar)
 add_test(NAME unit.taskbar_applet COMMAND taskbar_applet_test)
 set_tests_properties(unit.taskbar_applet PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
 
+# Loads the page into the real settings window, from a directory standing in for <libdir>/forest.
+set(TASKBAR_SETTINGS_LIB_DIR ${CMAKE_CURRENT_BINARY_DIR}/taskbar-settings-lib)
+add_executable(taskbar_settings_test
+    taskbar_settings_test.cpp
+    ${CMAKE_SOURCE_DIR}/settings/settingsmanager.cpp
+    ${CMAKE_SOURCE_DIR}/settings/settingsmanager.h
+)
+target_include_directories(taskbar_settings_test PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/settings)
+target_compile_definitions(taskbar_settings_test PRIVATE TEST_THEMES_DIR="${CMAKE_SOURCE_DIR}/usr/share/forest/themes")
+target_compile_options(taskbar_settings_test PRIVATE
+    -UFOREST_LIB_DIR "-DFOREST_LIB_DIR=\"${TASKBAR_SETTINGS_LIB_DIR}\"")
+target_link_libraries(taskbar_settings_test PRIVATE pluginutills fstyleloader activation settings-widgets forestbus
+    Qt6::Widgets Qt6::DBus)
+add_dependencies(taskbar_settings_test taskbar-settings)
+add_custom_command(TARGET taskbar_settings_test POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${TASKBAR_SETTINGS_LIB_DIR}/settings
+    COMMAND ${CMAKE_COMMAND} -E create_symlink
+        $<TARGET_FILE:taskbar-settings> ${TASKBAR_SETTINGS_LIB_DIR}/settings/libtaskbar-settings.so)
+add_test(NAME unit.taskbar_settings COMMAND taskbar_settings_test)
+set_tests_properties(unit.taskbar_settings PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+
 add_executable(record_lists_test record_lists_test.cpp)
 target_include_directories(record_lists_test PRIVATE ${CMAKE_SOURCE_DIR})
 target_link_libraries(record_lists_test PRIVATE hotkeyconfig sessionconfig Qt6::Core)

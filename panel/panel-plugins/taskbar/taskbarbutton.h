@@ -109,6 +109,10 @@ public:
     TaskbarWindow *target() const { return m_target; }
     void setTarget(TaskbarWindow *window);
 
+    // Has windows here, so the target isn't one elsewhere.
+    bool isRunning() const { return property("running").toBool(); }
+
+    QIcon icon() const { return m_icon->icon(); }
     void setIcon(const QIcon &icon) { m_icon->setIcon(icon); }
     void setState(const TaskbarButtonState &state);
     void setEdge(Qt::Edge edge);
@@ -128,14 +132,24 @@ signals:
     void middleClicked();
     // Only while running; otherwise the panel gets the right click.
     void menuRequested();
+    void entered();
+    void left();
+    // While dragged with the left button; pos is in the parent's coordinates.
+    void dragMoved(const QPoint &pos);
+    // dropped: released, rather than interrupted.
+    void dragEnded(bool dropped);
 
 protected:
     void enterEvent(QEnterEvent *event) override;
     void leaveEvent(QEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
 
 private:
+    enum class Drag { None, Armed, Active, Cancelled };
+
+    void cancelDrag();
     void updateTitle();
     void updateTitleVisible();
     void setProperties(std::initializer_list<std::pair<const char *, QVariant>> properties);
@@ -144,6 +158,8 @@ private:
     QString m_key;
     QPointer<TaskbarWindow> m_target;
     bool m_minimized = false;
+    Drag m_drag = Drag::None;
+    QPoint m_pressPos;
     int m_maximumTitledWidth = QWIDGETSIZE_MAX;
     Qt::Edge m_indicatorSide = Qt::BottomEdge;
     Qt::Corner m_badgeCorner = Qt::TopRightCorner;

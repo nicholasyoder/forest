@@ -115,6 +115,12 @@ struct Watched
         });
     }
 
+    void move(int from, int to)
+    {
+        view.previewMove(view.groups().value(from).key, to);
+        view.finishMove(true);
+    }
+
     QStringList takeLog() { return std::exchange(log, {}); }
 
     QStringList keys()
@@ -273,7 +279,7 @@ void testMissingPins()
     const auto gone = f.open("gone");
     EXPECT(f.key(gone) == "app:gone" && !w.group("app:gone").pinned, "their windows are ordinary ones");
 
-    w.view.moveGroup(0, 1);
+    w.move(0, 1);
     EXPECT(w.keys().mid(0, 2) == QStringList({"b.desktop", "a.desktop"}), "moved past missing pins");
     EXPECT(savedPins() == QStringList({"gone.desktop", "/nowhere/x.desktop", "junk", "b.desktop", "a.desktop"}),
            "missing pins kept in the config");
@@ -507,20 +513,20 @@ void testMoves()
     w.view.refresh();
     w.takeLog();
 
-    w.view.moveGroup(0, 1);
+    w.move(0, 1);
     EXPECT(w.takeLog().size() == 1, "a move is one signal");
     EXPECT(savedPins() == QStringList({"b.desktop", "a.desktop", "c.desktop"}), "pin move saved");
-    w.view.moveGroup(0, 5);
+    w.move(0, 5);
     EXPECT(w.keys() == QStringList({"a.desktop", "c.desktop", "b.desktop", "app:x", "app:y", "app:z"}),
            "pin stops at the end of the pins");
-    w.view.moveGroup(5, 0);
+    w.move(5, 0);
     EXPECT(w.keys() == QStringList({"a.desktop", "c.desktop", "b.desktop", "app:z", "app:x", "app:y"}),
            "unpinned stops after the pins");
-    w.view.moveGroup(3, 4);
+    w.move(3, 4);
     EXPECT(w.keys().mid(3) == QStringList({"app:x", "app:z", "app:y"}), "moved past a neighbour");
-    w.view.moveGroup(-1, 2);
-    w.view.moveGroup(9, 2);
-    w.view.moveGroup(4, 4);
+    w.move(-1, 2);
+    w.move(9, 2);
+    w.move(4, 4);
     EXPECT(w.keys().mid(3) == QStringList({"app:x", "app:z", "app:y"}), "no-op moves");
     EXPECT(savedPins() == QStringList({"a.desktop", "c.desktop", "b.desktop"}), "pins unaffected by unpinned moves");
 
@@ -528,6 +534,57 @@ void testMoves()
     EXPECT(second.groups() == w.view.groups(), "order shared between views");
     f.model->moveApp("a.desktop", "app:x");
     EXPECT(second.groups() == w.view.groups() && w.keys().first() == "a.desktop", "model refuses to cross sections");
+}
+
+void testMovePreview()
+{
+    Fixture f;
+    Watched w(f.model.get());
+    TaskbarView other(f.model.get(), isHere);
+    for (const char *id : {"a", "b", "c"})
+        f.model->pin(QString(id) + ".desktop");
+    const auto x = f.open("x");
+    const QStringList original = w.keys();
+    const QStringList pins = savedPins();
+    w.takeLog();
+
+    w.view.previewMove("a.desktop", 1);
+    w.view.previewMove("a.desktop", 9);
+    EXPECT(w.keys() == QStringList({"b.desktop", "c.desktop", "a.desktop", "app:x"}), "shown, within its section");
+    EXPECT(savedPins() == pins && other.groups().first().key == "a.desktop", "but nowhere else");
+    w.view.finishMove(false);
+    EXPECT(w.keys() == original && savedPins() == pins, "undone");
+
+    w.view.previewMove("a.desktop", 1);
+    const auto y = f.open("y");
+    f.model->unpin("c.desktop");
+    EXPECT(w.keys() == QStringList({"b.desktop", "a.desktop", "app:x", "app:y"}), "list changes meanwhile");
+    w.takeLog();
+    w.view.finishMove(true);
+    EXPECT(w.takeLog().isEmpty() && savedPins() == QStringList({"b.desktop", "a.desktop"}), "saved as shown");
+    EXPECT(other.groups() == w.view.groups(), "for every view");
+
+    w.view.previewMove("app:x", 3);
+    x->close();
+    EXPECT(w.keys() == QStringList({"b.desktop", "a.desktop", "app:y"}), "moved app closes");
+    w.view.finishMove(true);
+    EXPECT(w.keys() == QStringList({"b.desktop", "a.desktop", "app:y"}), "nothing left to save");
+}
+
+void testPinBefore()
+{
+    Fixture f;
+    f.model->pin("a.desktop");
+    f.model->pin("b.desktop");
+    EXPECT(f.model->pinBefore("c.desktop", "b.desktop")
+               && savedPins() == QStringList({"a.desktop", "c.desktop", "b.desktop"}), "in between");
+    f.model->pinBefore("a.desktop", {});
+    EXPECT(savedPins() == QStringList({"c.desktop", "b.desktop", "a.desktop"}), "a pinned app moves");
+    f.model->pinBefore("c.desktop", "c.desktop");
+    f.model->pinBefore("d.desktop", "gone.desktop");
+    EXPECT(savedPins() == QStringList({"c.desktop", "b.desktop", "a.desktop", "d.desktop"}), "before itself, or nothing");
+    EXPECT(!f.model->pinBefore("gone.desktop", {}) && !f.model->canPin("app:x") && !f.model->canPin({})
+               && f.model->canPin("a.desktop"), "only apps can be pinned");
 }
 
 } // namespace
@@ -559,5 +616,7 @@ int main(int argc, char **argv)
     testDialogs();
     testLateParentsAndCycles();
     testMoves();
+    testMovePreview();
+    testPinBefore();
     return foresttest::finish("taskbar_test");
 }
