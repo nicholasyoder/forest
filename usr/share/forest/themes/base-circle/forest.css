@@ -38,7 +38,7 @@
     margin: 0px 9px;
 }
 
-#taskbarButton[running="true"] #taskbarIcon {
+#taskbarButton[layout="labelled"][running="true"] #taskbarIcon {
     margin: 0px 8px;
 }
 
@@ -49,6 +49,10 @@
 #taskbarIndicator {
     border-radius: 1px;
     margin: 0px 12px;
+}
+
+#taskbarPreviewItem {
+    border-radius: 12px;
 }
 
 #taskbarPreviewClose {

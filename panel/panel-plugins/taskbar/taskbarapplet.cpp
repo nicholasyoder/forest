@@ -71,6 +71,8 @@ void TaskbarApplet::reloadSettings()
 {
     QSettings settings(QStringLiteral("Forest"), QStringLiteral("Taskbar"));
     settings.sync();
+    m_groupedSetting = settings.value(taskbarconfig::grouped, taskbarconfig::grouped_default).toBool();
+    updateGrouped();
     m_maxButtonSize = settings.value(taskbarconfig::maxbuttonsize, taskbarconfig::maxbuttonsize_default).toInt();
     for (TaskbarButton *button : std::as_const(m_buttons))
         button->setMaximumTitledWidth(m_maxButtonSize);
@@ -87,7 +89,18 @@ void TaskbarApplet::onPanelEdgeChanged(Qt::Edge edge, Qt::Orientation orientatio
     m_layout->setDirection(direction(orientation));
     for (TaskbarButton *button : std::as_const(m_buttons))
         button->setEdge(edge);
+    updateGrouped();
     updateGeometry();
+}
+
+void TaskbarApplet::updateGrouped()
+{
+    const bool grouped = m_groupedSetting || panelOrientation(m_edge) == Qt::Vertical;
+    if (grouped == m_grouped)
+        return;
+    m_grouped = grouped;
+    m_preview->close();
+    syncButtons();
 }
 
 QWidget *TaskbarApplet::contextMenuAnchor(QWidget *target)
@@ -137,17 +150,21 @@ void TaskbarApplet::syncButtons()
 {
     struct Entry
     {
-        const TaskbarGroup *group;
-        const TaskbarItem *item; // null for a pin without windows here
+        TaskbarGroup group; // with only the button's own windows
         TaskbarButton *button = nullptr;
     };
     const QList<TaskbarGroup> groups = m_view->groups();
     QList<Entry> entries;
     for (const TaskbarGroup &group : groups) {
-        if (!group.isRunning())
-            entries.append(Entry{&group, nullptr});
-        for (const TaskbarItem &item : group.windows)
-            entries.append(Entry{&group, &item});
+        if (m_grouped || !group.isRunning()) {
+            entries.append(Entry{group});
+            continue;
+        }
+        for (const TaskbarItem &item : group.windows) {
+            entries.append(Entry{group});
+            entries.last().group.windows = {item};
+            entries.last().group.mruWindow = item.window;
+        }
     }
 
     QList<TaskbarButton *> spare = m_buttons;
@@ -158,21 +175,40 @@ void TaskbarApplet::syncButtons()
             spare.erase(it);
         return button;
     };
-    // Windows keep their buttons. Then an app's spare one is reused, so a pin
-    // turns into its first window's button and back.
-    for (Entry &entry : entries) {
-        if (entry.item)
-            entry.button = take([&](TaskbarButton *b) { return b->target() == entry.item->window; });
+    const auto reuseByWindow = [&] {
+        for (Entry &entry : entries) {
+            const QList<TaskbarItem> &windows = entry.group.windows;
+            if (!entry.button) {
+                entry.button = take([&](TaskbarButton *b) {
+                    return std::any_of(windows.cbegin(), windows.cend(),
+                                       [b](const TaskbarItem &i) { return b->windows().contains(i.window); });
+                });
+            }
+        }
+    };
+    const auto reuseByApp = [&] {
+        for (Entry &entry : entries) {
+            if (!entry.button)
+                entry.button = take([&](TaskbarButton *b) { return b->key() == entry.group.key; });
+        }
+    };
+    // Labelled windows keep their buttons. Then an app's spare one is reused,
+    // so a pin turns into its first window's button and back.
+    if (m_grouped) {
+        reuseByApp();
+        reuseByWindow();
+    } else {
+        reuseByWindow();
+        reuseByApp();
     }
     for (Entry &entry : entries) {
-        if (!entry.button)
-            entry.button = take([&](TaskbarButton *b) { return b->key() == entry.group->key; });
         if (!entry.button)
             entry.button = createButton();
     }
 
     for (TaskbarButton *button : std::as_const(spare)) {
         button->disconnect(this);
+        button->setWindows({});
         button->setTarget(nullptr);
         m_layout->removeWidget(button);
         button->hide();
@@ -182,22 +218,25 @@ void TaskbarApplet::syncButtons()
     m_buttons.clear();
     for (const Entry &entry : std::as_const(entries)) {
         TaskbarButton *button = entry.button;
-        const TaskbarGroup &group = *entry.group;
+        const TaskbarGroup &group = entry.group;
         if (button->key() != group.key) {
             button->setKey(group.key);
             button->setIcon(m_model->icon(group.key));
         }
-        button->setTarget(entry.item ? entry.item->window : group.mruWindow);
+        QList<TaskbarWindow *> windows;
+        for (const TaskbarItem &item : group.windows)
+            windows.append(item.window);
+        button->setWindows(windows);
+        button->setTarget(group.mruWindow);
+        button->setGrouped(m_grouped);
 
         TaskbarButtonState state;
         state.pinned = group.pinned;
+        state.running = group.isRunning();
+        state.active = group.isActive();
+        state.minimized = group.isMinimized();
         state.elsewhere = group.elsewhere;
-        if (entry.item) {
-            state.running = true;
-            state.windows = 1;
-            state.active = entry.item->active;
-            state.minimized = entry.item->minimized;
-        }
+        state.windows = windows.size();
         button->setState(state);
 
         const int index = m_buttons.size();
@@ -211,7 +250,7 @@ void TaskbarApplet::syncButtons()
     m_preview->sync();
     if (m_dragged && !m_buttons.contains(m_dragged))
         endDrag(false);
-    if (m_menu.isVisible() && (!m_menuButton || m_menuButton->target() != m_menuWindow))
+    if (m_menu.isVisible() && (!m_menuButton || m_menuButton->windows() != m_menuWindows))
         m_menu.close();
 }
 
@@ -238,6 +277,12 @@ void TaskbarApplet::updateIcons()
 
 void TaskbarApplet::click(TaskbarButton *button)
 {
+    if (m_preview->dismiss(button))
+        return;
+    if (button->windows().size() > 1) {
+        m_preview->pin(button);
+        return;
+    }
     m_preview->close();
     if (TaskbarWindow *window = button->target())
         window->activate();
@@ -262,7 +307,7 @@ void TaskbarApplet::showWindowMenu(TaskbarButton *button)
     m_preview->close();
 
     m_menuButton = button;
-    m_menuWindow = button->target();
+    m_menuWindows = button->windows();
     m_menu.clear();
     m_workspaceMenu.clear();
 
@@ -272,28 +317,35 @@ void TaskbarApplet::showWindowMenu(TaskbarButton *button)
         m_menu.addSeparator();
     }
 
-    const QPointer<TaskbarWindow> window = m_menuWindow;
+    const QList<QPointer<TaskbarWindow>> windows(m_menuWindows.cbegin(), m_menuWindows.cend());
     if (m_workspaces && m_workspaces->canMoveWindows()) {
         m_menu.addMenu(&m_workspaceMenu);
         for (int i = 0; i < m_workspaces->count(); ++i) {
-            m_workspaceMenu.addAction(tr("Workspace %1").arg(i + 1), this, [this, window, i] {
-                if (window)
-                    m_workspaces->moveWindow(window->identifier(), i);
+            m_workspaceMenu.addAction(tr("Workspace %1").arg(i + 1), this, [this, windows, i] {
+                for (const auto &window : windows) {
+                    if (window)
+                        m_workspaces->moveWindow(window->identifier(), i);
+                }
             });
         }
     }
     const auto add = [&](const char *icon, const QString &text, void (*run)(TaskbarWindow *)) {
-        m_menu.addAction(QIcon::fromTheme(QLatin1String(icon)), text, this, [window, run] {
-            if (window)
-                run(window);
+        m_menu.addAction(QIcon::fromTheme(QLatin1String(icon)), text, this, [windows, run] {
+            for (const auto &window : windows) {
+                if (window)
+                    run(window);
+            }
         });
     };
-    add("arrow-up", tr("Raise"), [](TaskbarWindow *w) { w->activate(); });
-    add("arrow-up-double", tr("Maximize"), [](TaskbarWindow *w) { w->setMaximized(true); });
-    add("arrow-down", tr("Demaximize"), [](TaskbarWindow *w) { w->setMaximized(false); });
-    add("arrow-down-double", tr("Minimize"), [](TaskbarWindow *w) { w->minimize(); });
+    const bool several = windows.size() > 1;
+    if (!several) {
+        add("arrow-up", tr("Raise"), [](TaskbarWindow *w) { w->activate(); });
+        add("arrow-up-double", tr("Maximize"), [](TaskbarWindow *w) { w->setMaximized(true); });
+        add("arrow-down", tr("Demaximize"), [](TaskbarWindow *w) { w->setMaximized(false); });
+    }
+    add("arrow-down-double", several ? tr("Minimize all") : tr("Minimize"), [](TaskbarWindow *w) { w->minimize(); });
     addPinAction(&m_menu, button->key());
-    add("window-close", tr("Close"), [](TaskbarWindow *w) { w->requestClose(); });
+    add("window-close", several ? tr("Close all") : tr("Close"), [](TaskbarWindow *w) { w->requestClose(); });
 
     m_menu.setMinimumWidth(button->width());
     popupMenuOnLauncher(&m_menu, button, CenteredOnWidget);

@@ -22,10 +22,15 @@
 #include <QMimeData>
 #include <QPainter>
 #include <QPushButton>
+#include <QScreen>
+#include <QScrollArea>
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <algorithm>
 #include <memory>
+#include <utility>
+#include <vector>
 
 namespace {
 
@@ -763,6 +768,434 @@ void testPreview()
     EXPECT(one->capture && one->capture->maxSize == QSize(400, 250), "configured size");
 }
 
+QList<TaskbarPreviewItem *> previewItems()
+{
+    QWidget *popup = previewPopup();
+    auto items = popup ? popup->findChildren<TaskbarPreviewItem *>() : QList<TaskbarPreviewItem *>();
+    std::sort(items.begin(), items.end(), [popup](QWidget *a, QWidget *b) {
+        const QPoint posA = a->mapTo(popup, QPoint());
+        const QPoint posB = b->mapTo(popup, QPoint());
+        return std::pair(posA.y(), posA.x()) < std::pair(posB.y(), posB.x());
+    });
+    return items;
+}
+
+// Titles in the strip or list, the selected one starred.
+QStringList previewTitles()
+{
+    QStringList titles;
+    for (TaskbarPreviewItem *item : previewItems())
+        titles << item->findChild<TaskbarTitle *>()->title() + (prop(item, "selected") == "true" ? "*" : "");
+    return titles;
+}
+
+QString previewView()
+{
+    const auto items = previewItems();
+    return items.isEmpty() ? QString() : prop(items.first(), "view");
+}
+
+void key(Qt::Key key)
+{
+    if (QWidget *popup = previewPopup())
+        QTest::keyClick(popup, key);
+    settle();
+}
+
+void clickPreviewClose(int index)
+{
+    QTest::mouseClick(previewItems().at(index)->findChild<QPushButton *>("taskbarPreviewClose"), Qt::LeftButton);
+}
+
+void testGroupedLayout()
+{
+    Fixture f;
+    f.model->pin("firefox.desktop");
+    f.model->pin("utilities-terminal.desktop");
+    auto one = f.open("firefox", "one");
+    auto two = f.open("firefox", "two");
+    const auto x = f.open("mystery", "x");
+    EXPECT(f.buttons().size() == 4 && prop(f.buttons().at(0), "layout") == "labelled", "labelled by default");
+
+    TaskbarButton *kept = f.buttons().at(0);
+    f.configure(taskbarconfig::grouped, true);
+    QList<TaskbarButton *> buttons = f.buttons();
+    EXPECT(buttons.size() == 3 && buttons.at(0) == kept, "one button per app, live");
+    for (TaskbarButton *button : buttons) {
+        EXPECT(prop(button, "layout") == "grouped" && button->findChild<TaskbarTitle *>()->isHidden(), "no title");
+        EXPECT(button->width() == buttons.at(0)->width(), "all the same width");
+    }
+    TaskbarButton *firefox = buttons.at(0);
+    TaskbarButton *mystery = buttons.at(2);
+    EXPECT(prop(firefox, "windows") == "many" && prop(firefox, "running") == "true" && prop(firefox, "pinned") == "true"
+               && prop(firefox, "active") == "false", "several windows");
+    EXPECT(prop(buttons.at(1), "windows") == "0" && prop(buttons.at(1), "running") == "false", "idle pin");
+    EXPECT(prop(mystery, "windows") == "1" && prop(mystery, "pinned") == "false", "one window");
+    two->setActivated(true);
+    one->setMinimized(true);
+    EXPECT(prop(firefox, "active") == "true" && prop(firefox, "minimized") == "false", "active if any is");
+    two->setActivated(false);
+    two->setMinimized(true);
+    EXPECT(prop(firefox, "active") == "false" && prop(firefox, "minimized") == "true", "minimized if all are");
+    one->close();
+    one.reset();
+    EXPECT(prop(firefox, "windows") == "1" && f.buttons() == buttons, "same buttons");
+    x->setAppId("mystery2");
+    EXPECT(f.buttons() == buttons && mystery->key() == "app:mystery2", "even if a lone window's app_id changes");
+    two->here = false;
+    f.setElsewhere(true);
+    EXPECT(prop(firefox, "elsewhere") == "true" && prop(firefox, "windows") == "0" && firefox->windows().isEmpty(),
+           "elsewhere");
+    QTest::mouseClick(firefox, Qt::LeftButton);
+    EXPECT(two->calls == QStringList{"activate"}, "click switches there");
+    two->here = true;
+    f.setElsewhere(false);
+
+    const auto three = f.open("firefox", "three");
+    f.configure(taskbarconfig::grouped, false);
+    EXPECT(f.shown() == QStringList({"firefox:two", "firefox:three", "utilities-terminal", "app:mystery2:x"})
+               && f.buttons().at(0) == firefox, "labelled again");
+    EXPECT(prop(firefox, "windows") == "1" && prop(firefox, "layout") == "labelled"
+               && firefox->findChild<TaskbarTitle *>()->isVisible(), "with titles");
+
+    f.applet->onPanelEdgeChanged(Qt::RightEdge, Qt::Vertical);
+    EXPECT(f.buttons().size() == 3 && prop(f.buttons().at(0), "layout") == "grouped", "always grouped when vertical");
+    f.applet->onPanelEdgeChanged(Qt::TopEdge, Qt::Horizontal);
+    EXPECT(f.buttons().size() == 4, "back to the setting");
+    const Fixture vertical(60, Qt::LeftEdge);
+    const auto w = std::make_unique<FakeWindow>("mystery");
+    vertical.model->addWindow(w.get());
+    EXPECT(prop(vertical.buttons().at(0), "layout") == "grouped", "vertical from the start");
+}
+
+void testGroupedClicks()
+{
+    Fixture f;
+    f.configure(taskbarconfig::grouped, true);
+    f.model->pin("firefox.desktop");
+    f.model->pin("utilities-terminal.desktop");
+    const auto button = [&](int i) { return f.buttons().at(i); };
+    QTest::mouseClick(button(0), Qt::LeftButton);
+    EXPECT(f.ran("firefox"), "launches without windows");
+    auto one = f.open("firefox", "one");
+    QTest::mouseClick(button(0), Qt::LeftButton);
+    EXPECT(one->calls == QStringList{"activate"} && !previewPopup(), "activates a single window");
+    const auto two = f.open("firefox", "two");
+    one->setActivated(true);
+    one->setActivated(false);
+    QTest::mouseClick(button(0), Qt::LeftButton);
+    EXPECT(waitFor([] { return previewPopup() != nullptr; }) && one->calls.size() == 1 && two->calls.isEmpty(),
+           "opens the strip for several");
+    EXPECT(previewTitles() == QStringList({"one*", "two"}), "last used one selected");
+    QTest::mouseClick(button(0), Qt::MiddleButton);
+    EXPECT(f.ran("firefox") && !previewPopup(), "middle click launches another");
+
+    // The button's drags, drops and order are per app.
+    mouse(QEvent::MouseButtonPress, button(0), button(0)->geometry().center(), Qt::LeftButton, Qt::LeftButton);
+    TaskbarButton *dragged = button(0);
+    mouse(QEvent::MouseMove, dragged, QPoint(f.applet->width(), 5), Qt::NoButton, Qt::LeftButton);
+    settle();
+    mouse(QEvent::MouseButtonRelease, dragged, dragged->geometry().center(), Qt::LeftButton, Qt::NoButton);
+    EXPECT(f.pins() == QStringList({"utilities-terminal.desktop", "firefox.desktop"}) && button(1) == dragged
+               && !previewPopup(), "reordered");
+
+    Fixture narrow(300);
+    narrow.configure(taskbarconfig::grouped, true);
+    std::vector<std::unique_ptr<FakeWindow>> windows;
+    for (int i = 0; i < 40; ++i)
+        windows.push_back(narrow.open(QString("app%1").arg(i)));
+    EXPECT(narrow.shell.width() == 300 && narrow.buttons().constLast()->geometry().right() < narrow.applet->width(),
+           "never overflows");
+}
+
+void testStrip()
+{
+    Fixture f;
+    f.configure(taskbarconfig::grouped, true);
+    f.configure(taskbarconfig::previewsize, 200);
+    f.model->pin("utilities-terminal.desktop");
+    auto a = f.open("firefox", "a");
+    auto b = f.open("firefox", "b");
+    auto c = f.open("firefox", "c");
+    const auto other = f.open("mystery", "other");
+    a->capturable = b->capturable = c->capturable = true;
+    TaskbarButton *button = f.buttons().at(1);
+    TaskbarButton *otherButton = f.buttons().at(2);
+    const auto frames = [&] {
+        for (FakeWindow *w : {a.get(), b.get(), c.get()}) {
+            if (w && w->capture)
+                emit w->capture->frameReady(frame(200, 100, Qt::red));
+        }
+    };
+    const auto hoverOpen = [&] {
+        hover(button, false);
+        hover(button, true);
+        EXPECT(waitFor([&] { return !b->capture.isNull(); }), "captures");
+        frames();
+        EXPECT(previewPopup(), "open");
+    };
+    const auto pinOpen = [&] {
+        hover(button, false);
+        QTest::mouseClick(button, Qt::LeftButton);
+        frames();
+        EXPECT(previewPopup(), "pinned open");
+    };
+
+    hover(button, true);
+    EXPECT(waitFor([&] { return a->capture && b->capture && c->capture; }) && !other->capture, "captures this app only");
+    emit a->capture->frameReady(frame(200, 100, Qt::red));
+    emit c->capture->frameReady(frame(200, 100, Qt::red));
+    EXPECT(!previewPopup(), "waits for all of them");
+    emit b->capture->frameReady(frame(200, 100, Qt::red));
+    EXPECT(previewTitles() == QStringList({"a", "b", "c"}) && previewView() == "strip", "in order, none selected");
+    EXPECT(previewItems().at(0)->y() == previewItems().at(2)->y(), "side by side");
+    TaskbarPreviewItem *second = previewItems().at(1);
+    hover(second, true);
+    EXPECT(prop(second, "hover") == "true", "hover property");
+    hover(second, false);
+    key(Qt::Key_Right);
+    key(Qt::Key_Escape);
+    EXPECT(previewTitles() == QStringList({"a", "b", "c"}), "keys do nothing until pinned");
+
+    QPointer<QWidget> hovered = previewPopup();
+    const QPointer<FakeCapture> capture = b->capture;
+    b->setActivated(true);
+    QTest::mouseClick(button, Qt::LeftButton);
+    EXPECT(previewPopup() && previewPopup() != hovered && previewTitles() == QStringList({"a", "b*", "c"}),
+           "a click pins it, selecting the last used");
+    EXPECT(capture && capture == b->capture && a->calls.isEmpty() && b->calls.isEmpty(), "same captures, nothing else");
+    hover(button, false);
+    QTest::qWait(1000);
+    EXPECT(previewPopup(), "stays without the pointer");
+    hover(otherButton, true);
+    QTest::qWait(500);
+    EXPECT(previewTitles().size() == 3, "doesn't switch by hovering");
+    hover(otherButton, false);
+    QTest::mouseClick(button, Qt::LeftButton);
+    EXPECT(!previewPopup() && !b->capture, "another click closes it");
+
+    hover(button, true);
+    QTest::mouseClick(button, Qt::LeftButton);
+    EXPECT(!previewPopup() && b->capture, "clicked before the hover delay");
+    frames();
+    EXPECT(previewTitles().size() == 3, "opens once ready");
+    QTest::qWait(600);
+    EXPECT(previewTitles().size() == 3, "for good");
+
+    // As with a real grab, where the press on the button closes the popup.
+    const QPoint pos = button->mapTo(&f.shell, button->rect().center());
+    QTest::mousePress(f.shell.windowHandle(), Qt::LeftButton, {}, pos);
+    if (QWidget *popup = previewPopup())
+        popup->close();
+    QTest::mouseRelease(f.shell.windowHandle(), Qt::LeftButton, {}, pos);
+    EXPECT(!previewPopup() && !b->capture, "not reopened by the click that closed it");
+    pinOpen();
+    QTest::mouseClick(f.applet, Qt::LeftButton, {}, f.applet->rect().center());
+    EXPECT(!previewPopup(), "a click elsewhere closes it");
+
+    pinOpen();
+    key(Qt::Key_Right);
+    EXPECT(previewTitles() == QStringList({"a", "b", "c*"}), "right");
+    key(Qt::Key_Right);
+    EXPECT(previewTitles() == QStringList({"a*", "b", "c"}), "wraps");
+    key(Qt::Key_Left);
+    key(Qt::Key_Up);
+    EXPECT(previewTitles() == QStringList({"a", "b*", "c"}), "back");
+    key(Qt::Key_Down);
+    key(Qt::Key_Return);
+    EXPECT(c->calls == QStringList{"activate"} && !previewPopup(), "Enter activates");
+    pinOpen();
+    key(Qt::Key_Escape);
+    EXPECT(!previewPopup() && c->calls.size() == 1, "Esc closes");
+    pinOpen();
+    QTest::mouseClick(previewItems().at(0), Qt::LeftButton);
+    EXPECT(a->calls == QStringList{"activate"} && !previewPopup(), "a click activates");
+
+    pinOpen();
+    key(Qt::Key_Delete);
+    EXPECT(b->calls == QStringList{"close"} && previewTitles().size() == 3, "Delete asks the window to close");
+    hovered = previewPopup();
+    const QPointer<FakeCapture> kept = a->capture;
+    b->close();
+    b.reset();
+    EXPECT(previewTitles() == QStringList({"a", "c*"}) && previewPopup() != hovered && kept && kept == a->capture,
+           "the rest stays, with the next one selected");
+    b = f.open("firefox", "new");
+    b->capturable = true;
+    EXPECT(waitFor([] { return previewTitles().size() == 3; }) && previewTitles() == QStringList({"a", "c*", "new"}),
+           "new window added");
+    c->here = false;
+    f.model->changed();
+    EXPECT(previewTitles() == QStringList({"a", "new*"}), "moved to another workspace");
+    b->close();
+    b.reset();
+    EXPECT(previewTitles() == QStringList{"a*"}, "last one");
+    EXPECT(prop(button, "windows") == "1", "single window");
+    QTest::mouseClick(button, Qt::LeftButton);
+    EXPECT(!previewPopup() && a->calls.size() == 1, "a click still closes the strip");
+    b = f.open("firefox", "b");
+    b->capturable = true;
+
+    hoverOpen();
+    clickPreviewClose(0);
+    EXPECT(a->calls.last() == "close" && previewTitles() == QStringList({"a", "b*"}), "close button keeps it open, pinned");
+    a->close();
+    a.reset();
+    EXPECT(previewTitles() == QStringList{"b*"}, "for the rest");
+    key(Qt::Key_Delete);
+    EXPECT(b->calls == QStringList{"close"} && !previewPopup(), "but not for the last");
+    c->here = true;
+    f.model->changed();
+    pinOpen();
+    b->close();
+    c->close();
+    EXPECT(!previewPopup(), "closes with the last window");
+    b.reset();
+    c.reset();
+}
+
+void testStripSizes()
+{
+    Fixture f;
+    f.configure(taskbarconfig::grouped, true);
+    f.applet->onPanelEdgeChanged(Qt::BottomEdge, Qt::Horizontal);
+    const int screenWidth = f.shell.screen()->size().width();
+    std::vector<std::unique_ptr<FakeWindow>> windows;
+    const auto add = [&](int count) {
+        while (int(windows.size()) < count) {
+            auto window = std::make_unique<FakeWindow>("firefox");
+            window->setTitle(QString::number(windows.size()));
+            window->capturable = true;
+            f.model->addWindow(window.get());
+            windows.push_back(std::move(window));
+        }
+        settle();
+    };
+    const auto frames = [&] {
+        for (const auto &window : windows) {
+            if (window->capture)
+                emit window->capture->frameReady(frame(window->capture->maxSize.width(), 50, Qt::red));
+        }
+    };
+    const auto capturing = [&] {
+        settle();
+        return std::count_if(windows.cbegin(), windows.cend(), [](const auto &w) { return !w->capture.isNull(); });
+    };
+    add(2);
+    QTest::mouseClick(f.buttons().at(0), Qt::LeftButton);
+    frames();
+    const int full = windows[0]->capture->maxSize.width();
+    EXPECT(full == taskbarconfig::previewsize_default && previewView() == "strip", "two at full size");
+    const QPointer<FakeCapture> first = windows[0]->capture;
+    add(4);
+    EXPECT(!first && capturing() == 4, "smaller images for more windows");
+    frames();
+    const int smaller = windows[0]->capture->maxSize.width();
+    EXPECT(smaller < full && smaller >= 120 && previewItems().size() == 4 && previewView() == "strip", "shrunk");
+    EXPECT(previewPopup()->width() <= screenWidth, "fits the screen");
+    add(9);
+    EXPECT(previewItems().size() == 9 && previewView() == "list" && capturing() == 0, "then a list, without captures");
+    EXPECT(previewPopup()->width() <= screenWidth && !previewPopup()->findChild<QScrollArea *>(), "that fits too");
+    add(80);
+    QWidget *popup = previewPopup();
+    EXPECT(popup->height() + f.shell.height() <= f.shell.screen()->size().height(), "even when it's long");
+    EXPECT(popup->findChild<QScrollArea *>(), "scrolls");
+    const auto selectedVisible = [&] {
+        QWidget *viewport = previewPopup()->findChild<QScrollArea *>()->viewport();
+        for (TaskbarPreviewItem *item : previewItems()) {
+            if (item->isSelected())
+                return viewport->rect().contains(QRect(item->mapTo(viewport, QPoint()), item->size()));
+        }
+        return false;
+    };
+    EXPECT(selectedVisible(), "selection visible");
+    key(Qt::Key_Up);
+    key(Qt::Key_Up);
+    EXPECT(previewItems().constLast()->isSelected() && selectedVisible(), "scrolled to the end");
+    key(Qt::Key_Down);
+    EXPECT(previewItems().constFirst()->isSelected() && selectedVisible(), "and back");
+    windows.resize(2);
+    EXPECT(previewView() == "list" && previewItems().size() == 2, "stays a list while open");
+    key(Qt::Key_Escape);
+    hover(f.buttons().at(0), true);
+    EXPECT(waitFor([&] { return capturing() == 2; }), "images again next time");
+}
+
+void testTitleList()
+{
+    Fixture f;
+    f.configure(taskbarconfig::grouped, true);
+    f.configure(taskbarconfig::showpreviews, false);
+    auto a = f.open("firefox", "a");
+    const auto b = f.open("firefox", "b");
+    a->capturable = b->capturable = true;
+    TaskbarButton *button = f.buttons().at(0);
+    hover(button, true);
+    QTest::qWait(550);
+    EXPECT(!previewPopup(), "not by hovering");
+    QTest::mouseClick(button, Qt::LeftButton);
+    EXPECT(previewView() == "list" && previewTitles() == QStringList({"a", "b*"}) && !a->capture, "list of titles");
+    const QList<TaskbarPreviewItem *> rows = previewItems();
+    EXPECT(rows.at(0)->x() == rows.at(1)->x() && rows.at(0)->y() < rows.at(1)->y(), "below each other");
+    EXPECT(rows.at(0)->findChild<TaskbarIcon *>("taskbarPreviewIcon") && !rows.at(0)->findChild<QLabel *>("taskbarPreviewImage"),
+           "with icons, no images");
+    a->setTitle("renamed");
+    EXPECT(previewTitles().at(0) == "renamed", "title follows");
+    key(Qt::Key_Down);
+    EXPECT(previewTitles() == QStringList({"renamed*", "b"}), "keyboard");
+    clickPreviewClose(1);
+    EXPECT(b->calls == QStringList{"close"} && previewPopup(), "close button");
+    key(Qt::Key_Delete);
+    EXPECT(a->calls == QStringList{"close"}, "Delete");
+    a->close();
+    a.reset();
+    EXPECT(previewTitles() == QStringList{"b*"}, "row removed");
+    key(Qt::Key_Enter);
+    EXPECT(b->calls.last() == "activate" && !previewPopup(), "Enter");
+    const auto c = f.open("firefox", "c");
+    QTest::mouseClick(button, Qt::LeftButton);
+    QTest::mouseClick(previewItems().at(1), Qt::LeftButton);
+    EXPECT(c->calls == QStringList{"activate"} && !previewPopup(), "click");
+    QTest::mouseClick(button, Qt::LeftButton);
+    EXPECT(previewPopup(), "open");
+    f.configure(taskbarconfig::showelsewhere, true);
+    EXPECT(previewPopup(), "unrelated settings leave it alone");
+    f.configure(taskbarconfig::grouped, false);
+    EXPECT(!previewPopup(), "closes when the layout changes");
+}
+
+void testGroupMenu()
+{
+    Fixture f;
+    f.configure(taskbarconfig::grouped, true);
+    auto a = f.open("firefox", "a");
+    const auto openMenu = [&] {
+        QTest::mouseClick(f.buttons().at(0), Qt::RightButton);
+        return qobject_cast<QMenu *>(QApplication::activePopupWidget());
+    };
+    QMenu *menu = openMenu();
+    EXPECT(texts(menu) == QStringList({"New && Blank", "Private", "-", "Raise", "Maximize", "Demaximize", "Minimize",
+                                       "Pin to Taskbar", "Close"}), "single window");
+    auto b = f.open("firefox", "b");
+    EXPECT(!menu->isVisible(), "closes when the windows change");
+    const auto elsewhere = std::make_unique<FakeWindow>("firefox");
+    elsewhere->here = false;
+    f.model->addWindow(elsewhere.get());
+    menu = openMenu();
+    EXPECT(texts(menu) == QStringList({"New && Blank", "Private", "-", "Minimize all", "Pin to Taskbar", "Close all"}),
+           "several windows");
+    trigger(menu, "Minimize all");
+    a->setActivated(true);
+    b->setActivated(true);
+    EXPECT(menu->isVisible(), "stays when another window is used");
+    trigger(menu, "Close all");
+    EXPECT(a->calls == QStringList({"minimize", "close"}) && b->calls == a->calls && elsewhere->calls.isEmpty(),
+           "all of them here");
+    trigger(menu, "Pin to Taskbar");
+    EXPECT(f.pins() == QStringList{"firefox.desktop"}, "pinned");
+    menu->close();
+}
+
 void testShrinking()
 {
     Fixture f(600);
@@ -939,6 +1372,101 @@ void testThemes()
     qApp->setStyleSheet({});
 }
 
+void testGroupedThemes()
+{
+    for (const QString theme : {"Round-Dark", "Round-Light", "Circle-Dark", "Circle-Light"}) {
+        applyRepoTheme(theme);
+        Fixture f(500);
+        f.configure(taskbarconfig::grouped, true);
+        const auto shoot = [&](const QString &what, QWidget *widget) {
+            if (widget && !screenshotDir().isEmpty())
+                widget->grab().save(screenshotDir() + '/' + theme + '-' + what + ".png");
+        };
+        for (const char *id : {"system-file-manager", "firefox", "utilities-terminal", "libreoffice-writer"})
+            f.model->pin(QString(id) + ".desktop");
+        std::vector<std::unique_ptr<FakeWindow>> shells;
+        for (const char *title : {"nicholas@host: ~/Projects/forest — a rather long title", "htop", "vim notes.md"}) {
+            shells.push_back(f.open("utilities-terminal", title));
+            shells.back()->capturable = true;
+        }
+        const auto writer = f.open("libreoffice-writer", "Report.odt — Writer");
+        const auto minimized = f.open("mystery", "Minimized");
+        const auto elsewhere = f.open("firefox", "Elsewhere");
+        elsewhere->here = false;
+        f.setElsewhere(true);
+        minimized->setMinimized(true);
+        TaskbarButton *button = f.buttons().at(2);
+        const int width = f.buttons().at(0)->width();
+        for (TaskbarButton *b : f.buttons())
+            EXPECT(b->width() == width, qPrintable(theme + ": fixed width"));
+        shoot("grouped-idle", f.panel);
+        shells[0]->setActivated(true);
+        hover(f.buttons().at(3), true);
+        hover(f.buttons().at(3), false);
+        settle();
+        shoot("grouped", f.panel);
+        hover(f.buttons().at(3), true);
+        shoot("grouped-hover", f.panel);
+        hover(f.buttons().at(3), false);
+
+        hover(button, true);
+        EXPECT(waitFor([&] { return !shells[2]->capture.isNull(); }), "captures");
+        const auto frames = [&] {
+            const char *colors[] = {"#204060", "#602040", "#406020"};
+            for (int i = 0; i < 3; ++i) {
+                if (!shells[i]->capture)
+                    continue;
+                const QSize max = shells[i]->capture->maxSize;
+                QImage picture(i == 1 ? QSize(max.width() * 2 / 3, max.height()) : max, QImage::Format_RGB32);
+                QPainter painter(&picture);
+                QLinearGradient gradient(QPointF(), picture.rect().bottomRight());
+                gradient.setColorAt(0, colors[i]);
+                gradient.setColorAt(1, "#90a0b0");
+                painter.fillRect(picture.rect(), gradient);
+                painter.end();
+                emit shells[i]->capture->frameReady(picture);
+            }
+        };
+        frames();
+        EXPECT(previewItems().size() == 3 && previewPopup()->width() <= f.shell.screen()->size().width(),
+               qPrintable(theme + ": strip fits"));
+        hover(previewItems().at(1), true);
+        shoot("strip-hover", previewPopup());
+        QTest::mouseClick(button, Qt::LeftButton);
+        EXPECT(previewTitles().first().endsWith('*'), "selected");
+        hover(previewItems().at(2), true);
+        shoot("strip-selected", previewPopup());
+        key(Qt::Key_Escape);
+        f.configure(taskbarconfig::showpreviews, false);
+        QTest::mouseClick(button, Qt::LeftButton);
+        EXPECT(previewView() == "list", "list");
+        key(Qt::Key_Down);
+        hover(previewItems().at(2), true);
+        shoot("list", previewPopup());
+        key(Qt::Key_Escape);
+        std::vector<std::unique_ptr<FakeWindow>> more;
+        for (int i = 0; i < 30; ++i)
+            more.push_back(f.open("utilities-terminal", QString("Window %1").arg(i)));
+        QTest::mouseClick(button, Qt::LeftButton);
+        shoot("list-long", previewPopup());
+        key(Qt::Key_Escape);
+        more.clear();
+
+        f.applet->onPanelEdgeChanged(Qt::TopEdge, Qt::Horizontal);
+        settle();
+        shoot("grouped-top", f.panel);
+        if (!screenshotDir().isEmpty()) {
+            f.applet->onPanelEdgeChanged(Qt::LeftEdge, Qt::Vertical);
+            f.applet->setParent(nullptr);
+            f.applet->resize(48, 260);
+            f.applet->show();
+            settle();
+            shoot("grouped-vertical", f.applet);
+        }
+    }
+    qApp->setStyleSheet({});
+}
+
 // The factory's model has to follow the host's app index.
 void testFactory()
 {
@@ -987,9 +1515,16 @@ int main(int argc, char **argv)
     testDrops();
     testReordering();
     testPreview();
+    testGroupedLayout();
+    testGroupedClicks();
+    testStrip();
+    testStripSizes();
+    testTitleList();
+    testGroupMenu();
     testShrinking();
     testIcons();
     testThemes();
+    testGroupedThemes();
     testFactory();
     return foresttest::finish("taskbar_applet_test");
 }

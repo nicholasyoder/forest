@@ -62,6 +62,9 @@ private:
     QString m_title;
 };
 
+// Sets dynamic properties, repolishing the widget and its children if any changed.
+void setStyleProperties(QWidget *widget, std::initializer_list<std::pair<const char *, QVariant>> properties);
+
 // As long as its side of the button, unless QSS gives it a maximum. QSS has to
 // set the thickness.
 class TaskbarIndicator : public QFrame
@@ -105,6 +108,10 @@ public:
     QString key() const { return m_key; }
     void setKey(const QString &key) { m_key = key; }
 
+    // The windows here that it stands for; at most one unless grouped.
+    const QList<TaskbarWindow *> &windows() const { return m_windows; }
+    void setWindows(const QList<TaskbarWindow *> &windows) { m_windows = windows; }
+
     // The window a click activates; null launches the app.
     TaskbarWindow *target() const { return m_target; }
     void setTarget(TaskbarWindow *window);
@@ -116,6 +123,8 @@ public:
     void setIcon(const QIcon &icon) { m_icon->setIcon(icon); }
     void setState(const TaskbarButtonState &state);
     void setEdge(Qt::Edge edge);
+    // Icon only.
+    void setGrouped(bool grouped);
     void setMaximumTitledWidth(int width);
 
     QSize iconSize() const { return m_icon->iconSize(); }
@@ -152,10 +161,9 @@ private:
     void cancelDrag();
     void updateTitle();
     void updateTitleVisible();
-    void setProperties(std::initializer_list<std::pair<const char *, QVariant>> properties);
-    void repolish();
 
     QString m_key;
+    QList<TaskbarWindow *> m_windows;
     QPointer<TaskbarWindow> m_target;
     bool m_minimized = false;
     Drag m_drag = Drag::None;
