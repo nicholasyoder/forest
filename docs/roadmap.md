@@ -22,9 +22,6 @@ rather than turning this file into a spec. Small fixes don't need a doc.
   ([design notes](panel-overhaul-notes.md#multi-edge-panels-and-tooltips)).
   Simultaneous panels on any edge, vertical clock & indicator layout, and a
   shared `PanelTooltip` anchored via `xdg_positioner`.
-- **Directory menu & hot corners.** Panel plugin browsing a folder as
-  cascading `QMenu`s; small layer-shell corner surfaces with configurable
-  actions (show desktop, open menu, run command, task view).
 - **WM hotkeys in Hotkeys settings (needs design with Biome 0.8.0).** Make
   window-management hotkeys (snapping, maximize, close, window menu) visible
   and configurable in Forest's Hotkeys page without breaking decoupling.
@@ -34,7 +31,7 @@ rather than turning this file into a spec. Small fixes don't need a doc.
   `PrivateBus`, `forest-settings` offscreen plugin smoke test, and a two-repo
   `release-prep.py` helper for `docs/release-checklist.md`.
 
-## Later (unscheduled)
+## 0.17.0 — input settings, desktop widgets & hot corners
 
 - **Keyboard settings page.** Layouts, variants, XKB options (Caps/Compose),
   repeat rate/delay, and an interactive `libxkbcommon` keycap preview widget,
@@ -43,6 +40,17 @@ rather than turning this file into a spec. Small fixes don't need a doc.
   two-finger/edge and natural scrolling, disable-while-typing, pointer speed
   and acceleration profile, backed by Biome's `[Touchpad]` (and future mouse)
   live reload.
+- **Systray overflow drawer.** Ordered visible-icon list + `^` overflow drawer
+  popup, with `NeedsAttention` auto-promotion and per-item hide/show menu
+  entries.
+- **Desktop widgets (#54).** Windows 7-style gadgets (analog clock, resource
+  monitor, weather) on a layer-shell surface with a panel toggle.
+- **Hot corners.** Small layer-shell corner surfaces with configurable actions
+  (show desktop, open menu, run command, task view).
+
+## Later (unscheduled)
+
+- **Directory menu.** Panel plugin browsing a folder as cascading `QMenu`s.
 - **Do Not Disturb & screen-sharing indicator.** Composable
   `userDnd || autoDndWhileSharing` toggle in notifications, plus a panel
   indicator detecting portal screen sharing (Firefox/Discord/OBS) via PipeWire
@@ -67,9 +75,6 @@ rather than turning this file into a spec. Small fixes don't need a doc.
   (`libpulse`, no backend rewrite) with per-app playback/recording streams,
   Bluetooth codec/profile switching, hardware-mixer grid tolerance, and
   optional taskbar-button scroll-wheel per-app volume.
-- **Systray overflow drawer.** Ordered visible-icon list + `^` overflow drawer
-  popup, with `NeedsAttention` auto-promotion and per-item hide/show menu
-  entries.
 - **Decouple battery alerts from the panel applet.** Move low/critical battery
   notification policy out of `batterymonitor` into services so removing the
   applet from the panel doesn't silence warnings.
@@ -78,8 +83,6 @@ rather than turning this file into a spec. Small fixes don't need a doc.
   toggles). Low priority while `nm-applet` works fine.
 - **Task view.** Overview of open windows (and workspaces) with live
   thumbnails via `ToplevelCapture` in `library/toplevels`.
-- **Desktop widgets (#54).** Windows 7-style gadgets (analog clock, resource
-  monitor, weather) on a layer-shell surface with a panel toggle.
 - **Session save/restore (needs research).** Relaunch open apps at logout by
   matching foreign-toplevel `app_id`s to `.desktop` entries until a standard
   Wayland session-management protocol settles.
