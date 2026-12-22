@@ -46,6 +46,8 @@ public:
     // app is missing; those stay in the config.
     QStringList appKeys() const;
     bool isPinned(const QString &key) const { return m_pins.contains(key); }
+    // The key a window with this app_id gets.
+    QString keyForAppId(const QString &appId) const;
     // Invalid for unmatched windows and missing pins.
     XdgDesktopFile desktopFile(const QString &key) const;
     QIcon icon(const QString &key) const;
@@ -65,12 +67,13 @@ public slots:
 
 signals:
     void changed();
+    // Pins or installed apps changed, so keyForAppId() may answer differently.
+    void appsChanged();
 
 private:
     void updateWindow(TaskbarWindow *window);
     void removeWindow(TaskbarWindow *window);
     void regroup();
-    QString keyForAppId(const QString &appId) const;
     QString resolvePin(const QString &app) const;
     QStringList readPins();
     void savePins(const QStringList &pins);

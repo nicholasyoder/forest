@@ -36,6 +36,18 @@ Qt::Alignment sideAlignment(Qt::Edge side)
     return Qt::AlignBottom | Qt::AlignHCenter;
 }
 
+// Only the side, so it spans the button.
+Qt::Alignment edgeAlignment(Qt::Edge side)
+{
+    switch (side) {
+    case Qt::TopEdge:    return Qt::AlignTop;
+    case Qt::LeftEdge:   return Qt::AlignLeft;
+    case Qt::RightEdge:  return Qt::AlignRight;
+    case Qt::BottomEdge: break;
+    }
+    return Qt::AlignBottom;
+}
+
 Qt::Alignment cornerAlignment(Qt::Corner corner)
 {
     const bool top = corner == Qt::TopLeftCorner || corner == Qt::TopRightCorner;
@@ -168,9 +180,14 @@ TaskbarButton::TaskbarButton(QWidget *parent)
     m_layout->addWidget(m_icon, 0, 0);
     m_layout->addWidget(m_title, 0, 1);
     m_layout->addWidget(m_indicator, 0, 0, 1, 2, sideAlignment(m_indicatorSide));
-    m_layout->addWidget(m_progress, 0, 0, 1, 2, sideAlignment(m_indicatorSide));
+    m_layout->addWidget(m_progress, 0, 0, 1, 2, edgeAlignment(m_indicatorSide));
     m_layout->addWidget(m_badge, 0, 0, cornerAlignment(m_badgeCorner));
     m_progress->setTextVisible(false);
+    m_progress->setRange(0, 100);
+    m_badge->setTextFormat(Qt::PlainText);
+    // Neither may change the button's size.
+    m_progress->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    m_badge->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     m_progress->hide();
     m_badge->hide();
 
@@ -209,6 +226,11 @@ void TaskbarButton::setState(const TaskbarButtonState &state)
         {"urgent", state.urgent},
         {"windows", state.windows > 1 ? QStringLiteral("many") : QString::number(state.windows)},
     });
+    m_badge->setText(state.count > 99 ? QStringLiteral("99+") : QString::number(state.count));
+    m_badge->setVisible(state.count > 0);
+    if (state.progress >= 0)
+        m_progress->setValue(state.progress);
+    m_progress->setVisible(state.progress >= 0);
     updateTitleVisible();
 }
 
@@ -254,7 +276,9 @@ void TaskbarButton::setIndicatorSide(Qt::Edge side)
         return;
     m_indicatorSide = side;
     m_layout->setAlignment(m_indicator, sideAlignment(side));
-    m_layout->setAlignment(m_progress, sideAlignment(side));
+    m_layout->setAlignment(m_progress, edgeAlignment(side));
+    const bool vertical = side == Qt::LeftEdge || side == Qt::RightEdge;
+    m_progress->setOrientation(vertical ? Qt::Vertical : Qt::Horizontal);
 }
 
 void TaskbarButton::setBadgeCorner(Qt::Corner corner)

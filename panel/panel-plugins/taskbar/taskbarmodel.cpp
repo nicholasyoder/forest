@@ -285,5 +285,6 @@ void TaskbarModel::applyPins(const QStringList &pins)
     }
 
     regroup();
+    emit appsChanged();
     emit changed();
 }

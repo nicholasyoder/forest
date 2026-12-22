@@ -64,6 +64,12 @@ target_link_libraries(taskbar_test PRIVATE taskbar-model Qt6::Core)
 add_test(NAME unit.taskbar COMMAND taskbar_test)
 set_tests_properties(unit.taskbar PROPERTIES TIMEOUT 60)
 
+add_executable(taskbar_launcher_test taskbar_launcher_test.cpp)
+target_include_directories(taskbar_launcher_test PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(taskbar_launcher_test PRIVATE taskbar-model Qt6::Core Qt6::DBus)
+add_test(NAME unit.taskbar_launcher COMMAND taskbar_launcher_test)
+set_tests_properties(unit.taskbar_launcher PROPERTIES TIMEOUT 60)
+
 add_executable(taskbar_applet_test taskbar_applet_test.cpp)
 target_include_directories(taskbar_applet_test PRIVATE ${CMAKE_SOURCE_DIR})
 target_compile_definitions(taskbar_applet_test PRIVATE

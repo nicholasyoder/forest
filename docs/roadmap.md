@@ -21,8 +21,6 @@ rather than turning this file into a spec. Small fixes don't need a doc.
   alongside `windowlist`, which it replaces (including in the default config)
   once tested; `quicklaunch` stays. One session and PR per step, in order,
   except that the switch-over can happen any time:
-  - **Badges & progress.** `com.canonical.Unity.LauncherEntry` count, progress
-    and `urgent`.
   - **Drag-hover raise & recent files.**
   - **Switch-over.** After daily use: new default `Panel.conf`, settings
     upgrade from `windowlist`, then delete `windowlist`.

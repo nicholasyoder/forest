@@ -3,6 +3,7 @@
 #include "taskbarapplet.h"
 
 #include "appindex.h"
+#include "launcherentries.h"
 #include "panelanchor.h"
 #include "taskbarbutton.h"
 #include "taskbarconfig.h"
@@ -41,8 +42,8 @@ QStringList pinnableFiles(const QMimeData *data, const TaskbarModel *model)
 } // namespace
 
 TaskbarApplet::TaskbarApplet(TaskbarModel *model, TaskbarView::Filter isHere, const PanelAppletContext &context,
-                             QWidget *parent)
-    : QWidget(parent), m_model(model), m_view(new TaskbarView(model, std::move(isHere), this)),
+                             QWidget *parent, LauncherEntries *entries)
+    : QWidget(parent), m_model(model), m_entries(entries), m_view(new TaskbarView(model, std::move(isHere), this)),
       m_edge(context.panelEdge), m_layout(new QBoxLayout(direction(context.orientation), this)),
       m_preview(new TaskbarPreview(this))
 {
@@ -65,6 +66,8 @@ TaskbarApplet::TaskbarApplet(TaskbarModel *model, TaskbarView::Filter isHere, co
     reloadSettings();
     syncButtons();
     connect(m_view, &TaskbarView::updated, this, &TaskbarApplet::syncButtons);
+    if (m_entries)
+        connect(m_entries, &LauncherEntries::changed, this, &TaskbarApplet::syncButtons);
 }
 
 void TaskbarApplet::reloadSettings()
@@ -237,9 +240,16 @@ void TaskbarApplet::syncButtons()
         state.minimized = group.isMinimized();
         state.elsewhere = group.elsewhere;
         state.windows = windows.size();
+        const int index = m_buttons.size();
+        // An app's badge, progress and urgency go on its first button only.
+        if (m_entries && (index == 0 || m_buttons.constLast()->key() != group.key)) {
+            const LauncherState app = m_entries->state(group.key);
+            state.urgent = app.urgent;
+            state.count = app.count;
+            state.progress = app.progress;
+        }
         button->setState(state);
 
-        const int index = m_buttons.size();
         if (m_layout->indexOf(button) != index) {
             m_layout->removeWidget(button);
             m_layout->insertWidget(index, button);

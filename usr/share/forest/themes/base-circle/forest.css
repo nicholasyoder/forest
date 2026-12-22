@@ -51,6 +51,12 @@
     margin: 0px 12px;
 }
 
+#taskbarProgress {
+    margin: 0px 9px 3px 9px;
+}
+#taskbarButton[edge="top"] #taskbarProgress {
+    margin: 3px 9px 0px 9px;
+}
 #taskbarPreviewItem {
     border-radius: 12px;
 }

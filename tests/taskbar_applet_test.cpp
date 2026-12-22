@@ -7,6 +7,7 @@
 #include "library/pluginutills/pluginloader.h"
 
 #include "appindex.h"
+#include "launcherentries.h"
 #include "panelbutton.h"
 #include "taskbarapplet.h"
 #include "taskbarbutton.h"
@@ -16,11 +17,14 @@
 
 #include <QApplication>
 #include <QBoxLayout>
+#include <QDBusConnectionInterface>
+#include <QDBusReply>
 #include <QDropEvent>
 #include <QEnterEvent>
 #include <QMenu>
 #include <QMimeData>
 #include <QPainter>
+#include <QProgressBar>
 #include <QPushButton>
 #include <QScreen>
 #include <QScrollArea>
@@ -74,7 +78,7 @@ struct Fixture
     Panel *panel;
     TaskbarApplet *applet;
 
-    explicit Fixture(int width = 1000, Qt::Edge edge = Qt::BottomEdge)
+    explicit Fixture(int width = 1000, Qt::Edge edge = Qt::BottomEdge, LauncherEntries *entries = nullptr)
     {
         QSettings settings("Forest", "Taskbar");
         settings.clear();
@@ -101,8 +105,10 @@ struct Fixture
         context.appIndex = index.get();
         context.panelEdge = edge;
         context.orientation = edge == Qt::LeftEdge || edge == Qt::RightEdge ? Qt::Vertical : Qt::Horizontal;
+        if (entries)
+            entries->setModel(model.get());
         applet = new TaskbarApplet(model.get(), [](TaskbarWindow *w) { return static_cast<FakeWindow *>(w)->here; },
-                                   context);
+                                   context, nullptr, entries);
         static_cast<QBoxLayout *>(panel->layout())->addWidget(applet, 5);
         shell.setGeometry(100, 100, width, 40); // away from the pointer, which rests at 0,0
         shell.show();
@@ -323,7 +329,7 @@ void testState()
     EXPECT(prop(button, "edge") == "left" && button->findChild<QWidget *>("taskbarTitle")->isHidden(),
            "no titles on a vertical panel");
     EXPECT(button->findChild<QWidget *>("taskbarBadge")->isHidden()
-               && button->findChild<QWidget *>("taskbarProgress")->isHidden(), "badge and progress unused");
+               && button->findChild<QWidget *>("taskbarProgress")->isHidden(), "no badge or progress by itself");
     qApp->setStyleSheet({});
 }
 
@@ -1467,6 +1473,192 @@ void testGroupedThemes()
     qApp->setStyleSheet({});
 }
 
+// Entries fed by a fake app over a private bus.
+struct Launchers
+{
+    PrivateBus bus;
+    LauncherEntries entries{bus.connection("entries")};
+    QDBusConnection app = bus.connection("app");
+    int changes = 0;
+
+    Launchers()
+    {
+        QObject::connect(&entries, &LauncherEntries::changed, &entries, [this] { ++changes; });
+    }
+
+    void report(const char *id, const QVariantMap &properties)
+    {
+        const int before = changes;
+        PrivateBus::report(app, QString("application://%1.desktop").arg(id), properties);
+        EXPECT(waitFor([&] { return changes > before; }), "reported");
+        settle();
+    }
+};
+
+QString badge(TaskbarButton *button)
+{
+    auto *label = button->findChild<QLabel *>("taskbarBadge");
+    return label->isHidden() ? QString() : label->text();
+}
+
+int progress(TaskbarButton *button)
+{
+    auto *bar = button->findChild<QProgressBar *>("taskbarProgress");
+    return bar->isHidden() ? -1 : bar->value();
+}
+
+// "badge/progress/urgent" for each button.
+QStringList extras(const Fixture &f)
+{
+    QStringList texts;
+    for (TaskbarButton *button : f.buttons()) {
+        texts << QString("%1/%2/%3").arg(badge(button)).arg(progress(button))
+                     .arg(button->property("urgent").toBool() ? "!" : "");
+    }
+    return texts;
+}
+
+void testLauncherState()
+{
+    Launchers launchers;
+    Fixture f(1000, Qt::BottomEdge, &launchers.entries);
+    f.model->pin("firefox.desktop");
+    const int pinWidth = f.buttons().at(0)->width();
+    launchers.report("firefox", {{"count", qint64(3)}, {"count-visible", true}});
+    TaskbarButton *pin = f.buttons().at(0);
+    EXPECT(badge(pin) == "3" && pin->width() == pinWidth, "badge on an idle pin, same size");
+    for (const auto &[count, text] : {std::pair(1, "1"), {99, "99"}, {100, "99+"}, {5000, "99+"}, {0, ""}}) {
+        launchers.report("firefox", {{"count", qint64(count)}});
+        EXPECT(badge(pin) == text, text);
+    }
+    launchers.report("firefox", {{"count", qint64(100)}, {"progress", 0.25}, {"progress-visible", true},
+                                 {"urgent", true}});
+    EXPECT(extras(f) == QStringList{"99+/25/!"} && pin->width() == pinWidth, "all on the pin");
+
+    auto one = f.open("firefox", "one");
+    const auto two = f.open("firefox", "two");
+    const auto x = f.open("mystery", "x");
+    EXPECT(extras(f) == QStringList({"99+/25/!", "/-1/", "/-1/"}), "only on the app's first button");
+    launchers.report("mystery", {{"count", qint64(4)}, {"count-visible", true}});
+    EXPECT(extras(f) == QStringList({"99+/25/!", "/-1/", "4/-1/"}), "unmatched windows too");
+    one->close();
+    one.reset();
+    EXPECT(extras(f) == QStringList({"99+/25/!", "4/-1/"}) && f.shown().at(0) == "firefox:two",
+           "moves to the next window");
+    two->close();
+    EXPECT(extras(f) == QStringList({"99+/25/!", "4/-1/"}), "and back to the pin");
+}
+
+void testLauncherPlacement()
+{
+    applyRepoTheme("Round-Dark"); // places the bar
+    Launchers launchers;
+    Fixture f(1000, Qt::BottomEdge, &launchers.entries);
+    launchers.report("firefox", {{"count", qint64(7)}, {"count-visible", true}, {"urgent", true}});
+    auto one = f.open("firefox", "one");
+    const auto two = f.open("firefox", "two");
+    EXPECT(extras(f) == QStringList({"7/-1/!", "/-1/"}), "state from before the windows");
+    one->close();
+    one.reset();
+    EXPECT(extras(f) == QStringList({"7/-1/!"}), "moves to the next window");
+    one = f.open("firefox", "three");
+    f.configure(taskbarconfig::grouped, true);
+    EXPECT(extras(f) == QStringList({"7/-1/!"}), "on the app's button when grouped");
+    f.configure(taskbarconfig::grouped, false);
+
+    f.model->pin("firefox.desktop");
+    two->here = false;
+    one->here = false;
+    f.model->changed();
+    EXPECT(extras(f) == QStringList({"7/-1/!"}), "on a pin wherever its windows are");
+    launchers.report("firefox", {{"urgent", false}, {"progress", 1.0}, {"progress-visible", true}});
+    EXPECT(extras(f) == QStringList({"7/100/"}), "urgent only as long as the app says");
+
+    TaskbarButton *button = f.buttons().at(0);
+    auto *bar = button->findChild<QProgressBar *>("taskbarProgress");
+    EXPECT(bar->orientation() == Qt::Horizontal && bar->width() > button->width() / 2, "along the bottom");
+    f.applet->onPanelEdgeChanged(Qt::LeftEdge, Qt::Vertical);
+    f.shell.resize(48, 300);
+    settle();
+    EXPECT(bar->orientation() == Qt::Vertical && bar->height() > bar->width(), "along the side");
+
+    PrivateBus::disconnect("app");
+    launchers.app = QDBusConnection("gone");
+    EXPECT(waitFor([&] { return extras(f) == QStringList{"/-1/"}; }), "gone with the app");
+    qApp->setStyleSheet({});
+}
+
+void testBadgeThemes()
+{
+    for (const QString theme : {"Round-Dark", "Round-Light", "Circle-Dark", "Circle-Light"}) {
+        applyRepoTheme(theme);
+        Launchers launchers;
+        Fixture f(800, Qt::BottomEdge, &launchers.entries);
+        for (const char *id : {"firefox", "system-file-manager", "utilities-terminal"})
+            f.model->pin(QString(id) + ".desktop");
+        const auto writer = f.open("libreoffice-writer", "Report.odt — Writer");
+        const auto files = f.open("system-file-manager", "Downloads");
+        const auto files2 = f.open("system-file-manager", "Music");
+        const auto mystery = f.open("mystery", "Urgent");
+        files->setActivated(true);
+        const QList<int> widths = [&] {
+            QList<int> w;
+            for (TaskbarButton *button : f.buttons())
+                w << button->width();
+            return w;
+        }();
+        launchers.report("firefox", {{"count", qint64(3)}, {"count-visible", true}});
+        launchers.report("libreoffice-writer", {{"count", qint64(128)}, {"count-visible", true}});
+        launchers.report("system-file-manager", {{"progress", 0.6}, {"progress-visible", true}});
+        launchers.report("utilities-terminal", {{"progress", 0.35}, {"progress-visible", true},
+                                                {"count", qint64(12)}, {"count-visible", true}});
+        launchers.report("mystery", {{"urgent", true}, {"count", qint64(1)}, {"count-visible", true}});
+        const auto check = [&](const char *what) {
+            for (TaskbarButton *button : f.buttons()) {
+                auto *badge = button->findChild<QWidget *>("taskbarBadge");
+                auto *icon = button->findChild<QWidget *>("taskbarIcon");
+                if (badge->isHidden())
+                    continue;
+                const QRect over = badge->geometry() & icon->geometry();
+                EXPECT(button->rect().contains(badge->geometry()), qPrintable(theme + what + ": badge inside"));
+                EXPECT(over.height() <= icon->height() / 2, qPrintable(theme + what + ": icon still visible"));
+            }
+        };
+        const auto shoot = [&](const QString &what) {
+            if (!screenshotDir().isEmpty())
+                f.panel->grab().save(screenshotDir() + '/' + theme + "-badges-" + what + ".png");
+        };
+        QList<int> after;
+        for (TaskbarButton *button : f.buttons())
+            after << button->width();
+        EXPECT(after == widths, qPrintable(theme + ": no size change"));
+        check(" labelled");
+        shoot("labelled");
+        f.applet->onPanelEdgeChanged(Qt::TopEdge, Qt::Horizontal);
+        settle();
+        shoot("top");
+        f.applet->onPanelEdgeChanged(Qt::BottomEdge, Qt::Horizontal);
+        f.shell.resize(230, 40);
+        settle();
+        check(" shrunk");
+        shoot("shrunk");
+        f.shell.resize(800, 40);
+        f.configure(taskbarconfig::grouped, true);
+        check(" grouped");
+        shoot("grouped");
+        if (!screenshotDir().isEmpty()) {
+            f.applet->onPanelEdgeChanged(Qt::LeftEdge, Qt::Vertical);
+            f.applet->setParent(nullptr);
+            f.applet->resize(48, 260);
+            f.applet->show();
+            settle();
+            f.applet->grab().save(screenshotDir() + '/' + theme + "-badges-vertical.png");
+            static_cast<QBoxLayout *>(f.panel->layout())->addWidget(f.applet, 5);
+        }
+    }
+    qApp->setStyleSheet({});
+}
+
 // The factory's model has to follow the host's app index.
 void testFactory()
 {
@@ -1479,7 +1671,13 @@ void testFactory()
         return;
     EXPECT(info.value("stretch").toBool() && info.value("settings") == QLatin1String(taskbarconfig::path), "metadata");
 
-    const auto models = [&] { return dynamic_cast<QObject *>(factory)->children().size(); };
+    const QDBusConnection observer = QDBusConnection::sessionBus(); // private, see main()
+    const auto owned = [&] { return observer.interface()->isServiceRegistered("com.canonical.Unity").value(); };
+
+    const auto models = [&] {
+        const QObjectList children = dynamic_cast<QObject *>(factory)->children();
+        return std::count_if(children.cbegin(), children.cend(), [](QObject *o) { return o->inherits("TaskbarModel"); });
+    };
     for (int host = 0; host < 2; ++host) {
         auto index = std::make_unique<AppIndex>(QStringList{});
         PanelAppletContext context;
@@ -1488,7 +1686,9 @@ void testFactory()
             const std::unique_ptr<PanelApplet> first(factory->create(context));
             const std::unique_ptr<PanelApplet> second(factory->create(context));
             EXPECT(first && second && models() == 1, "one model shared");
+            EXPECT(waitFor(owned), "name owned while there's a taskbar");
         }
+        EXPECT(waitFor([&] { return !owned(); }), "and released after");
         index.reset();
         EXPECT(models() == 0, "model gone with the app index");
     }
@@ -1506,6 +1706,8 @@ int main(int argc, char **argv)
     if (screenshotDir().isEmpty())
         qputenv("XDG_DATA_DIRS", home.filePath("none").toUtf8());
     QApplication app(argc, argv);
+    const PrivateBus session; // for the factory, which uses the session bus
+    qputenv("DBUS_SESSION_BUS_ADDRESS", session.address.toUtf8());
 
     testLayout();
     testState();
@@ -1523,8 +1725,11 @@ int main(int argc, char **argv)
     testGroupMenu();
     testShrinking();
     testIcons();
+    testLauncherState();
+    testLauncherPlacement();
     testThemes();
     testGroupedThemes();
+    testBadgeThemes();
     testFactory();
     return foresttest::finish("taskbar_applet_test");
 }
