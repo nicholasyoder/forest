@@ -39,9 +39,6 @@
 #taskbarIcon {
     margin: 0px 10px;
 }
-#taskbarButton[minimized="true"] #taskbarIcon {
-    margin: 0px 13px;
-}
 
 #taskbarTitle {
     margin-right: 10px;

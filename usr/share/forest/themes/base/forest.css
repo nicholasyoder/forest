@@ -70,10 +70,6 @@
     qproperty-badgeCorner: TopRightCorner;
 }
 
-#taskbarButton[minimized="true"] {
-    qproperty-iconSize: 16px 16px;
-}
-
 #taskbarButton[edge="top"] {
     qproperty-progressSide: TopEdge;
 }
@@ -111,13 +107,9 @@
     border-color: palette(window); /* Qt doesn't fill under a transparent one */
 }
 
-/* Also sets the width of an icon-only labelled button; grouped ones are square.
-   Minimized icons are smaller but take the same room. */
+/* Also sets the width of an icon-only labelled button; grouped ones are square. */
 #taskbarIcon {
     margin: 0px 4px;
-}
-#taskbarButton[minimized="true"] #taskbarIcon {
-    margin: 0px 7px;
 }
 #taskbarButton[layout="grouped"] #taskbarIcon {
     margin: 0px;
@@ -126,10 +118,6 @@
 #taskbarTitle {
     color: palette(text);
     margin-right: 4px;
-}
-
-#taskbarButton[minimized="true"] #taskbarTitle {
-    color: palette(placeholder-text);
 }
 
 #taskbarBadge {
