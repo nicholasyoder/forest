@@ -19,8 +19,26 @@ rather than turning this file into a spec. Small fixes don't need a doc.
   applet merging pinned launchers with open windows: labelled buttons by
   default, grouped icons as a setting, every state themeable from QSS. Built
   alongside `windowlist`, which it replaces (including in the default config)
-  once tested; `quicklaunch` stays. Badges/progress, drag-hover raise and
-  recent files follow as separate PRs.
+  once tested; `quicklaunch` stays. One session and PR per step, in order,
+  except that the switch-over only needs the first three:
+  - **Model.** Shared pins + windows model keyed by app, with per-panel
+    filtered views, MRU tracking, `Taskbar.conf` pins, and `parent` in
+    `library/toplevels`. Unit tests, no UI.
+  - **Labelled applet.** `taskbar` plugin with the button widgets, all QSS
+    state properties and base theme styles, click/middle-click behaviour,
+    window context menu, and shrinking when full. Added by hand in panel
+    settings.
+  - **Pinning, reordering & settings.** Pin/unpin from the button menu, main
+    menu and `.desktop` drops; drag reordering; `[Desktop Action]` entries;
+    `windowlist`'s hover preview; settings page with the other-workspaces
+    option.
+  - **Grouped icons.** Grouped layout and its setting, group context menu, and
+    the preview strip with keyboard control and title-list fallback.
+  - **Badges & progress.** `com.canonical.Unity.LauncherEntry` count, progress
+    and `urgent`.
+  - **Drag-hover raise & recent files.**
+  - **Switch-over.** After daily use: new default `Panel.conf`, settings
+    upgrade from `windowlist`, then delete `windowlist`.
 - **Multiple panels (#53), vertical/multi-edge panels & panel tooltips**
   ([design notes](panel-overhaul-notes.md#multi-edge-panels-and-tooltips)).
   Simultaneous panels on any edge, vertical clock & indicator layout, and a
