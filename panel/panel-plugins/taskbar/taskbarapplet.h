@@ -15,6 +15,7 @@
 class QBoxLayout;
 class TaskbarButton;
 class TaskbarModel;
+class TaskbarPreview;
 class WorkspaceTracker;
 
 // One taskbar: a view of the shared model and a button per window or idle pin.
@@ -29,12 +30,17 @@ public:
     QWidget *widget() override { return this; }
     void reloadSettings() override;
     void onPanelEdgeChanged(Qt::Edge edge, Qt::Orientation orientation) override;
+    void populateContextMenu(QMenu *menu, QWidget *target) override;
     QWidget *contextMenuAnchor(QWidget *target) override;
 
     // No length of its own: it takes the panel's spare room and the buttons
     // shrink to fit, so it can't squeeze other applets or widen the panel.
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
+
+protected:
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
 
 private:
     void syncButtons();
@@ -43,6 +49,16 @@ private:
     void click(TaskbarButton *button);
     void launch(TaskbarButton *button);
     void showWindowMenu(TaskbarButton *button);
+    TaskbarButton *buttonFor(QWidget *target) const;
+    // The app's own [Desktop Action]s, owned by menu but not added yet.
+    QList<QAction *> desktopActions(const QString &key, QMenu *menu);
+    void addPinAction(QMenu *menu, const QString &key);
+
+    void drag(TaskbarButton *button, const QPoint &pos);
+    void endDrag(bool save);
+    int along(const QPoint &pos) const;
+    // Middle of the app's buttons, along the panel.
+    int groupCenter(const QString &key) const;
 
     TaskbarModel *m_model;
     WorkspaceTracker *m_workspaces = nullptr; // host-owned
@@ -51,6 +67,8 @@ private:
     int m_maxButtonSize = 0;
     QBoxLayout *m_layout;
     QList<TaskbarButton *> m_buttons; // in layout order
+    TaskbarButton *m_dragged = nullptr;
+    TaskbarPreview *m_preview;
 
     QMenu m_menu;
     QMenu m_workspaceMenu;

@@ -52,6 +52,9 @@ public:
 
     // Desktop ID or absolute .desktop path; false if there is no such app.
     bool pin(const QString &app);
+    // Same, but also moves an app that's already pinned. At the end if `before` isn't pinned.
+    bool pinBefore(const QString &app, const QString &before);
+    bool canPin(const QString &app) const { return !resolvePin(app).isEmpty(); }
     void unpin(const QString &key);
     // Moves an app to target's place; no-op unless both are pinned or both unpinned.
     void moveApp(const QString &key, const QString &target);

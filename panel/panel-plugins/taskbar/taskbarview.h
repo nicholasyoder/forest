@@ -54,8 +54,10 @@ public:
     // See taskbarconfig::showelsewhere.
     void setShowElsewhere(bool show);
 
-    // `to` is clamped to the group's own pinned or unpinned section.
-    void moveGroup(int from, int to);
+    // For drags: shows a group at `to`, clamped to its own pinned or unpinned
+    // section, in this view only. finishMove() saves that to the model or undoes it.
+    void previewMove(const QString &key, int to);
+    void finishMove(bool save);
 
 public slots:
     void refresh();
@@ -73,11 +75,12 @@ signals:
 private:
     QList<TaskbarGroup> buildGroups() const;
     void applyGroups(const QList<TaskbarGroup> &next);
-    int indexOf(const QString &key) const;
 
     TaskbarModel *m_model;
     Filter m_isHere;
     bool m_showElsewhere = false;
+    QString m_moveKey; // empty unless a move is being previewed
+    int m_moveTo = 0;
     QList<TaskbarGroup> m_groups;
     bool m_refreshing = false;
     bool m_refreshAgain = false;

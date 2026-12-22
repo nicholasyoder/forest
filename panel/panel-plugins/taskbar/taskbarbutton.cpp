@@ -4,7 +4,7 @@
 
 #include "panelanchor.h"
 
-#include <QCoreApplication>
+#include <QApplication>
 #include <QEvent>
 #include <QGridLayout>
 #include <QMouseEvent>
@@ -123,6 +123,7 @@ TaskbarButton::TaskbarButton(QWidget *parent)
       m_badge(new QLabel(this))
 {
     setObjectName("taskbarButton");
+    setMouseTracking(true); // to notice a drag whose release never came
     m_icon->setObjectName("taskbarIcon");
     m_title->setObjectName("taskbarTitle");
     m_indicator->setObjectName("taskbarIndicator");
@@ -193,7 +194,7 @@ void TaskbarButton::updateTitleVisible()
 {
     const QString edge = property("edge").toString();
     const bool vertical = edge == QLatin1String("left") || edge == QLatin1String("right");
-    const bool visible = property("running").toBool() && !vertical;
+    const bool visible = isRunning() && !vertical;
     m_title->setVisible(visible);
     m_layout->setColumnStretch(1, visible ? 1 : 0);
     updateGeometry();
@@ -235,28 +236,65 @@ void TaskbarButton::setBadgeCorner(Qt::Corner corner)
 void TaskbarButton::enterEvent(QEnterEvent *)
 {
     setProperties({{"hover", true}});
+    emit entered();
 }
 
 void TaskbarButton::leaveEvent(QEvent *)
 {
     setProperties({{"hover", false}});
+    cancelDrag(); // Qt delays this event while a button is held, so the grab is gone
+    emit left();
 }
 
-void TaskbarButton::mousePressEvent(QMouseEvent *)
+void TaskbarButton::mousePressEvent(QMouseEvent *event)
 {
+    cancelDrag();
     setProperties({{"pressed", true}});
+    if (event->buttons() != event->button())
+        return; // another button was already down
+    m_drag = event->button() == Qt::LeftButton ? Drag::Armed : Drag::None;
+    m_pressPos = event->position().toPoint();
+}
+
+void TaskbarButton::mouseMoveEvent(QMouseEvent *event)
+{
+    if (!(event->buttons() & Qt::LeftButton)) {
+        cancelDrag(); // missed the release
+        return;
+    }
+    const QPoint pos = event->position().toPoint();
+    if (m_drag == Drag::Armed && (pos - m_pressPos).manhattanLength() >= QApplication::startDragDistance())
+        m_drag = Drag::Active;
+    if (m_drag == Drag::Active)
+        emit dragMoved(mapToParent(pos));
+}
+
+void TaskbarButton::cancelDrag()
+{
+    if (m_drag != Drag::Active)
+        return;
+    m_drag = Drag::Cancelled;
+    setProperties({{"pressed", false}});
+    emit dragEnded(false);
 }
 
 void TaskbarButton::mouseReleaseEvent(QMouseEvent *event)
 {
     setProperties({{"pressed", false}});
+    const Drag drag = m_drag;
+    if (event->button() == Qt::LeftButton)
+        m_drag = Drag::None;
+    if (drag == Drag::Active)
+        emit dragEnded(true);
+    if (drag == Drag::Active || drag == Drag::Cancelled)
+        return;
     if (!rect().contains(event->position().toPoint()))
         return;
     if (event->button() == Qt::LeftButton)
         emit clicked();
     else if (event->button() == Qt::MiddleButton)
         emit middleClicked();
-    else if (event->button() == Qt::RightButton && property("running").toBool())
+    else if (event->button() == Qt::RightButton && isRunning())
         emit menuRequested();
     else
         event->ignore();
@@ -287,6 +325,6 @@ void TaskbarButton::repolish()
         widget->style()->unpolish(widget);
         widget->style()->polish(widget);
         QEvent event(QEvent::StyleChange); // applies changed margins and padding
-        QCoreApplication::sendEvent(widget, &event);
+        QApplication::sendEvent(widget, &event);
     }
 }

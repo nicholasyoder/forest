@@ -196,6 +196,21 @@ bool TaskbarModel::pin(const QString &app)
     return true;
 }
 
+bool TaskbarModel::pinBefore(const QString &app, const QString &before)
+{
+    const QString key = resolvePin(app);
+    if (key.isEmpty())
+        return false;
+    QStringList pins = readPins();
+    if (key != before) {
+        pins.removeAll(key);
+        const qsizetype index = pins.indexOf(before);
+        pins.insert(index < 0 ? pins.size() : index, key);
+    }
+    savePins(pins);
+    return true;
+}
+
 void TaskbarModel::unpin(const QString &key)
 {
     QStringList pins = readPins();

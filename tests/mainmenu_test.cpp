@@ -5,12 +5,14 @@
 #include "appindex.h"
 #include "appusage.h"
 #include "library/fstyleloader/fstyleloader.h"
+#include "panel/panel-library/panelconfig.h"
 #include "panel/panel-library/panelpluginterface.h"
 #include "panel/panel-plugins/mainmenu/calculator.h"
 #include "panel/panel-plugins/mainmenu/menulist.h"
 #include "panel/panel-plugins/mainmenu/menumodel.h"
 #include "panel/panel-plugins/mainmenu/menusearch.h"
 #include "panel/panel-plugins/mainmenu/searchmatch.h"
+#include "panel/panel-plugins/taskbar/taskbarconfig.h"
 #include "pluginloader.h"
 
 #include <QAbstractItemModelTester>
@@ -23,6 +25,7 @@
 #include <QKeyEvent>
 #include <QLineEdit>
 #include <QListView>
+#include <QMenu>
 #include <QMouseEvent>
 #include <QTemporaryDir>
 
@@ -306,6 +309,43 @@ void testApplet(const QString &root)
     EXPECT(highlighted(results) == -1, "resting pointer ignored");
     move(inside + QPoint(1, 0));
     EXPECT(highlighted(results) == 2, "moving pointer highlights");
+
+    const auto pins = [] {
+        QSettings settings("Forest", "Taskbar");
+        return taskbarconfig::readPins(settings);
+    };
+    const auto rowMenu = [&](QListView *list, int row) {
+        const QPoint pos = list->visualRect(list->model()->index(row, 0)).center();
+        for (const auto type : {QEvent::MouseButtonPress, QEvent::MouseButtonRelease}) {
+            QMouseEvent event(type, pos, list->viewport()->mapToGlobal(pos), Qt::RightButton,
+                              type == QEvent::MouseButtonPress ? Qt::RightButton : Qt::NoButton, Qt::NoModifier);
+            QApplication::sendEvent(list->viewport(), &event);
+        }
+        return qobject_cast<QMenu *>(QApplication::activePopupWidget());
+    };
+    const auto pinAction = [&](QListView *list, int row) {
+        QMenu *menu = rowMenu(list, row);
+        for (QAction *action : menu ? menu->actions() : QList<QAction *>()) {
+            menu->close();
+            if (action->isVisible() && action->text().endsWith("taskbar"))
+                return action;
+        }
+        return static_cast<QAction *>(nullptr);
+    };
+    EXPECT(rowMenu(results, 0) && !pinAction(results, 0), "no pinning without a taskbar");
+    QSettings panelSettings("Forest", "Panel");
+    panelconfig::writePlugins(panelSettings, {{"taskbar", "taskbar-1"}});
+    QAction *pin = pinAction(results, 0);
+    EXPECT(pin && pin->text() == "Pin to taskbar", "pin offered");
+    if (pin) {
+        pin->trigger();
+        EXPECT(pins() == QStringList{"alpha.desktop"}, "pinned by desktop ID");
+        pin = pinAction(results, 0);
+        EXPECT(pin && pin->text() == "Unpin from taskbar", "unpin offered");
+        pinAction(results, 1)->trigger();
+        pinAction(results, 0)->trigger();
+        EXPECT(pins() == QStringList{"beta.desktop"}, "unpinned, others kept");
+    }
 
     searchBox->setText("6*7");
     shoot("calculator");

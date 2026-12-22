@@ -32,6 +32,7 @@ public:
     void setMaximized(bool maximized) override;
     void minimize() override { m_handle->setMinimized(); }
     void requestClose() override { m_handle->requestClose(); }
+    TaskbarCapture *createCapture(QObject *parent) override;
 
 private:
     explicit ToplevelWindow(ForeignToplevelHandle *handle);

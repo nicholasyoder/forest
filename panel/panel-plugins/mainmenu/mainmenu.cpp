@@ -215,8 +215,10 @@ void mainmenu::loadUI(){
         connect(list, &MenuList::dragStarted, this, [this, list](int row){ drag(list, row); });
         connect(list, &MenuList::contextMenuRequested, this, [this, list](int row, const QPoint &pos){
             const MenuEntry *entry = list->menuModel()->entry(row);
-            if (entry && entry->kind == MenuEntry::App)
-                cMenu->show(entry->file, list->viewport(), pos);
+            if (entry && entry->kind == MenuEntry::App) {
+                const bool installed = apps && apps->app(entry->key); // "Power" isn't
+                cMenu->show(entry->file, installed ? entry->key : entry->file.fileName(), list->viewport(), pos);
+            }
         });
     }
 
