@@ -7,7 +7,7 @@ Changelog
   - Migrate hotkeys, autostart, quicklaunch, and plugin lists to standard `QSettings` arrays via a settings upgrade, fixing Autostart edits being lost on close or leaking rows and removing hand-numbered renumbering races
   - Let user `.desktop` files override or hide system apps in the main menu instead of listing them twice, pick up edits to app launchers live, and match more windows to their icons in the window list
   - Rewrite main menu search: tolerate typos and missing accents, match initials, keywords and commands, rank by how often and recently apps are used, and also find settings pages, open windows and calculator results
-  - Add a Taskbar panel applet combining pinned apps with open windows, as labelled buttons or grouped icons with live previews, app badges and recent files (add it in Panel Settings; Window List stays the default)
+  - Add a Taskbar panel applet combining pinned apps with open windows, as labelled buttons or grouped icons, with pins kept separate or combined with their windows, live previews, app badges and recent files (add it in Panel Settings; Window List stays the default)
 
 * Release 0.15.0 - 2026-12-11
   - Add a Forest Settings portal backend (`xdg-desktop-portal-forest`) exposing color scheme, arbitrary RGB accent colour, and contrast over `org.freedesktop.appearance` so GTK 4, libadwaita, Flatpak apps, and browsers follow Forest's theme and custom accent colour live

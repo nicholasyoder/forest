@@ -222,19 +222,41 @@ void TaskbarModel::moveApp(const QString &key, const QString &target)
 {
     if (isPinned(key) != isPinned(target))
         return;
-    const bool pinned = isPinned(key);
-    QStringList order = pinned ? readPins() : m_openOrder;
-    const qsizetype from = order.indexOf(key);
-    const qsizetype to = order.indexOf(target);
+    if (!isPinned(key)) {
+        moveOpenApp(key, target);
+        return;
+    }
+    QStringList pins = readPins();
+    const qsizetype from = pins.indexOf(key);
+    const qsizetype to = pins.indexOf(target);
     if (from < 0 || to < 0 || from == to)
         return;
-    order.move(from, to);
-    if (pinned) {
-        savePins(order);
-    } else {
-        m_openOrder = order;
-        emit changed();
-    }
+    pins.move(from, to);
+    savePins(pins);
+}
+
+void TaskbarModel::moveOpenApp(const QString &key, const QString &target)
+{
+    const qsizetype from = m_openOrder.indexOf(key);
+    const qsizetype to = m_openOrder.indexOf(target);
+    if (from < 0 || to < 0 || from == to)
+        return;
+    m_openOrder.move(from, to);
+    emit changed();
+}
+
+void TaskbarModel::moveWindow(TaskbarWindow *window, TaskbarWindow *target)
+{
+    const auto indexOf = [this](TaskbarWindow *wanted) {
+        return std::find_if(m_windows.cbegin(), m_windows.cend(),
+                            [wanted](const Window &w) { return w.window == wanted; }) - m_windows.cbegin();
+    };
+    const qsizetype from = indexOf(window);
+    const qsizetype to = indexOf(target);
+    if (from == m_windows.size() || to == m_windows.size() || from == to)
+        return;
+    m_windows.move(from, to);
+    emit changed();
 }
 
 void TaskbarModel::reloadPins()

@@ -16,6 +16,19 @@
         stop:1 rgba(0,0,0, 0%));
 }
 
+#panelSeparator[panel="vertical"] {
+    min-width: 0px;
+    max-width: 16777215px;
+    min-height: 1px;
+    max-height: 1px;
+    margin: 4px 2px;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0,
+        stop:0 rgba(0,0,0, 0%),
+        stop:0.15 rgba(100,100,100, 80%),
+        stop:0.85 rgba(100,100,100, 80%),
+        stop:1 rgba(0,0,0, 0%));
+}
+
 #panelButton {
     border: 1px solid transparent;
     color: palette(text);
@@ -48,10 +61,11 @@
 }
 
 /* Hover and pressed are properties here, so they can be used for the child widgets too.
-   The colours are in base-dark and base-light. */
+   The colours are in base-dark and base-light, with hover and pressed in shared.css. */
 #taskbarButton {
     margin-right: 3px;
     qproperty-iconSize: 22px 22px;
+    qproperty-stackOffset: 4;
     qproperty-progressSide: BottomEdge;
     qproperty-badgeCorner: TopRightCorner;
 }
@@ -74,9 +88,15 @@
     qproperty-progressSide: RightEdge;
 }
 
-/* The button's card, and the edge of a second one behind it for several windows.
-   The front one has to be opaque then. */
+/* Set for pins that are only launchers, except next to a window. */
+#taskbarButton[gap="false"] {
+    margin: 0px;
+}
+
+/* The button's card, and one or two behind it for several windows, each
+   stackOffset further along. taskbarBack keeps those from showing through. */
 #taskbarFace,
+#taskbarBack,
 #taskbarStack {
     border: 1px solid transparent;
 }
@@ -85,17 +105,14 @@
     border-style: dotted;
 }
 
-#taskbarButton[windows="many"] #taskbarFace {
-    margin-right: 4px;
+#taskbarBack,
+#taskbarStack {
     background: palette(window);
+    border-color: palette(window); /* Qt doesn't fill under a transparent one */
 }
 
-#taskbarButton[windows="many"] #taskbarStack {
-    margin: 3px 0px 3px 8px;
-}
-
-/* Also sets the width of an icon-only button. Minimized icons are smaller but
-   take the same room, and with several windows it's centred on the front card. */
+/* Also sets the width of an icon-only labelled button; grouped ones are square.
+   Minimized icons are smaller but take the same room. */
 #taskbarIcon {
     margin: 0px 4px;
 }
@@ -103,16 +120,7 @@
     margin: 0px 7px;
 }
 #taskbarButton[layout="grouped"] #taskbarIcon {
-    margin: 0px 6px;
-}
-#taskbarButton[layout="grouped"][minimized="true"] #taskbarIcon {
-    margin: 0px 9px;
-}
-#taskbarButton[layout="grouped"][windows="many"] #taskbarIcon {
-    margin: 0px 8px 0px 4px;
-}
-#taskbarButton[layout="grouped"][windows="many"][minimized="true"] #taskbarIcon {
-    margin: 0px 11px 0px 7px;
+    margin: 0px;
 }
 
 #taskbarTitle {
@@ -162,10 +170,6 @@
 #taskbarButton[edge="right"] #taskbarProgress {
     margin: 4px 3px 4px 0px;
 }
-#taskbarButton[edge="bottom"][windows="many"] #taskbarProgress,
-#taskbarButton[edge="top"][windows="many"] #taskbarProgress {
-    margin-right: 8px;
-}
 #taskbarPreviewItem {
     border: 1px solid transparent;
     padding: 3px;
@@ -173,8 +177,7 @@
     qproperty-iconSize: 120px 120px;
 }
 
-/* selected: by keyboard, while the preview is pinned open. */
-#taskbarPreviewItem[selected="true"] {
+#taskbarPreviewItem[hover="true"][alone="false"] {
     border-color: palette(highlight);
 }
 
@@ -194,8 +197,9 @@
     qproperty-iconSize: 16px 16px;
 }
 
+/* Room for the image's shadow. */
 #taskbarPreviewImage {
-    margin-top: 5px;
+    margin: 12px 7px 7px 7px;
 }
 
 #panelDeskButton {

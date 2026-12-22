@@ -8,6 +8,7 @@ add_library(panel-library STATIC
     panelanchor.h
     panelconfig.h
     panelbutton.h
+    panelseparator.h
     graphwidget.h
     graphmonitor.h
     graphmonitorconfig.h

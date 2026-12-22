@@ -15,6 +15,7 @@
 #include <QWidget>
 
 class LauncherEntries;
+class PanelSeparator;
 class QBoxLayout;
 class TaskbarButton;
 class TaskbarModel;
@@ -49,7 +50,7 @@ protected:
     void dropEvent(QDropEvent *event) override;
 
 private:
-    void updateGrouped();
+    void updateLayout();
     void syncButtons();
     TaskbarButton *createButton();
     void updateIcons();
@@ -69,18 +70,22 @@ private:
     void drag(TaskbarButton *button, const QPoint &pos);
     void endDrag(bool save);
     int along(const QPoint &pos) const;
-    // Middle of the app's buttons, along the panel.
-    int groupCenter(const QString &key) const;
+    // Middle of the group's buttons, along the panel.
+    int groupCenter(const QString &id) const;
 
     TaskbarModel *m_model;
     LauncherEntries *m_entries; // may be null
     WorkspaceTracker *m_workspaces = nullptr; // host-owned
     TaskbarView *m_view;
     Qt::Edge m_edge;
+    TaskbarView::OpenPins m_openPins = TaskbarView::OpenPins::InPlace;
+    TaskbarView::Elsewhere m_elsewhere = TaskbarView::Elsewhere::Hide;
+    bool m_separatorSetting = false;
     bool m_groupedSetting = false;
     bool m_grouped = false; // the setting, or a vertical panel
     int m_maxButtonSize = 0;
     QBoxLayout *m_layout;
+    PanelSeparator *m_separator; // only in the layout while shown
     QList<TaskbarButton *> m_buttons; // in layout order
     TaskbarButton *m_dragged = nullptr;
     TaskbarPreview *m_preview;

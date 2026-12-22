@@ -6,7 +6,7 @@
 #include "taskbarbutton.h"
 
 #include <QBoxLayout>
-#include <QKeyEvent>
+#include <QGraphicsDropShadowEffect>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QPushButton>
@@ -19,6 +19,7 @@
 namespace {
 
 constexpr int hoverDelay = 450;
+constexpr int closedWindowDelay = 2000; // the popup may shrink away from the pointer
 constexpr int firstFrameTimeout = 250;
 constexpr int minFrameInterval = 250; // while the content changes
 constexpr int maxFrameInterval = 1000;
@@ -34,7 +35,7 @@ TaskbarPreviewItem::TaskbarPreviewItem(TaskbarWindow *window, const QIcon &icon,
     setObjectName("taskbarPreviewItem");
     setProperty("view", row ? QStringLiteral("list") : QStringLiteral("strip"));
     setProperty("hover", false);
-    setProperty("selected", false);
+    setProperty("alone", false);
     m_title->setObjectName("taskbarPreviewTitle");
     m_title->setAttribute(Qt::WA_TransparentForMouseEvents);
 
@@ -61,6 +62,13 @@ TaskbarPreviewItem::TaskbarPreviewItem(TaskbarWindow *window, const QIcon &icon,
         m_image->setAttribute(Qt::WA_TransparentForMouseEvents);
         m_image->setAlignment(Qt::AlignCenter);
         layout->addWidget(m_image, 1);
+        // So the image stands out from a similar background. QSS can't do shadows,
+        // but its margins have to leave room for this one.
+        auto *shadow = new QGraphicsDropShadowEffect(m_image);
+        shadow->setBlurRadius(14);
+        shadow->setOffset(0, 0);
+        shadow->setColor(QColor(0, 0, 0, 150));
+        m_image->setGraphicsEffect(shadow);
     }
     header->addWidget(m_title, 1);
     header->addWidget(close);
@@ -96,9 +104,9 @@ int TaskbarPreviewItem::imageMargins() const
     return margins.left() + margins.right();
 }
 
-void TaskbarPreviewItem::setSelected(bool selected)
+void TaskbarPreviewItem::setAlone(bool alone)
 {
-    setStyleProperties(this, {{"selected", selected}});
+    setStyleProperties(this, {{"alone", alone}});
 }
 
 void TaskbarPreviewItem::start()
@@ -212,7 +220,7 @@ void TaskbarPreview::setEnabled(bool enabled)
 
 void TaskbarPreview::enter(TaskbarButton *button)
 {
-    if (!m_enabled || m_pinned || !button->isRunning() || (isOpen() && button == m_button))
+    if (button->windows().size() < (m_enabled ? 1 : 2) || (isOpen() && button == m_button))
         return;
     m_button = button;
     if (isOpen())
@@ -226,30 +234,6 @@ void TaskbarPreview::leave()
     m_openTimer.stop();
 }
 
-void TaskbarPreview::pin(TaskbarButton *button)
-{
-    const bool wasOpen = isOpen() && button == m_button;
-    m_openTimer.stop();
-    m_closeTimer.stop();
-    m_pinned = true;
-    m_button = button;
-    if (wasOpen) {
-        select(qMax(0, button->windows().indexOf(button->target())));
-        showPopup(); // a new one, to grab the keyboard
-    } else {
-        open();
-    }
-}
-
-bool TaskbarPreview::dismiss(TaskbarButton *button)
-{
-    if (m_pinned && button == m_button) {
-        close();
-        return true;
-    }
-    return m_pressGuard.isActive() && button == m_dismissedButton;
-}
-
 void TaskbarPreview::open()
 {
     if (!m_button || !m_button->isRunning())
@@ -257,16 +241,12 @@ void TaskbarPreview::open()
     for (TaskbarPreviewItem *item : std::as_const(m_items))
         releaseItem(item); // their popup stays until the new images are there
     m_items.clear();
-    if (!m_pinned)
-        m_closeTimer.start();
+    m_closeTimer.start(hoverDelay);
     showWindows(m_button->windows());
 }
 
 void TaskbarPreview::showWindows(const QList<TaskbarWindow *> &windows)
 {
-    const int oldIndex = selectedIndex();
-    const TaskbarWindow *oldSelection = oldIndex < 0 ? m_button->target() : m_items.at(oldIndex)->target();
-
     QList<TaskbarPreviewItem *> old = std::exchange(m_items, {});
     // Never grows while open: that would restart every capture.
     const int width = fittingImageWidth(windows.size());
@@ -288,11 +268,9 @@ void TaskbarPreview::showWindows(const QList<TaskbarWindow *> &windows)
     }
     for (TaskbarPreviewItem *item : std::as_const(old))
         releaseItem(item);
+    for (TaskbarPreviewItem *item : std::as_const(m_items))
+        item->setAlone(m_items.size() == 1);
 
-    if (m_pinned) {
-        const int index = windows.indexOf(oldSelection);
-        select(index < 0 ? qBound(0, oldIndex, int(windows.size()) - 1) : index);
-    }
     for (TaskbarPreviewItem *item : std::as_const(added))
         item->start();
     if (added.isEmpty() || m_fittedWidth == 0)
@@ -338,8 +316,7 @@ int TaskbarPreview::fittingImageWidth(int count) const
     return itemWidth < probe.minimumWidth() || imageWidth < qMin(m_imageWidth, minImageWidth) ? 0 : imageWidth;
 }
 
-// Always a new popup: resizing or moving a visible one shows, and only a new one
-// can grab.
+// Always a new popup: resizing or moving a visible one shows.
 void TaskbarPreview::showPopup()
 {
     if (!std::all_of(m_items.cbegin(), m_items.cend(), [](TaskbarPreviewItem *item) { return item->isReady(); }))
@@ -351,13 +328,10 @@ void TaskbarPreview::showPopup()
     auto *layout = new QVBoxLayout;
     layout->setContentsMargins(0, 0, 0, 0);
     layout->addWidget(createContents());
-    m_popup = new popup(layout, m_button, CenteredOnWidget, m_pinned);
+    m_popup = new popup(layout, m_button, CenteredOnWidget, false);
     m_popup->setObjectName("taskbarPreview");
     m_popup->installEventFilter(this);
-    connect(m_popup, &popup::keypressed, this, &TaskbarPreview::handleKey);
     m_popup->showpopup();
-    if (m_pinned)
-        select(selectedIndex()); // scrolls to it
 }
 
 QWidget *TaskbarPreview::createContents()
@@ -379,14 +353,14 @@ QWidget *TaskbarPreview::createContents()
     if (!list || size.height() <= maxHeight)
         return contents;
 
-    m_scroll = new QScrollArea;
-    m_scroll->setFrameShape(QFrame::NoFrame);
-    m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_scroll->setWidget(contents);
+    auto *scroll = new QScrollArea;
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->setWidget(contents);
     contents->setAutoFillBackground(false); // setWidget() turned it on
-    m_scroll->viewport()->setAutoFillBackground(false);
-    m_scroll->setFixedSize(size.width() + m_scroll->verticalScrollBar()->sizeHint().width(), maxHeight);
-    return m_scroll;
+    scroll->viewport()->setAutoFillBackground(false);
+    scroll->setFixedSize(size.width() + scroll->verticalScrollBar()->sizeHint().width(), maxHeight);
+    return scroll;
 }
 
 void TaskbarPreview::discardPopup()
@@ -404,7 +378,6 @@ void TaskbarPreview::close()
 {
     m_openTimer.stop();
     m_closeTimer.stop();
-    m_pinned = false;
     m_button = nullptr;
     for (TaskbarPreviewItem *item : std::as_const(m_items))
         releaseItem(item);
@@ -431,71 +404,22 @@ void TaskbarPreview::sync()
 // Not QCursor::pos(): on Wayland it goes stale once the pointer leaves our surfaces.
 void TaskbarPreview::closeIfLeft()
 {
+    m_closeTimer.setInterval(hoverDelay);
     if (!(m_button && m_button->underMouse()) && !(m_popup && m_popup->underMouse()))
         close();
 }
 
 bool TaskbarPreview::eventFilter(QObject *watched, QEvent *event)
 {
-    if (watched == m_popup && event->type() == QEvent::Hide) { // the popup closed itself
-        if (m_pinned) {
-            m_dismissedButton = m_button;
-            m_pressGuard.onHide();
-        }
-        close();
-    }
+    if (watched == m_popup && event->type() == QEvent::Hide)
+        close(); // the popup closed itself
     return QObject::eventFilter(watched, event);
-}
-
-void TaskbarPreview::handleKey(QKeyEvent *event)
-{
-    if (!m_pinned)
-        return;
-    const int count = m_items.size();
-    const int current = selectedIndex();
-    switch (event->key()) {
-    case Qt::Key_Escape:
-        close();
-        break;
-    case Qt::Key_Left:
-    case Qt::Key_Up:
-        select((current + count - 1) % count);
-        break;
-    case Qt::Key_Right:
-    case Qt::Key_Down:
-        select((current + 1) % count);
-        break;
-    case Qt::Key_Return:
-    case Qt::Key_Enter:
-        if (!event->isAutoRepeat())
-            activateWindow(m_items.at(current));
-        break;
-    case Qt::Key_Delete:
-        if (!event->isAutoRepeat())
-            closeWindow(m_items.at(current));
-        break;
-    }
-}
-
-int TaskbarPreview::selectedIndex() const
-{
-    const auto it = std::find_if(m_items.cbegin(), m_items.cend(),
-                                 [](const TaskbarPreviewItem *item) { return item->isSelected(); });
-    return it == m_items.cend() ? -1 : int(it - m_items.cbegin());
-}
-
-void TaskbarPreview::select(int index)
-{
-    for (int i = 0; i < m_items.size(); ++i)
-        m_items.at(i)->setSelected(i == index);
-    if (m_scroll && m_scroll->isAncestorOf(m_items.at(index)))
-        m_scroll->ensureWidgetVisible(m_items.at(index), 0, 0);
 }
 
 void TaskbarPreview::activateWindow(TaskbarPreviewItem *item)
 {
     const QPointer<TaskbarWindow> window = item->target();
-    close(); // first, or its keyboard grab would keep the focus from the window
+    close();
     if (window)
         window->activate();
 }
@@ -505,8 +429,8 @@ void TaskbarPreview::closeWindow(TaskbarPreviewItem *item)
     const QPointer<TaskbarWindow> window = item->target();
     if (m_items.size() == 1)
         close();
-    else if (!m_pinned)
-        pin(m_button); // it's about to shrink away from the pointer
+    else
+        m_closeTimer.start(closedWindowDelay);
     if (window)
         window->requestClose();
 }
