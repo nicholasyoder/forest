@@ -21,7 +21,7 @@ usr/share/xdg-desktop-portal/forest-portals.conf
 usr/share/xdg-desktop-portal/portals/forest.portal
 usr/share/dbus-1/services/org.freedesktop.impl.portal.desktop.forest.service
 usr/share/applications
-usr/share/forest/pics
+usr/share/icons/hicolor/scalable/apps/org.forest.Forest.svg
 usr/share/forest/power-manager.desktop
 usr/share/forest/startforest-wayland
 usr/share/forest/themes

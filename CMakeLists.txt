@@ -100,6 +100,7 @@ install(DIRECTORY usr/share/applications/ DESTINATION share/applications)
 install(DIRECTORY usr/share/forest/ DESTINATION share/forest USE_SOURCE_PERMISSIONS)
 install(DIRECTORY usr/share/wallpapers/forest/ DESTINATION share/wallpapers/forest)
 install(DIRECTORY usr/share/themes/ DESTINATION share/themes)
+install(DIRECTORY usr/share/icons/ DESTINATION share/icons)
 install(FILES usr/share/xdg-desktop-portal/forest-portals.conf DESTINATION share/xdg-desktop-portal)
 configure_file(usr/share/polkit-1/actions/org.forest.login.policy.in
                ${CMAKE_BINARY_DIR}/org.forest.login.policy @ONLY)

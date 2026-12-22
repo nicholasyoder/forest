@@ -1,5 +1,6 @@
 [Desktop Entry]
 Type=Application
 Name=Forest
+Icon=org.forest.Forest
 Exec=/usr/bin/forest
 NoDisplay=true

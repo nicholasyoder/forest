@@ -24,7 +24,6 @@ private:
     QLabel *make_info_label();
 
     QLabel *logo_label = nullptr;
-    QLabel *logo_image = nullptr;
     QLabel *os_name_label = nullptr;
     QLabel *kernel_version_label = nullptr;
     QLabel *cpu_model_label = nullptr;
