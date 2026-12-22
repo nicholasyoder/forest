@@ -28,8 +28,11 @@
 #include <QPushButton>
 #include <QScreen>
 #include <QScrollArea>
+#include <QWindow>
 #include <QTemporaryDir>
 #include <QTest>
+#include <qpa/qplatformdrag.h>
+#include <qpa/qwindowsysteminterface.h>
 
 #include <algorithm>
 #include <memory>
@@ -91,8 +94,10 @@ struct Fixture
                        + tmp.filePath("ran-new").toUtf8() + "\n[Desktop Action private]\nName=Private\nExec=touch "
                        + tmp.filePath("ran-private").toUtf8() + '\n';
             }
-            writeEntry(tmp.filePath(QString("applications/%1.desktop").arg(id)), extra,
-                       "touch " + tmp.filePath(QString("ran-") + id).toUtf8());
+            QByteArray exec = "touch " + tmp.filePath(QString("ran-") + id).toUtf8();
+            if (id == QLatin1String("firefox"))
+                exec += " %U";
+            writeEntry(tmp.filePath(QString("applications/%1.desktop").arg(id)), extra, exec);
         }
         index = std::make_unique<AppIndex>(QStringList{tmp.filePath("applications")});
         model = std::make_unique<TaskbarModel>(index.get());
@@ -249,16 +254,18 @@ void testLayout()
 
 void testState()
 {
-    qApp->setStyleSheet("#taskbarButton { background: #101010; qproperty-indicatorSide: BottomEdge; }"
+    qApp->setStyleSheet("#taskbarButton { background: #101010; qproperty-progressSide: BottomEdge; }"
                         "#taskbarButton[active=\"true\"] { background: #202020; padding-left: 10px; }"
                         "#taskbarButton[minimized=\"true\"] { background: #303030; }"
-                        "#taskbarButton[edge=\"top\"] { qproperty-indicatorSide: TopEdge; }"
+                        "#taskbarButton[edge=\"top\"] { qproperty-progressSide: TopEdge; }"
                         "#taskbarButton[windows=\"0\"] { qproperty-iconSize: 30px 20px;"
                         "                                qproperty-badgeCorner: BottomLeftCorner; }"
-                        "#taskbarIndicator { min-height: 4px; max-height: 4px; background: #404040; }"
-                        "#taskbarButton[active=\"true\"] #taskbarIndicator { background: #505050; }"
-                        "#taskbarButton[hover=\"true\"] #taskbarIndicator { background: #606060; }"
-                        "#taskbarButton[pressed=\"true\"] #taskbarIndicator { background: #707070; }");
+                        "#taskbarProgress { min-height: 4px; max-height: 4px; }"
+                        "#taskbarFace { margin: 6px; background: #404040; }"
+                        "#taskbarButton[windows=\"many\"] #taskbarStack { background: #808080; }"
+                        "#taskbarButton[active=\"true\"] #taskbarFace { background: #505050; }"
+                        "#taskbarButton[hover=\"true\"] #taskbarFace { background: #606060; }"
+                        "#taskbarButton[pressed=\"true\"] #taskbarFace { background: #707070; }");
     Fixture f;
     f.model->pin("firefox.desktop");
     TaskbarButton *button = f.buttons().at(0);
@@ -270,32 +277,32 @@ void testState()
                && prop(button, "edge") == "bottom", "pin state");
     EXPECT(button->iconSize() == QSize(30, 20) && button->badgeCorner() == Qt::BottomLeftCorner, "qproperty placement");
 
-    auto *indicator = button->findChild<QWidget *>("taskbarIndicator");
-    const auto indicatorColor = [&] {
+    auto *face = button->findChild<QWidget *>("taskbarFace");
+    const auto faceColor = [&] {
         settle();
-        return colorAt(button, indicator->geometry().center());
+        return colorAt(button, face->geometry().bottomRight() - QPoint(8, 8));
     };
     const auto background = [&] {
         settle();
-        return colorAt(button, button->rect().topRight() - QPoint(2, -button->height() / 4));
+        return colorAt(button, button->rect().topRight() - QPoint(2, -2));
     };
-    EXPECT(indicatorColor() == QColor("#404040") && background() == QColor("#101010"), "initial rules");
+    EXPECT(faceColor() == QColor("#404040") && background() == QColor("#101010"), "initial rules");
     const auto window = f.open("firefox");
     EXPECT(prop(button, "running") == "true" && prop(button, "windows") == "1", "running");
     auto *icon = button->findChild<QWidget *>("taskbarIcon");
     const int iconX = icon->x();
     window->setActivated(true);
     EXPECT(prop(button, "active") == "true" && background() == QColor("#202020"), "active rule");
-    EXPECT(indicatorColor() == QColor("#505050"), "child follows the button's state");
+    EXPECT(faceColor() == QColor("#505050"), "child follows the button's state");
     EXPECT(icon->x() == iconX + 10, "box model follows the state");
     hover(button, true);
-    EXPECT(prop(button, "hover") == "true" && indicatorColor() == QColor("#606060"), "hover");
+    EXPECT(prop(button, "hover") == "true" && faceColor() == QColor("#606060"), "hover");
     QTest::mousePress(button, Qt::LeftButton);
-    EXPECT(prop(button, "pressed") == "true" && indicatorColor() == QColor("#707070"), "pressed");
+    EXPECT(prop(button, "pressed") == "true" && faceColor() == QColor("#707070"), "pressed");
     QTest::mouseRelease(button, Qt::LeftButton, {}, QPoint(-5, -5));
     EXPECT(prop(button, "pressed") == "false" && window->calls.isEmpty(), "released outside: no click");
     hover(button, false);
-    EXPECT(indicatorColor() == QColor("#505050"), "hover ends");
+    EXPECT(faceColor() == QColor("#505050"), "hover ends");
     window->setActivated(false);
     window->setMinimized(true);
     EXPECT(prop(button, "minimized") == "true" && background() == QColor("#303030"), "minimized rule");
@@ -317,15 +324,24 @@ void testState()
     f.applet->onPanelEdgeChanged(Qt::BottomEdge, Qt::Horizontal);
     EXPECT(counter.count == 0, "no repolish without a change");
 
-    EXPECT(indicator->geometry().bottom() == button->contentsRect().bottom()
-               && indicator->width() == button->contentsRect().width(), "indicator along the bottom");
+    auto *bar = button->findChild<QWidget *>("taskbarProgress");
+    TaskbarButtonState state;
+    state.progress = 50;
+    state.windows = 2;
+    button->setState(state);
+    settle();
+    EXPECT(face->geometry() == button->contentsRect() && colorAt(button, button->contentsRect().bottomRight() - QPoint(2, 10))
+               == QColor("#808080") && faceColor() == QColor("#404040"), "second card behind the first");
+    EXPECT(bar->geometry().bottom() == button->contentsRect().bottom()
+               && bar->width() == button->contentsRect().width(), "progress along the bottom");
+    counter.count = 0;
     f.applet->onPanelEdgeChanged(Qt::TopEdge, Qt::Horizontal);
     settle();
     EXPECT(counter.count == 1 && prop(button, "edge") == "top"
-               && indicator->geometry().top() == button->contentsRect().top(), "indicator follows the edge");
+               && bar->geometry().top() == button->contentsRect().top(), "progress follows the edge");
+    button->setState({});
     f.applet->onPanelEdgeChanged(Qt::LeftEdge, Qt::Vertical);
     settle();
-    EXPECT(indicator->height() == 4 && indicator->geometry().top() > 0, "indicator centred on its side");
     EXPECT(prop(button, "edge") == "left" && button->findChild<QWidget *>("taskbarTitle")->isHidden(),
            "no titles on a vertical panel");
     EXPECT(button->findChild<QWidget *>("taskbarBadge")->isHidden()
@@ -473,9 +489,14 @@ void testDrops()
         data.setUrls(urls);
         QDragEnterEvent enter(QPointF(pos), actions, &data, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(f.applet, &enter);
-        if (!enter.isAccepted())
+        QDragMoveEvent move(QPointF(pos), actions, &data, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(f.applet, &move);
+        if (!move.isAccepted()) {
+            QDragLeaveEvent leave;
+            QApplication::sendEvent(f.applet, &leave);
             return false;
-        EXPECT(enter.dropAction() == Qt::CopyAction, "never moves the file");
+        }
+        EXPECT(move.dropAction() == Qt::CopyAction, "never moves the file");
         QDropEvent event(pos, actions, &data, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(f.applet, &event);
         settle();
@@ -500,6 +521,69 @@ void testDrops()
     EXPECT(f.pins().last() == "system-file-manager.desktop" && f.pins().size() == 5, "on a window: end of the pins");
     drop({"applications/firefox.desktop"}, end);
     EXPECT(f.pins().last() == "firefox.desktop" && f.pins().size() == 5, "an existing pin moves");
+}
+
+void testRecentMenu()
+{
+    Fixture f;
+    const QString data = f.tmp.path();
+    const QString first = f.tmp.filePath("docs/a & b.txt");
+    const QString second = f.tmp.filePath("work/notes.txt");
+    const QString third = f.tmp.filePath("home/notes.txt");
+    for (const QString &path : {first, second, third})
+        writeFile(path);
+    f.model->pin("firefox.desktop");
+    f.model->pin("utilities-terminal.desktop");
+    const auto window = f.open("firefox");
+    const auto other = f.open("mystery");
+    const auto openMenu = [&](int button) {
+        QTest::mouseClick(f.buttons().at(button), Qt::RightButton);
+        return qobject_cast<QMenu *>(QApplication::activePopupWidget());
+    };
+    const auto recent = [](const QMenu *menu) -> QMenu * {
+        for (const QAction *action : menu->actions()) {
+            if (action->text() == "Recent files")
+                return action->menu();
+        }
+        return nullptr;
+    };
+    QMenu *menu = openMenu(0);
+    EXPECT(!recent(menu), "no submenu without the file");
+    menu->close();
+
+    writeFile(data + "/recently-used.xbel",
+              xbel(bookmark(href(first), 3, "firefox", "'firefox %u'")
+                   + bookmark(href(second), 2, "firefox", "'firefox %u'")
+                   + bookmark(href(third), 1, "firefox", "'firefox %u'")
+                   + bookmark(href(third), 4, "utilities-terminal", "'x %u'")));
+    menu = openMenu(0);
+    EXPECT(texts(menu).mid(0, 4) == QStringList({"New && Blank", "Private", "Recent files", "-"}),
+           "beside the desktop actions");
+    EXPECT(texts(recent(menu)) == QStringList({"a && b.txt", "notes.txt — work", "notes.txt — home"}),
+           "escaped, newest first, same names told apart");
+    QFile::remove(first); // so that touching it shows it was passed
+    recent(menu)->actions().at(0)->trigger();
+    menu->close();
+    EXPECT(f.ran("firefox"), "launches the app");
+    EXPECT(waitFor([&] { return QFile::exists(first); }), "with the file");
+
+    menu = openMenu(2);
+    EXPECT(!recent(menu), "none for an unmatched window");
+    menu->close();
+
+    QMenu panelMenu;
+    panelMenu.addAction("Panel Settings");
+    f.applet->populateContextMenu(&panelMenu, f.buttons().at(1));
+    EXPECT(texts(&panelMenu) == QStringList({"Panel Settings", "-", "Unpin from Taskbar"}),
+           "an app that takes no files has none");
+
+    window->close();
+    settle();
+    QMenu firefox;
+    firefox.addAction("Panel Settings");
+    f.applet->populateContextMenu(&firefox, f.buttons().at(0));
+    f.applet->populateContextMenu(&firefox, f.buttons().at(0));
+    EXPECT(recent(&firefox) && firefox.findChildren<QMenu *>().size() == 1, "in the panel's menu, one submenu");
 }
 
 void mouse(QEvent::Type type, TaskbarButton *button, QPoint appletPos, Qt::MouseButton changed, Qt::MouseButtons held)
@@ -811,6 +895,118 @@ void key(Qt::Key key)
 void clickPreviewClose(int index)
 {
     QTest::mouseClick(previewItems().at(index)->findChild<QPushButton *>("taskbarPreviewClose"), Qt::LeftButton);
+}
+
+// A drag as the platform plugin delivers it, over the applet's window.
+struct Drag
+{
+    Fixture &f;
+    QMimeData data;
+    Qt::DropActions actions = Qt::CopyAction | Qt::MoveAction;
+
+    explicit Drag(Fixture &f, const QString &url = "file:///tmp/text.txt") : f(f) { data.setUrls({QUrl(url)}); }
+
+    // Over a point in the applet's coordinates; what the source is told.
+    QPlatformDragQtResponse move(QPoint pos)
+    {
+        return QWindowSystemInterface::handleDrag(f.shell.windowHandle(), &data,
+                                                  f.applet->mapTo(&f.shell, pos), actions, Qt::LeftButton, {});
+    }
+    QPlatformDragQtResponse over(int button, QPoint offset = {})
+    {
+        return move(f.buttons().at(button)->geometry().center() + offset);
+    }
+    void leave()
+    {
+        QWindowSystemInterface::handleDrag(f.shell.windowHandle(), nullptr, {}, Qt::IgnoreAction, Qt::NoButton, {});
+    }
+    bool drop(int button)
+    {
+        const QPoint pos = f.applet->mapTo(&f.shell, f.buttons().at(button)->geometry().center());
+        return QWindowSystemInterface::handleDrop(f.shell.windowHandle(), &data, pos, actions, Qt::NoButton, {})
+            .isAccepted();
+    }
+};
+
+void testDragHover()
+{
+    Fixture f;
+    f.model->pin("utilities-terminal.desktop");
+    const auto one = f.open("firefox", "one");
+    auto two = f.open("mystery", "two");
+    // Buttons: the idle pin, one, two.
+    {
+        Drag drag(f);
+        EXPECT(!drag.over(1).isAccepted(), "a file is refused");
+        QTest::qWait(350);
+        EXPECT(!drag.over(1, {3, 0}).isAccepted(), "still refused on later moves");
+        EXPECT(one->calls.isEmpty(), "not at once");
+        QTest::qWait(350);
+        EXPECT(one->calls == QStringList{"activate"}, "resting raises; moves within don't restart");
+        drag.over(1, {-3, 0});
+        QTest::qWait(750);
+        EXPECT(one->calls.size() == 1, "once per visit");
+
+        drag.over(2);
+        QTest::qWait(400);
+        drag.over(1);
+        QTest::qWait(400);
+        EXPECT(one->calls.size() == 1 && two->calls.isEmpty(), "another button restarts the timer");
+        QTest::qWait(350);
+        EXPECT(one->calls.size() == 2 && two->calls.isEmpty(), "and raises only that one");
+
+        drag.over(2);
+        drag.leave();
+        QTest::qWait(750);
+        EXPECT(two->calls.isEmpty(), "leaving cancels");
+
+        drag.over(2);
+        EXPECT(!drag.drop(2), "a drop that comes anyway is refused");
+        QTest::qWait(750);
+        EXPECT(two->calls.isEmpty() && f.pins().size() == 1, "dropping cancels");
+        drag.leave();
+
+        drag.over(0);
+        QTest::qWait(750);
+        EXPECT(one->calls.size() == 2 && two->calls.isEmpty() && !f.ran("utilities-terminal") , "idle pin does nothing");
+
+        drag.over(2);
+        two->close();
+        two.reset();
+        settle();
+        QTest::qWait(750); // must not touch the gone button or window
+        drag.leave();
+    }
+    {
+        Drag drag(f);
+        drag.data.clear();
+        drag.data.setText("some text");
+        drag.actions = Qt::CopyAction;
+        EXPECT(!drag.over(1).isAccepted(), "text is refused too");
+        QTest::qWait(750);
+        EXPECT(one->calls.size() == 3, "and raises");
+        drag.leave();
+    }
+    {
+        Drag drag(f, "file://" + f.tmp.filePath("applications/libreoffice-writer.desktop"));
+        const auto response = drag.over(1);
+        EXPECT(response.isAccepted() && response.acceptedAction() == Qt::CopyAction, ".desktop accepted");
+        QTest::qWait(750);
+        EXPECT(one->calls.size() == 3, ".desktop drags don't raise");
+        EXPECT(drag.over(0).isAccepted(), "accepted on later moves");
+        EXPECT(drag.drop(0) && f.pins().size() == 2, "and pins on drop");
+    }
+    const auto three = f.open("firefox", "three");
+    f.configure(taskbarconfig::grouped, true);
+    three->setActivated(true);
+    three->setActivated(false);
+    one->calls.clear();
+    Drag drag(f);
+    drag.over(f.shown().indexOf("firefox:three"));
+    QTest::qWait(750);
+    drag.leave();
+    EXPECT(three->calls == QStringList{"activate"} && one->calls.isEmpty() && !previewPopup(),
+           "grouped: the most recently used window, without the preview");
 }
 
 void testGroupedLayout()
@@ -1316,13 +1512,12 @@ void testThemes()
         buttons.at(6)->setState(state);
         settle();
 
-        EXPECT(buttons.at(0)->size() == quick->size(), qPrintable(theme + ": pin sized like quicklaunch"));
+        const int gap = 3; // after every labelled button, open or not
+        EXPECT(buttons.at(0)->size() == quick->size() + QSize(gap, 0), qPrintable(theme + ": pin sized like quicklaunch"));
+        EXPECT(buttons.at(0)->contentsMargins().right() == buttons.at(2)->contentsMargins().right(),
+               qPrintable(theme + ": same gap after pins and windows"));
         EXPECT(buttons.at(4)->height() == idle->height(), qPrintable(theme + ": window button as tall as windowlist's"));
         EXPECT(buttons.at(2)->size() == active->size(), qPrintable(theme + ": active button sized like windowlist's"));
-        const QPoint corner(taskbarconfig::maxbuttonsize_default - 25, 6);
-        EXPECT(colorAt(&reference, active->mapTo(&reference, corner))
-                   == colorAt(f.panel, buttons.at(2)->mapTo(f.panel, corner)), qPrintable(theme + ": active background matches"));
-
         const auto shoot = [&](const QString &what, QWidget *widget) {
             if (!screenshotDir().isEmpty())
                 widget->grab().save(screenshotDir() + '/' + theme + '-' + what + ".png");
@@ -1405,6 +1600,13 @@ void testGroupedThemes()
         const int width = f.buttons().at(0)->width();
         for (TaskbarButton *b : f.buttons())
             EXPECT(b->width() == width, qPrintable(theme + ": fixed width"));
+        const auto rightEdge = [&](TaskbarButton *b, const char *card) {
+            QWidget *w = b->findChild<QWidget *>(card);
+            return colorAt(b, QPoint(w->geometry().right(), b->height() / 2));
+        };
+        EXPECT(rightEdge(button, "taskbarStack") == rightEdge(f.buttons().at(3), "taskbarFace")
+                   && rightEdge(button, "taskbarStack") != rightEdge(f.buttons().at(0), "taskbarFace"),
+               qPrintable(theme + ": second card shows for several windows"));
         shoot("grouped-idle", f.panel);
         shells[0]->setActivated(true);
         hover(f.buttons().at(3), true);
@@ -1715,6 +1917,8 @@ int main(int argc, char **argv)
     testMenu();
     testPanelMenu();
     testDrops();
+    testDragHover();
+    testRecentMenu();
     testReordering();
     testPreview();
     testGroupedLayout();

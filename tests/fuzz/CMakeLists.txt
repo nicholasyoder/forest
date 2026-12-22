@@ -73,3 +73,15 @@ forest_add_fuzz_target(menusearch 5000
     LIBS
         Qt6::Core
 )
+
+forest_add_fuzz_target(recentfiles 5000
+    SOURCES
+        ${CMAKE_SOURCE_DIR}/panel/panel-plugins/taskbar/recentfiles.cpp
+        ${CMAKE_SOURCE_DIR}/library/appindex/execcommand.cpp
+    LIBS
+        Qt6::Core Qt6Xdg
+)
+target_include_directories(fuzz_replay_recentfiles PRIVATE ${CMAKE_SOURCE_DIR}/library/appindex)
+if(FOREST_BUILD_FUZZERS)
+    target_include_directories(fuzz_recentfiles PRIVATE ${CMAKE_SOURCE_DIR}/library/appindex)
+endif()

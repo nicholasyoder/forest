@@ -30,25 +30,42 @@
     padding-right: 7px;
 }
 
-#taskbarButton {
+/* Qt drops a radius that doesn't fit, so leave narrow buttons some room. */
+#taskbarFace {
     border-radius: 20px;
 }
 
-#taskbarIcon {
-    margin: 0px 9px;
+#taskbarButton[layout="grouped"] #taskbarFace {
+    border-radius: 19px;
 }
 
-#taskbarButton[layout="labelled"][running="true"] #taskbarIcon {
-    margin: 0px 8px;
+#taskbarButton[layout="grouped"][windows="many"] #taskbarFace {
+    margin: 2px 6px 2px 0px;
+    border-radius: 17px;
+}
+
+#taskbarButton[windows="many"] #taskbarStack {
+    margin: 5px 0px 5px 12px;
+    border-radius: 14px;
+}
+
+#taskbarIcon,
+#taskbarButton[layout="grouped"] #taskbarIcon {
+    margin: 0px 10px;
+}
+#taskbarButton[minimized="true"] #taskbarIcon,
+#taskbarButton[layout="grouped"][minimized="true"] #taskbarIcon {
+    margin: 0px 13px;
+}
+#taskbarButton[layout="grouped"][windows="many"] #taskbarIcon {
+    margin: 0px 13px 0px 7px;
+}
+#taskbarButton[layout="grouped"][windows="many"][minimized="true"] #taskbarIcon {
+    margin: 0px 16px 0px 10px;
 }
 
 #taskbarTitle {
-    margin-right: 9px;
-}
-
-#taskbarIndicator {
-    border-radius: 1px;
-    margin: 0px 12px;
+    margin-right: 10px;
 }
 
 #taskbarProgress {

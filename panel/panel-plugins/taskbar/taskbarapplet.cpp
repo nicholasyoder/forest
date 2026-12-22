@@ -13,13 +13,18 @@
 #include "xdgactivation.h"
 
 #include <QBoxLayout>
+#include <QDir>
 #include <QDragEnterEvent>
+#include <QFileInfo>
+#include <QHash>
 #include <QMimeData>
 #include <QSettings>
 
 #include <algorithm>
 
 namespace {
+
+constexpr int raiseDelay = 600;
 
 QBoxLayout::Direction direction(Qt::Orientation orientation)
 {
@@ -39,6 +44,28 @@ QStringList pinnableFiles(const QMimeData *data, const TaskbarModel *model)
     return files;
 }
 
+// Menu text for each file; same names are told apart by their directory.
+QStringList fileLabels(const QStringList &paths, const QFontMetrics &metrics)
+{
+    const int width = metrics.averageCharWidth() * 40;
+    const auto text = [&](const QString &name) {
+        // Tabs and newlines would break up the item.
+        return metrics.elidedText(name.simplified(), Qt::ElideMiddle, width)
+            .replace(QLatin1Char('&'), QLatin1String("&&"));
+    };
+    QHash<QString, int> uses;
+    for (const QString &path : paths)
+        ++uses[QFileInfo(path).fileName()];
+    QStringList labels;
+    for (const QString &path : paths) {
+        const QFileInfo info(path);
+        labels.append(text(info.fileName()));
+        if (uses.value(info.fileName()) > 1)
+            labels.last() = TaskbarApplet::tr("%1 — %2").arg(labels.last(), text(info.dir().dirName()));
+    }
+    return labels;
+}
+
 } // namespace
 
 TaskbarApplet::TaskbarApplet(TaskbarModel *model, TaskbarView::Filter isHere, const PanelAppletContext &context,
@@ -53,6 +80,12 @@ TaskbarApplet::TaskbarApplet(TaskbarModel *model, TaskbarView::Filter isHere, co
     m_layout->setSpacing(0);
     m_layout->addStretch(1);
     setAcceptDrops(true);
+    m_raiseTimer.setSingleShot(true);
+    m_raiseTimer.setInterval(raiseDelay);
+    connect(&m_raiseTimer, &QTimer::timeout, this, [this] {
+        if (m_raiseButton->isRunning() && m_raiseButton->target())
+            m_raiseButton->target()->activate();
+    });
     m_workspaceMenu.setTitle(tr("Move to workspace"));
     m_workspaceMenu.setIcon(QIcon::fromTheme(QStringLiteral("window-next")));
 
@@ -116,7 +149,7 @@ void TaskbarApplet::populateContextMenu(QMenu *menu, QWidget *target)
     const TaskbarButton *button = buttonFor(target);
     if (!button)
         return;
-    const QList<QAction *> actions = desktopActions(button->key(), menu);
+    const QList<QAction *> actions = appActions(button->key(), menu);
     if (!actions.isEmpty()) {
         QAction *first = menu->actions().value(0);
         menu->insertActions(first, actions);
@@ -260,6 +293,8 @@ void TaskbarApplet::syncButtons()
     m_preview->sync();
     if (m_dragged && !m_buttons.contains(m_dragged))
         endDrag(false);
+    if (m_raiseButton && !m_buttons.contains(m_raiseButton))
+        hoverDrag(nullptr);
     if (m_menu.isVisible() && (!m_menuButton || m_menuButton->windows() != m_menuWindows))
         m_menu.close();
 }
@@ -321,7 +356,7 @@ void TaskbarApplet::showWindowMenu(TaskbarButton *button)
     m_menu.clear();
     m_workspaceMenu.clear();
 
-    const QList<QAction *> actions = desktopActions(button->key(), &m_menu);
+    const QList<QAction *> actions = appActions(button->key(), &m_menu);
     if (!actions.isEmpty()) {
         m_menu.addActions(actions);
         m_menu.addSeparator();
@@ -361,7 +396,7 @@ void TaskbarApplet::showWindowMenu(TaskbarButton *button)
     popupMenuOnLauncher(&m_menu, button, CenteredOnWidget);
 }
 
-QList<QAction *> TaskbarApplet::desktopActions(const QString &key, QMenu *menu)
+QList<QAction *> TaskbarApplet::appActions(const QString &key, QMenu *menu)
 {
     const XdgDesktopFile file = m_model->desktopFile(key);
     QList<QAction *> actions;
@@ -379,7 +414,29 @@ QList<QAction *> TaskbarApplet::desktopActions(const QString &key, QMenu *menu)
         });
         actions.append(action);
     }
+    if (const QMenu *recent = recentMenu(file, menu))
+        actions.append(recent->menuAction());
     return actions;
+}
+
+QMenu *TaskbarApplet::recentMenu(const XdgDesktopFile &app, QMenu *menu)
+{
+    delete m_recentMenu; // clearing a menu leaves its submenus
+    const QStringList paths = m_recent.filesFor(app);
+    if (paths.isEmpty())
+        return nullptr;
+    m_recentMenu = new QMenu(tr("Recent files"), menu);
+    m_recentMenu->setIcon(QIcon::fromTheme(QStringLiteral("document-open-recent")));
+    const QStringList labels = fileLabels(paths, m_recentMenu->fontMetrics());
+    for (qsizetype i = 0; i < paths.size(); ++i) {
+        QAction *action = m_recentMenu->addAction(labels.at(i));
+        XdgActivation::instance()->watch(action);
+        const QString argument = RecentFiles::launchArgument(app, paths.at(i));
+        connect(action, &QAction::triggered, this, [app, argument] {
+            XdgActivation::instance()->launch([app, argument] { app.startDetached(QStringList{argument}); });
+        });
+    }
+    return m_recentMenu;
 }
 
 void TaskbarApplet::addPinAction(QMenu *menu, const QString &key)
@@ -433,19 +490,51 @@ void TaskbarApplet::endDrag(bool save)
     m_view->finishMove(save);
 }
 
+void TaskbarApplet::hoverDrag(TaskbarButton *button)
+{
+    if (button == m_raiseButton)
+        return;
+    m_raiseButton = button;
+    if (button)
+        m_raiseTimer.start();
+    else
+        m_raiseTimer.stop();
+}
+
 void TaskbarApplet::dragEnterEvent(QDragEnterEvent *event)
 {
+    m_preview->close();
     // Never a move: the source would delete the file.
-    if (!event->possibleActions().testFlag(Qt::CopyAction) || pinnableFiles(event->mimeData(), m_model).isEmpty()) {
-        event->ignore();
+    m_dragPins = event->possibleActions().testFlag(Qt::CopyAction)
+        && !pinnableFiles(event->mimeData(), m_model).isEmpty();
+    // Accepted even to refuse, as Qt sends no moves after an ignored enter;
+    // the move that always follows gives the source its answer.
+    event->accept();
+}
+
+void TaskbarApplet::dragMoveEvent(QDragMoveEvent *event)
+{
+    if (m_dragPins) {
+        event->setDropAction(Qt::CopyAction);
+        event->accept();
         return;
     }
-    event->setDropAction(Qt::CopyAction);
-    event->accept();
+    event->ignore();
+    hoverDrag(buttonFor(childAt(event->position().toPoint())));
+}
+
+void TaskbarApplet::dragLeaveEvent(QDragLeaveEvent *)
+{
+    hoverDrag(nullptr);
 }
 
 void TaskbarApplet::dropEvent(QDropEvent *event)
 {
+    hoverDrag(nullptr);
+    if (!m_dragPins) {
+        event->ignore();
+        return;
+    }
     QString before;
     for (const TaskbarGroup &group : m_view->groups()) {
         if (group.pinned && groupCenter(group.key) > along(event->position().toPoint())) {

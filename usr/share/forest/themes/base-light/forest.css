@@ -1,3 +1,30 @@
+/* Opaque, as the taskbar's cards can overlap. Same rules in base-dark and base-light. */
+#taskbarButton[running="true"] #taskbarFace,
+#taskbarButton[windows="many"] #taskbarStack {
+    border-color: rgb(182, 182, 182);
+}
+#taskbarButton[elsewhere="true"] #taskbarFace {
+    border-color: rgb(128, 128, 128);
+}
+#taskbarButton[hover="true"] #taskbarFace {
+    background: rgb(216, 216, 216);
+}
+#taskbarButton[active="true"] #taskbarFace,
+#taskbarButton[pressed="true"] #taskbarFace {
+    background: rgb(198, 198, 198);
+}
+#taskbarButton[active="true"] #taskbarFace,
+#taskbarButton[active="true"][windows="many"] #taskbarStack {
+    border-color: palette(highlight);
+}
+#taskbarButton[urgent="true"] #taskbarFace {
+    background: rgb(232, 214, 180);
+    border-color: rgb(225, 160, 40);
+}
+#taskbarButton[urgent="true"][windows="many"] #taskbarStack {
+    border-color: rgb(225, 160, 40);
+}
+
 #panelDeskButton[active="true"] {
     background: rgba(0,0,0, 10%);
 }

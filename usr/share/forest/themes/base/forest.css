@@ -47,89 +47,81 @@
     qproperty-iconSize: 22px 22px;
 }
 
-/* Hover and pressed are properties here, so they can be used for the child widgets too. */
+/* Hover and pressed are properties here, so they can be used for the child widgets too.
+   The colours are in base-dark and base-light. */
 #taskbarButton {
-    border: 1px solid transparent;
+    margin-right: 3px;
     qproperty-iconSize: 22px 22px;
-    qproperty-indicatorSide: BottomEdge;
+    qproperty-progressSide: BottomEdge;
     qproperty-badgeCorner: TopRightCorner;
 }
 
-#taskbarButton[layout="labelled"][running="true"] {
-    margin-right: 3px;
+#taskbarButton[minimized="true"] {
+    qproperty-iconSize: 16px 16px;
 }
 
 #taskbarButton[edge="top"] {
-    qproperty-indicatorSide: TopEdge;
+    qproperty-progressSide: TopEdge;
 }
 
-#taskbarButton[edge="left"] {
-    qproperty-indicatorSide: LeftEdge;
+#taskbarButton[edge="left"],
+#taskbarButton[edge="right"] {
+    margin: 0px 0px 3px 0px;
+    qproperty-progressSide: LeftEdge;
 }
 
 #taskbarButton[edge="right"] {
-    qproperty-indicatorSide: RightEdge;
+    qproperty-progressSide: RightEdge;
 }
 
-/* Also sets the width of an icon-only button. */
+/* The button's card, and the edge of a second one behind it for several windows.
+   The front one has to be opaque then. */
+#taskbarFace,
+#taskbarStack {
+    border: 1px solid transparent;
+}
+
+#taskbarButton[elsewhere="true"] #taskbarFace {
+    border-style: dotted;
+}
+
+#taskbarButton[windows="many"] #taskbarFace {
+    margin-right: 4px;
+    background: palette(window);
+}
+
+#taskbarButton[windows="many"] #taskbarStack {
+    margin: 3px 0px 3px 8px;
+}
+
+/* Also sets the width of an icon-only button. Minimized icons are smaller but
+   take the same room, and with several windows it's centred on the front card. */
 #taskbarIcon {
-    margin: 0px 3px;
+    margin: 0px 4px;
+}
+#taskbarButton[minimized="true"] #taskbarIcon {
+    margin: 0px 7px;
+}
+#taskbarButton[layout="grouped"] #taskbarIcon {
+    margin: 0px 6px;
+}
+#taskbarButton[layout="grouped"][minimized="true"] #taskbarIcon {
+    margin: 0px 9px;
+}
+#taskbarButton[layout="grouped"][windows="many"] #taskbarIcon {
+    margin: 0px 8px 0px 4px;
+}
+#taskbarButton[layout="grouped"][windows="many"][minimized="true"] #taskbarIcon {
+    margin: 0px 11px 0px 7px;
 }
 
 #taskbarTitle {
     color: palette(text);
-    margin-right: 3px;
+    margin-right: 4px;
 }
 
-/* As long as the button, unless given a maximum. The thickness has to be set. */
-#taskbarIndicator {
-    min-height: 2px;
-    max-height: 2px;
-    margin: 0px 2px;
-}
-
-#taskbarButton[running="false"] #taskbarIndicator {
-    max-width: 16px;
-}
-
-#taskbarButton[layout="grouped"] #taskbarIndicator {
-    max-width: 6px;
-}
-
-#taskbarButton[layout="grouped"][windows="many"] #taskbarIndicator {
-    max-width: 16px;
-}
-
-#taskbarButton[edge="left"] #taskbarIndicator,
-#taskbarButton[edge="right"] #taskbarIndicator {
-    min-width: 2px;
-    max-width: 2px;
-    min-height: 6px;
-    max-height: 6px;
-    margin: 2px 0px;
-}
-
-#taskbarButton[edge="left"][windows="many"] #taskbarIndicator,
-#taskbarButton[edge="right"][windows="many"] #taskbarIndicator {
-    max-width: 2px;
-    min-height: 16px;
-    max-height: 16px;
-}
-
-#taskbarButton[running="true"] #taskbarIndicator {
-    background: palette(mid);
-}
-
-#taskbarButton[elsewhere="true"] #taskbarIndicator {
-    background: palette(placeholder-text);
-}
-
-#taskbarButton[active="true"] #taskbarIndicator {
-    background: palette(highlight);
-}
-
-#taskbarButton[urgent="true"] #taskbarIndicator {
-    background: rgb(225, 160, 40);
+#taskbarButton[minimized="true"] #taskbarTitle {
+    color: palette(placeholder-text);
 }
 
 #taskbarBadge {
@@ -144,7 +136,7 @@
     background: palette(highlight);
     qproperty-alignment: AlignCenter;
 }
-/* Beside the indicator, on the panel's edge side. */
+/* On the panel's edge side. */
 #taskbarProgress {
     min-height: 3px;
     max-height: 3px;
@@ -169,6 +161,10 @@
 }
 #taskbarButton[edge="right"] #taskbarProgress {
     margin: 4px 3px 4px 0px;
+}
+#taskbarButton[edge="bottom"][windows="many"] #taskbarProgress,
+#taskbarButton[edge="top"][windows="many"] #taskbarProgress {
+    margin-right: 8px;
 }
 #taskbarPreviewItem {
     border: 1px solid transparent;

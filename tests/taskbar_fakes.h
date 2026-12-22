@@ -15,6 +15,7 @@
 #include <QProcess>
 #include <QSaveFile>
 #include <QStringList>
+#include <QUrl>
 #include <QVariantMap>
 
 #include <functional>
@@ -90,6 +91,41 @@ inline void writeEntry(const QString &path, const QByteArray &extra = {}, const 
     file.write("[Desktop Entry]\nType=Application\nName=" + QFileInfo(path).completeBaseName().toUtf8()
                + "\nExec=" + exec + '\n' + extra);
     EXPECT(file.commit(), "desktop file written");
+}
+
+// One <bookmark>; used is a day of January 2026, app is {name, exec} as GLib writes it.
+inline QByteArray bookmark(const QString &href, int used, const QString &name, const QString &exec,
+                           const QByteArray &extra = {})
+{
+    const QString time = QStringLiteral("2026-01-%1T10:00:00.123456Z").arg(used, 2, 10, QLatin1Char('0'));
+    return QStringLiteral("<bookmark href=\"%1\" added=\"%2\" modified=\"%2\" visited=\"%2\">"
+                          "<info><metadata owner=\"http://freedesktop.org\"><bookmark:applications>"
+                          "<bookmark:application name=\"%3\" exec=\"%4\" modified=\"%2\" count=\"1\"/>"
+                          "</bookmark:applications>")
+               .arg(href.toHtmlEscaped(), time, name.toHtmlEscaped(), exec.toHtmlEscaped())
+               .toUtf8()
+        + extra + "</metadata></info></bookmark>\n";
+}
+
+inline QByteArray xbel(const QByteArray &bookmarks)
+{
+    return "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<xbel version=\"1.0\""
+           " xmlns:bookmark=\"http://www.freedesktop.org/standards/desktop-bookmarks\">\n"
+        + bookmarks + "</xbel>\n";
+}
+
+inline void writeFile(const QString &path, const QByteArray &data = "x")
+{
+    QDir().mkpath(QFileInfo(path).path());
+    QSaveFile file(path);
+    EXPECT(file.open(QIODevice::WriteOnly), "file writable");
+    file.write(data);
+    EXPECT(file.commit(), "file written");
+}
+
+inline QString href(const QString &path)
+{
+    return QString::fromLatin1(QUrl::fromLocalFile(path).toEncoded());
 }
 
 inline bool waitFor(const std::function<bool()> &condition, int timeoutMs = 5000)

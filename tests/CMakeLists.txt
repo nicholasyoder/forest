@@ -70,13 +70,20 @@ target_link_libraries(taskbar_launcher_test PRIVATE taskbar-model Qt6::Core Qt6:
 add_test(NAME unit.taskbar_launcher COMMAND taskbar_launcher_test)
 set_tests_properties(unit.taskbar_launcher PROPERTIES TIMEOUT 60)
 
+add_executable(taskbar_recent_test taskbar_recent_test.cpp)
+target_include_directories(taskbar_recent_test PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(taskbar_recent_test PRIVATE taskbar-model Qt6::Core)
+add_test(NAME unit.taskbar_recent COMMAND taskbar_recent_test)
+set_tests_properties(unit.taskbar_recent PROPERTIES TIMEOUT 60)
+
 add_executable(taskbar_applet_test taskbar_applet_test.cpp)
 target_include_directories(taskbar_applet_test PRIVATE ${CMAKE_SOURCE_DIR})
 target_compile_definitions(taskbar_applet_test PRIVATE
     TEST_TASKBAR_APPLET_PATH="$<TARGET_FILE:taskbar>"
     TEST_THEMES_DIR="${CMAKE_SOURCE_DIR}/usr/share/forest/themes"
 )
-target_link_libraries(taskbar_applet_test PRIVATE taskbar-widgets pluginutills fstyleloader Qt6::Widgets Qt6::Test)
+target_link_libraries(taskbar_applet_test PRIVATE taskbar-widgets pluginutills fstyleloader Qt6::GuiPrivate Qt6::Widgets
+    Qt6::Test)
 add_dependencies(taskbar_applet_test taskbar)
 add_test(NAME unit.taskbar_applet COMMAND taskbar_applet_test)
 set_tests_properties(unit.taskbar_applet PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)

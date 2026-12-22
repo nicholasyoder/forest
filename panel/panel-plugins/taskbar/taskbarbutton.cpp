@@ -25,17 +25,6 @@ QString edgeName(Qt::Edge edge)
     return QStringLiteral("bottom");
 }
 
-Qt::Alignment sideAlignment(Qt::Edge side)
-{
-    switch (side) {
-    case Qt::TopEdge:    return Qt::AlignTop | Qt::AlignHCenter;
-    case Qt::LeftEdge:   return Qt::AlignLeft | Qt::AlignVCenter;
-    case Qt::RightEdge:  return Qt::AlignRight | Qt::AlignVCenter;
-    case Qt::BottomEdge: break;
-    }
-    return Qt::AlignBottom | Qt::AlignHCenter;
-}
-
 // Only the side, so it spans the button.
 Qt::Alignment edgeAlignment(Qt::Edge side)
 {
@@ -151,41 +140,39 @@ void TaskbarTitle::changeEvent(QEvent *event)
         elide();
 }
 
-TaskbarIndicator::TaskbarIndicator(QWidget *parent) : QFrame(parent)
-{
-    // Keeps the size hint out of the button's; aligned items are still placed by it.
-    setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
-}
-
 TaskbarButton::TaskbarButton(QWidget *parent)
-    : QFrame(parent), m_layout(new QGridLayout(this)), m_icon(new TaskbarIcon(this)),
-      m_title(new TaskbarTitle(this)), m_indicator(new TaskbarIndicator(this)), m_progress(new QProgressBar(this)),
+    : QFrame(parent), m_layout(new QGridLayout(this)), m_stack(new QFrame(this)), m_face(new QFrame(this)),
+      m_icon(new TaskbarIcon(this)), m_title(new TaskbarTitle(this)), m_progress(new QProgressBar(this)),
       m_badge(new QLabel(this))
 {
     setObjectName("taskbarButton");
     setMouseTracking(true); // to notice a drag whose release never came
+    m_stack->setObjectName("taskbarStack");
+    m_face->setObjectName("taskbarFace");
     m_icon->setObjectName("taskbarIcon");
     m_title->setObjectName("taskbarTitle");
-    m_indicator->setObjectName("taskbarIndicator");
     m_progress->setObjectName("taskbarProgress");
     m_badge->setObjectName("taskbarBadge");
-    for (QWidget *child : {static_cast<QWidget *>(m_icon), static_cast<QWidget *>(m_title),
-                           static_cast<QWidget *>(m_indicator), static_cast<QWidget *>(m_progress),
-                           static_cast<QWidget *>(m_badge)})
+    for (QWidget *child : {static_cast<QWidget *>(m_stack), static_cast<QWidget *>(m_face),
+                           static_cast<QWidget *>(m_icon), static_cast<QWidget *>(m_title),
+                           static_cast<QWidget *>(m_progress), static_cast<QWidget *>(m_badge)})
         child->setAttribute(Qt::WA_TransparentForMouseEvents);
 
-    // The indicator and progress bar overlay the whole button, the badge just the icon.
+    // The cards and progress bar span the whole button, the badge just the icon.
     m_layout->setContentsMargins(0, 0, 0, 0);
     m_layout->setSpacing(0);
+    m_layout->addWidget(m_stack, 0, 0, 1, 2);
+    m_layout->addWidget(m_face, 0, 0, 1, 2);
     m_layout->addWidget(m_icon, 0, 0);
     m_layout->addWidget(m_title, 0, 1);
-    m_layout->addWidget(m_indicator, 0, 0, 1, 2, sideAlignment(m_indicatorSide));
-    m_layout->addWidget(m_progress, 0, 0, 1, 2, edgeAlignment(m_indicatorSide));
+    m_layout->addWidget(m_progress, 0, 0, 1, 2, edgeAlignment(m_progressSide));
     m_layout->addWidget(m_badge, 0, 0, cornerAlignment(m_badgeCorner));
     m_progress->setTextVisible(false);
     m_progress->setRange(0, 100);
     m_badge->setTextFormat(Qt::PlainText);
-    // Neither may change the button's size.
+    // None of these may change the button's size.
+    m_stack->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+    m_face->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     m_progress->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     m_badge->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
     m_progress->hide();
@@ -270,12 +257,11 @@ QSize TaskbarButton::sizeHint() const
     return size;
 }
 
-void TaskbarButton::setIndicatorSide(Qt::Edge side)
+void TaskbarButton::setProgressSide(Qt::Edge side)
 {
-    if (side == m_indicatorSide)
+    if (side == m_progressSide)
         return;
-    m_indicatorSide = side;
-    m_layout->setAlignment(m_indicator, sideAlignment(side));
+    m_progressSide = side;
     m_layout->setAlignment(m_progress, edgeAlignment(side));
     const bool vertical = side == Qt::LeftEdge || side == Qt::RightEdge;
     m_progress->setOrientation(vertical ? Qt::Vertical : Qt::Horizontal);

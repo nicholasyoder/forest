@@ -65,18 +65,6 @@ private:
 // Sets dynamic properties, repolishing the widget and its children if any changed.
 void setStyleProperties(QWidget *widget, std::initializer_list<std::pair<const char *, QVariant>> properties);
 
-// As long as its side of the button, unless QSS gives it a maximum. QSS has to
-// set the thickness.
-class TaskbarIndicator : public QFrame
-{
-    Q_OBJECT
-
-public:
-    explicit TaskbarIndicator(QWidget *parent = nullptr);
-
-    QSize sizeHint() const override { return maximumSize(); }
-};
-
 struct TaskbarButtonState
 {
     bool pinned = false;
@@ -91,7 +79,8 @@ struct TaskbarButtonState
 };
 
 // All looks come from QSS: state is exposed as properties on this widget and
-// its children are plain widgets. See docs/panel-overhaul-notes.md, "Styling".
+// its children are plain widgets. This one is only the space they share: the
+// card is #taskbarFace, with #taskbarStack behind it to hint at more windows. See docs/panel-overhaul-notes.md, "Styling".
 class TaskbarButton : public QFrame
 {
     Q_OBJECT
@@ -100,7 +89,7 @@ class TaskbarButton : public QFrame
     Q_PROPERTY(bool minimized MEMBER m_minimized DESIGNABLE false)
     // For themes only: a repolish overrides whatever C++ sets.
     Q_PROPERTY(QSize iconSize READ iconSize WRITE setIconSize)
-    Q_PROPERTY(Qt::Edge indicatorSide READ indicatorSide WRITE setIndicatorSide)
+    Q_PROPERTY(Qt::Edge progressSide READ progressSide WRITE setProgressSide)
     Q_PROPERTY(Qt::Corner badgeCorner READ badgeCorner WRITE setBadgeCorner)
 
 public:
@@ -131,8 +120,8 @@ public:
 
     QSize iconSize() const { return m_icon->iconSize(); }
     void setIconSize(const QSize &size) { m_icon->setIconSize(size); }
-    Qt::Edge indicatorSide() const { return m_indicatorSide; }
-    void setIndicatorSide(Qt::Edge side);
+    Qt::Edge progressSide() const { return m_progressSide; }
+    void setProgressSide(Qt::Edge side);
     Qt::Corner badgeCorner() const { return m_badgeCorner; }
     void setBadgeCorner(Qt::Corner corner);
 
@@ -171,13 +160,14 @@ private:
     Drag m_drag = Drag::None;
     QPoint m_pressPos;
     int m_maximumTitledWidth = QWIDGETSIZE_MAX;
-    Qt::Edge m_indicatorSide = Qt::BottomEdge;
+    Qt::Edge m_progressSide = Qt::BottomEdge;
     Qt::Corner m_badgeCorner = Qt::TopRightCorner;
 
     QGridLayout *m_layout;
+    QFrame *m_stack;
+    QFrame *m_face;
     TaskbarIcon *m_icon;
     TaskbarTitle *m_title;
-    TaskbarIndicator *m_indicator;
     QProgressBar *m_progress;
     QLabel *m_badge;
 };
