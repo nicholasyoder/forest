@@ -1,80 +1,27 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
+#include "taskbar_fakes.h"
 #include "test.h"
 
 #include "appindex.h"
 #include "taskbarconfig.h"
 #include "taskbarmodel.h"
 #include "taskbarview.h"
-#include "taskbarwindow.h"
 
 #include <QCoreApplication>
 #include <QDir>
-#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
-#include <QPointer>
 #include <QSaveFile>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QThread>
 
-#include <functional>
 #include <memory>
 #include <utility>
 
 namespace {
-
-class FakeWindow : public TaskbarWindow
-{
-public:
-    explicit FakeWindow(const QString &appId, FakeWindow *parentWindow = nullptr)
-        : m_appId(appId), m_parentWindow(parentWindow)
-    {
-    }
-
-    QString appId() const override { return m_appId; }
-    bool isReady() const override { return m_ready; }
-    bool isActivated() const override { return m_activated; }
-    bool isMinimized() const override { return m_minimized; }
-    TaskbarWindow *parentWindow() const override { return m_parentWindow; }
-
-    void setAppId(const QString &appId) { m_appId = appId; emit changed(); }
-    void setReady(bool ready) { m_ready = ready; emit changed(); }
-    void setActivated(bool activated) { m_activated = activated; emit changed(); }
-    void setMinimized(bool minimized) { m_minimized = minimized; emit changed(); }
-    void setParentWindow(FakeWindow *window) { m_parentWindow = window; emit changed(); }
-    void close() { emit closed(); }
-
-    bool here = true;
-
-private:
-    QString m_appId;
-    QPointer<FakeWindow> m_parentWindow;
-    bool m_ready = true;
-    bool m_activated = false;
-    bool m_minimized = false;
-};
-
-void writeEntry(const QString &path, const QByteArray &extra = {}, const QByteArray &exec = "true")
-{
-    QDir().mkpath(QFileInfo(path).path());
-    QSaveFile file(path);
-    EXPECT(file.open(QIODevice::WriteOnly), "desktop file writable");
-    file.write("[Desktop Entry]\nType=Application\nName=" + QFileInfo(path).completeBaseName().toUtf8()
-               + "\nExec=" + exec + '\n' + extra);
-    EXPECT(file.commit(), "desktop file written");
-}
-
-bool waitFor(const std::function<bool()> &condition, int timeoutMs = 5000)
-{
-    QElapsedTimer timer;
-    timer.start();
-    while (!condition() && timer.elapsed() < timeoutMs)
-        QCoreApplication::processEvents(QEventLoop::AllEvents | QEventLoop::WaitForMoreEvents, 20);
-    return condition();
-}
 
 QString configPath()
 {

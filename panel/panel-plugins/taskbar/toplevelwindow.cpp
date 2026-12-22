@@ -23,6 +23,14 @@ TaskbarWindow *ToplevelWindow::parentWindow() const
     return parent ? forHandle(parent) : nullptr;
 }
 
+void ToplevelWindow::setMaximized(bool maximized)
+{
+    if (maximized)
+        m_handle->setMaximized();
+    else
+        m_handle->unsetMaximized();
+}
+
 void trackToplevels(ToplevelTracker *tracker, TaskbarModel *model)
 {
     const auto add = [model](ForeignToplevelHandle *handle) {

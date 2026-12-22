@@ -1,0 +1,292 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+#include "taskbarbutton.h"
+
+#include "panelanchor.h"
+
+#include <QCoreApplication>
+#include <QEvent>
+#include <QGridLayout>
+#include <QMouseEvent>
+#include <QPainter>
+#include <QProgressBar>
+#include <QStyle>
+
+namespace {
+
+QString edgeName(Qt::Edge edge)
+{
+    switch (edge) {
+    case Qt::TopEdge:    return QStringLiteral("top");
+    case Qt::LeftEdge:   return QStringLiteral("left");
+    case Qt::RightEdge:  return QStringLiteral("right");
+    case Qt::BottomEdge: break;
+    }
+    return QStringLiteral("bottom");
+}
+
+Qt::Alignment sideAlignment(Qt::Edge side)
+{
+    switch (side) {
+    case Qt::TopEdge:    return Qt::AlignTop | Qt::AlignHCenter;
+    case Qt::LeftEdge:   return Qt::AlignLeft | Qt::AlignVCenter;
+    case Qt::RightEdge:  return Qt::AlignRight | Qt::AlignVCenter;
+    case Qt::BottomEdge: break;
+    }
+    return Qt::AlignBottom | Qt::AlignHCenter;
+}
+
+Qt::Alignment cornerAlignment(Qt::Corner corner)
+{
+    const bool top = corner == Qt::TopLeftCorner || corner == Qt::TopRightCorner;
+    const bool left = corner == Qt::TopLeftCorner || corner == Qt::BottomLeftCorner;
+    return (top ? Qt::AlignTop : Qt::AlignBottom) | (left ? Qt::AlignLeft : Qt::AlignRight);
+}
+
+} // namespace
+
+TaskbarIcon::TaskbarIcon(QWidget *parent) : QFrame(parent) {}
+
+void TaskbarIcon::setIcon(const QIcon &icon)
+{
+    m_icon = icon;
+    update();
+}
+
+void TaskbarIcon::setIconSize(const QSize &size)
+{
+    if (size == m_size)
+        return;
+    m_size = size;
+    updateGeometry();
+    update();
+}
+
+QSize TaskbarIcon::sizeHint() const
+{
+    ensurePolished(); // the QSS box ends up in the contents margins
+    return m_size.grownBy(contentsMargins());
+}
+
+void TaskbarIcon::paintEvent(QPaintEvent *event)
+{
+    QFrame::paintEvent(event);
+    QRect rect(QPoint(), m_size);
+    rect.moveCenter(contentsRect().center());
+    QPainter painter(this);
+    m_icon.paint(&painter, rect);
+}
+
+TaskbarTitle::TaskbarTitle(QWidget *parent) : QLabel(parent)
+{
+    setTextFormat(Qt::PlainText);
+    setIndent(0); // QLabel adds one when QSS gives it a frame
+    setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
+}
+
+void TaskbarTitle::setTitle(const QString &title)
+{
+    if (title == m_title)
+        return;
+    m_title = title;
+    elide();
+}
+
+void TaskbarTitle::elide()
+{
+    const QString text = fontMetrics().elidedText(m_title, Qt::ElideRight, contentsRect().width());
+    setText(text == QChar(0x2026) ? QString() : text); // a lone ellipsis is just clutter
+}
+
+void TaskbarTitle::resizeEvent(QResizeEvent *event)
+{
+    QLabel::resizeEvent(event);
+    elide();
+}
+
+void TaskbarTitle::changeEvent(QEvent *event)
+{
+    QLabel::changeEvent(event);
+    if (event->type() == QEvent::StyleChange || event->type() == QEvent::FontChange)
+        elide();
+}
+
+TaskbarIndicator::TaskbarIndicator(QWidget *parent) : QFrame(parent)
+{
+    // Keeps the size hint out of the button's; aligned items are still placed by it.
+    setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Ignored);
+}
+
+TaskbarButton::TaskbarButton(QWidget *parent)
+    : QFrame(parent), m_layout(new QGridLayout(this)), m_icon(new TaskbarIcon(this)),
+      m_title(new TaskbarTitle(this)), m_indicator(new TaskbarIndicator(this)), m_progress(new QProgressBar(this)),
+      m_badge(new QLabel(this))
+{
+    setObjectName("taskbarButton");
+    m_icon->setObjectName("taskbarIcon");
+    m_title->setObjectName("taskbarTitle");
+    m_indicator->setObjectName("taskbarIndicator");
+    m_progress->setObjectName("taskbarProgress");
+    m_badge->setObjectName("taskbarBadge");
+    for (QWidget *child : {static_cast<QWidget *>(m_icon), static_cast<QWidget *>(m_title),
+                           static_cast<QWidget *>(m_indicator), static_cast<QWidget *>(m_progress),
+                           static_cast<QWidget *>(m_badge)})
+        child->setAttribute(Qt::WA_TransparentForMouseEvents);
+
+    // The indicator and progress bar overlay the whole button, the badge just the icon.
+    m_layout->setContentsMargins(0, 0, 0, 0);
+    m_layout->setSpacing(0);
+    m_layout->addWidget(m_icon, 0, 0);
+    m_layout->addWidget(m_title, 0, 1);
+    m_layout->addWidget(m_indicator, 0, 0, 1, 2, sideAlignment(m_indicatorSide));
+    m_layout->addWidget(m_progress, 0, 0, 1, 2, sideAlignment(m_indicatorSide));
+    m_layout->addWidget(m_badge, 0, 0, cornerAlignment(m_badgeCorner));
+    m_progress->setTextVisible(false);
+    m_progress->hide();
+    m_badge->hide();
+
+    setProperty("layout", QStringLiteral("labelled"));
+    setProperty("hover", false);
+    setProperty("pressed", false);
+    setEdge(Qt::BottomEdge);
+    setState({});
+}
+
+void TaskbarButton::setTarget(TaskbarWindow *window)
+{
+    if (window == m_target)
+        return;
+    if (m_target)
+        m_target->disconnect(this);
+    m_target = window;
+    if (m_target)
+        connect(m_target, &TaskbarWindow::changed, this, &TaskbarButton::updateTitle);
+    updateTitle();
+}
+
+void TaskbarButton::updateTitle()
+{
+    m_title->setTitle(m_target ? m_target->title() : QString());
+}
+
+void TaskbarButton::setState(const TaskbarButtonState &state)
+{
+    setProperties({
+        {"pinned", state.pinned},
+        {"running", state.running},
+        {"active", state.active},
+        {"minimized", state.minimized},
+        {"elsewhere", state.elsewhere},
+        {"urgent", state.urgent},
+        {"windows", state.windows > 1 ? QStringLiteral("many") : QString::number(state.windows)},
+    });
+    updateTitleVisible();
+}
+
+void TaskbarButton::setEdge(Qt::Edge edge)
+{
+    setProperties({{"edge", edgeName(edge)}});
+    updateTitleVisible();
+}
+
+void TaskbarButton::updateTitleVisible()
+{
+    const QString edge = property("edge").toString();
+    const bool vertical = edge == QLatin1String("left") || edge == QLatin1String("right");
+    const bool visible = property("running").toBool() && !vertical;
+    m_title->setVisible(visible);
+    m_layout->setColumnStretch(1, visible ? 1 : 0);
+    updateGeometry();
+}
+
+void TaskbarButton::setMaximumTitledWidth(int width)
+{
+    if (width == m_maximumTitledWidth)
+        return;
+    m_maximumTitledWidth = width;
+    updateGeometry();
+}
+
+QSize TaskbarButton::sizeHint() const
+{
+    QSize size = QFrame::sizeHint();
+    if (!m_title->isHidden())
+        size.setWidth(qMax(minimumSizeHint().width(), m_maximumTitledWidth));
+    return size;
+}
+
+void TaskbarButton::setIndicatorSide(Qt::Edge side)
+{
+    if (side == m_indicatorSide)
+        return;
+    m_indicatorSide = side;
+    m_layout->setAlignment(m_indicator, sideAlignment(side));
+    m_layout->setAlignment(m_progress, sideAlignment(side));
+}
+
+void TaskbarButton::setBadgeCorner(Qt::Corner corner)
+{
+    if (corner == m_badgeCorner)
+        return;
+    m_badgeCorner = corner;
+    m_layout->setAlignment(m_badge, cornerAlignment(corner));
+}
+
+void TaskbarButton::enterEvent(QEnterEvent *)
+{
+    setProperties({{"hover", true}});
+}
+
+void TaskbarButton::leaveEvent(QEvent *)
+{
+    setProperties({{"hover", false}});
+}
+
+void TaskbarButton::mousePressEvent(QMouseEvent *)
+{
+    setProperties({{"pressed", true}});
+}
+
+void TaskbarButton::mouseReleaseEvent(QMouseEvent *event)
+{
+    setProperties({{"pressed", false}});
+    if (!rect().contains(event->position().toPoint()))
+        return;
+    if (event->button() == Qt::LeftButton)
+        emit clicked();
+    else if (event->button() == Qt::MiddleButton)
+        emit middleClicked();
+    else if (event->button() == Qt::RightButton && property("running").toBool())
+        emit menuRequested();
+    else
+        event->ignore();
+}
+
+void TaskbarButton::setProperties(std::initializer_list<std::pair<const char *, QVariant>> properties)
+{
+    bool changed = false;
+    for (const auto &[name, value] : properties) {
+        if (property(name) == value)
+            continue;
+        setProperty(name, value);
+        changed = true;
+    }
+    if (changed)
+        repolish();
+}
+
+// QSS matches property selectors only when polishing, and a child's rules can
+// depend on our properties.
+void TaskbarButton::repolish()
+{
+    QList<QWidget *> widgets = findChildren<QWidget *>();
+    widgets.prepend(this);
+    for (QWidget *widget : std::as_const(widgets)) {
+        if (!widget->testAttribute(Qt::WA_WState_Polished))
+            continue; // happens when first shown
+        widget->style()->unpolish(widget);
+        widget->style()->polish(widget);
+        QEvent event(QEvent::StyleChange); // applies changed margins and padding
+        QCoreApplication::sendEvent(widget, &event);
+    }
+}

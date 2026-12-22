@@ -16,6 +16,7 @@
 namespace {
 
 const QLatin1String desktopSuffix(".desktop");
+const QLatin1String unmatchedPrefix("app:");
 
 bool isPath(const QString &key)
 {
@@ -135,7 +136,7 @@ QString TaskbarModel::keyForAppId(const QString &appId) const
     }
     if (!installed.isEmpty())
         return installed;
-    return byCommand.size() == 1 ? byCommand.first() : QStringLiteral("app:") + appId;
+    return byCommand.size() == 1 ? byCommand.first() : unmatchedPrefix + appId;
 }
 
 QStringList TaskbarModel::appKeys() const
@@ -158,6 +159,13 @@ XdgDesktopFile TaskbarModel::desktopFile(const QString &key) const
         return m_pathPins.value(key);
     const AppEntry *entry = m_apps->app(key);
     return entry ? entry->file : XdgDesktopFile();
+}
+
+QIcon TaskbarModel::icon(const QString &key) const
+{
+    if (key.startsWith(unmatchedPrefix))
+        return m_apps->iconForAppId(key.sliced(unmatchedPrefix.size()));
+    return desktopFile(key).icon(QIcon::fromTheme(QStringLiteral("application-x-executable")));
 }
 
 QString TaskbarModel::resolvePin(const QString &app) const

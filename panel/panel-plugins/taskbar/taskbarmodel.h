@@ -5,6 +5,7 @@
 
 #include <QFileSystemWatcher>
 #include <QHash>
+#include <QIcon>
 #include <QList>
 #include <QObject>
 #include <QSettings>
@@ -47,6 +48,7 @@ public:
     bool isPinned(const QString &key) const { return m_pins.contains(key); }
     // Invalid for unmatched windows and missing pins.
     XdgDesktopFile desktopFile(const QString &key) const;
+    QIcon icon(const QString &key) const;
 
     // Desktop ID or absolute .desktop path; false if there is no such app.
     bool pin(const QString &app);

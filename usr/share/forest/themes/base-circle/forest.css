@@ -30,6 +30,27 @@
     padding-right: 7px;
 }
 
+#taskbarButton {
+    border-radius: 20px;
+}
+
+#taskbarIcon {
+    margin: 0px 9px;
+}
+
+#taskbarButton[running="true"] #taskbarIcon {
+    margin: 0px 8px;
+}
+
+#taskbarTitle {
+    margin-right: 9px;
+}
+
+#taskbarIndicator {
+    border-radius: 1px;
+    margin: 0px 12px;
+}
+
 #panelPopup {
     border-radius: 20px;
 }
