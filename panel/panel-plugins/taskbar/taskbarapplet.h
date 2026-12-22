@@ -12,6 +12,7 @@
 #include <QPointer>
 #include <QWidget>
 
+class LauncherEntries;
 class QBoxLayout;
 class TaskbarButton;
 class TaskbarModel;
@@ -26,7 +27,7 @@ class TaskbarApplet : public QWidget, public PanelApplet
 
 public:
     TaskbarApplet(TaskbarModel *model, TaskbarView::Filter isHere, const PanelAppletContext &context,
-                  QWidget *parent = nullptr);
+                  QWidget *parent = nullptr, LauncherEntries *entries = nullptr);
 
     QWidget *widget() override { return this; }
     void reloadSettings() override;
@@ -63,6 +64,7 @@ private:
     int groupCenter(const QString &key) const;
 
     TaskbarModel *m_model;
+    LauncherEntries *m_entries; // may be null
     WorkspaceTracker *m_workspaces = nullptr; // host-owned
     TaskbarView *m_view;
     Qt::Edge m_edge;

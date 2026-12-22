@@ -132,6 +132,44 @@
     background: rgb(225, 160, 40);
 }
 
+#taskbarBadge {
+    min-height: 12px;
+    max-height: 12px;
+    min-width: 8px;
+    padding: 0px 2px;
+    border-radius: 6px;
+    font-size: 8pt;
+    font-weight: bold;
+    color: palette(highlighted-text);
+    background: palette(highlight);
+    qproperty-alignment: AlignCenter;
+}
+/* Beside the indicator, on the panel's edge side. */
+#taskbarProgress {
+    min-height: 3px;
+    max-height: 3px;
+    margin: 0px 4px 3px 4px;
+    border: none;
+    border-radius: 1px;
+    background: rgba(128, 128, 128, 40%);
+}
+#taskbarProgress::chunk {
+    background: palette(highlight);
+}
+#taskbarButton[edge="top"] #taskbarProgress {
+    margin: 3px 4px 0px 4px;
+}
+#taskbarButton[edge="left"] #taskbarProgress,
+#taskbarButton[edge="right"] #taskbarProgress {
+    min-width: 3px;
+    max-width: 3px;
+    min-height: 0px;
+    max-height: 16777215px;
+    margin: 4px 0px 4px 3px;
+}
+#taskbarButton[edge="right"] #taskbarProgress {
+    margin: 4px 3px 4px 0px;
+}
 #taskbarPreviewItem {
     border: 1px solid transparent;
     padding: 3px;

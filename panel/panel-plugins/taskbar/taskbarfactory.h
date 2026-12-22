@@ -3,6 +3,7 @@
 #ifndef TASKBARFACTORY_H
 #define TASKBARFACTORY_H
 
+#include "launcherentries.h"
 #include "panelpluginterface.h"
 #include "taskbarmodel.h"
 
@@ -22,6 +23,9 @@ private:
     // Outlives the applets, so a panel reload keeps the window order and MRU,
     // but not the host's tracker or app index.
     QPointer<TaskbarModel> m_model;
+    // Outlives them too: apps only report changes.
+    LauncherEntries *m_entries = nullptr;
+    int m_applets = 0; // the bus name is held while there are any
 };
 
 #endif // TASKBARFACTORY_H

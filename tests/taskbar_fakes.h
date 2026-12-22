@@ -6,12 +6,16 @@
 #include "test.h"
 
 #include <QCoreApplication>
+#include <QDBusConnection>
+#include <QDBusMessage>
 #include <QDir>
 #include <QElapsedTimer>
 #include <QFileInfo>
 #include <QPointer>
+#include <QProcess>
 #include <QSaveFile>
 #include <QStringList>
+#include <QVariantMap>
 
 #include <functional>
 
@@ -96,3 +100,46 @@ inline bool waitFor(const std::function<bool()> &condition, int timeoutMs = 5000
         QCoreApplication::processEvents(QEventLoop::AllEvents | QEventLoop::WaitForMoreEvents, 20);
     return condition();
 }
+
+// A dbus-daemon of the test's own; never the user's session bus.
+class PrivateBus
+{
+public:
+    PrivateBus()
+    {
+        m_daemon.start("dbus-daemon", {"--session", "--nofork", "--print-address=1"});
+        waitFor([this] { return m_daemon.waitForReadyRead(100) || m_daemon.canReadLine(); });
+        address = QString::fromUtf8(m_daemon.readLine().trimmed());
+        EXPECT(!address.isEmpty(), "private bus started");
+    }
+
+    ~PrivateBus()
+    {
+        for (const QString &name : std::as_const(m_names))
+            QDBusConnection::disconnectFromBus(name);
+        m_daemon.terminate();
+        m_daemon.waitForFinished();
+    }
+
+    QDBusConnection connection(const QString &name)
+    {
+        m_names << name;
+        return QDBusConnection::connectToBus(address, name);
+    }
+
+    static void disconnect(const QString &name) { QDBusConnection::disconnectFromBus(name); }
+
+    // As an app reports its launcher entry.
+    static void report(const QDBusConnection &app, const QString &uri, const QVariantMap &properties)
+    {
+        QDBusMessage signal = QDBusMessage::createSignal("/some/app", "com.canonical.Unity.LauncherEntry", "Update");
+        signal << uri << properties;
+        app.send(signal);
+    }
+
+    QString address;
+
+private:
+    QProcess m_daemon;
+    QStringList m_names;
+};

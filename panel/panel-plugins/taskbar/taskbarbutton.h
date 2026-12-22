@@ -86,6 +86,8 @@ struct TaskbarButtonState
     bool elsewhere = false;
     bool urgent = false;
     int windows = 0;
+    int count = 0;     // badge; hidden at 0
+    int progress = -1; // percent; hidden below 0
 };
 
 // All looks come from QSS: state is exposed as properties on this widget and
