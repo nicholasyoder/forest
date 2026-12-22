@@ -27,7 +27,7 @@ protected:
     }
 
 private:
-    QIcon m_icon{QStringLiteral("/usr/share/forest/pics/logo.svg")};
+    QIcon m_icon = QIcon::fromTheme(QStringLiteral("org.forest.Forest"));
 };
 
 } // namespace

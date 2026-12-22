@@ -37,6 +37,7 @@ Requires:       xdg-desktop-portal-gtk
 Requires:       dbus-tools
 Requires:       gtk-murrine-engine
 Requires:       papirus-icon-theme
+Requires:       hicolor-icon-theme
 Requires:       xdg-user-dirs
 Requires:       /usr/bin/gsettings
 Requires:       qterminal
@@ -131,6 +132,7 @@ install -pm 0644 man/*.1 %{buildroot}%{_mandir}/man1/
 %exclude %{_datadir}/forest/startforest-greeter
 %{_datadir}/wallpapers/forest/
 %{_datadir}/themes/Forest/
+%{_datadir}/icons/hicolor/scalable/apps/org.forest.Forest.svg
 %{_datadir}/polkit-1/actions/org.forest.login.policy
 %{_userunitdir}/forest-session.target
 %{_userunitdir}/xdg-desktop-portal-forest.service
