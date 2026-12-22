@@ -2,6 +2,8 @@
 add_library(taskbar-model STATIC
     launcherentries.cpp
     launcherentries.h
+    recentfiles.cpp
+    recentfiles.h
     taskbarmodel.cpp
     taskbarview.cpp
     toplevelwindow.cpp

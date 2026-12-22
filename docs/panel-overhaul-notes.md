@@ -92,7 +92,7 @@ margins itself.
   `output_enter`/`output_leave` for per-monitor filtering (with multiple
   panels). Biome already sends both.
 
-### Later stages
+### Previews, badges, drags and recent files
 
 - **Preview strip** for grouped icons: live previews of each window with a
   close button. Clicking pins it open (arrows / Enter / Delete / Esc); a click
@@ -110,16 +110,12 @@ margins itself.
 
 ### Rollout
 
-1. `taskbar` with the labelled layout, `windowlist`'s hover preview, the
-   other-workspaces setting and all QSS states, added by hand in panel settings. `windowlist` stays the default.
-2. Grouped icons layout and preview strip.
-3. Badges and progress.
-4. Drag-hover raise and recent files.
-5. **Switch-over, once tested in daily use** (needs stage 1 only): the
-   default `Panel.conf` uses `taskbar` with the default launchers pinned in it
-   and no `quicklaunch`; a settings upgrade replaces `windowlist` with
-   `taskbar` in place and carries its preview/width settings over, leaving any
-   `quicklaunch` and its launchers alone; then delete `windowlist`.
+`taskbar` is built and added by hand in Panel Settings; `windowlist` is still
+the default. **Switch-over, once tested in daily use:** the default `Panel.conf`
+uses `taskbar` with the default launchers pinned in it and no `quicklaunch`; a
+settings upgrade replaces `windowlist` with `taskbar` in place and carries its
+preview/width settings over, leaving any `quicklaunch` and its launchers alone;
+then delete `windowlist`.
 
 ### Not doing
 

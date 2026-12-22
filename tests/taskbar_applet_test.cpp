@@ -28,8 +28,11 @@
 #include <QPushButton>
 #include <QScreen>
 #include <QScrollArea>
+#include <QWindow>
 #include <QTemporaryDir>
 #include <QTest>
+#include <qpa/qplatformdrag.h>
+#include <qpa/qwindowsysteminterface.h>
 
 #include <algorithm>
 #include <memory>
@@ -91,8 +94,10 @@ struct Fixture
                        + tmp.filePath("ran-new").toUtf8() + "\n[Desktop Action private]\nName=Private\nExec=touch "
                        + tmp.filePath("ran-private").toUtf8() + '\n';
             }
-            writeEntry(tmp.filePath(QString("applications/%1.desktop").arg(id)), extra,
-                       "touch " + tmp.filePath(QString("ran-") + id).toUtf8());
+            QByteArray exec = "touch " + tmp.filePath(QString("ran-") + id).toUtf8();
+            if (id == QLatin1String("firefox"))
+                exec += " %U";
+            writeEntry(tmp.filePath(QString("applications/%1.desktop").arg(id)), extra, exec);
         }
         index = std::make_unique<AppIndex>(QStringList{tmp.filePath("applications")});
         model = std::make_unique<TaskbarModel>(index.get());
@@ -473,9 +478,14 @@ void testDrops()
         data.setUrls(urls);
         QDragEnterEvent enter(QPointF(pos), actions, &data, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(f.applet, &enter);
-        if (!enter.isAccepted())
+        QDragMoveEvent move(QPointF(pos), actions, &data, Qt::LeftButton, Qt::NoModifier);
+        QApplication::sendEvent(f.applet, &move);
+        if (!move.isAccepted()) {
+            QDragLeaveEvent leave;
+            QApplication::sendEvent(f.applet, &leave);
             return false;
-        EXPECT(enter.dropAction() == Qt::CopyAction, "never moves the file");
+        }
+        EXPECT(move.dropAction() == Qt::CopyAction, "never moves the file");
         QDropEvent event(pos, actions, &data, Qt::LeftButton, Qt::NoModifier);
         QApplication::sendEvent(f.applet, &event);
         settle();
@@ -500,6 +510,69 @@ void testDrops()
     EXPECT(f.pins().last() == "system-file-manager.desktop" && f.pins().size() == 5, "on a window: end of the pins");
     drop({"applications/firefox.desktop"}, end);
     EXPECT(f.pins().last() == "firefox.desktop" && f.pins().size() == 5, "an existing pin moves");
+}
+
+void testRecentMenu()
+{
+    Fixture f;
+    const QString data = f.tmp.path();
+    const QString first = f.tmp.filePath("docs/a & b.txt");
+    const QString second = f.tmp.filePath("work/notes.txt");
+    const QString third = f.tmp.filePath("home/notes.txt");
+    for (const QString &path : {first, second, third})
+        writeFile(path);
+    f.model->pin("firefox.desktop");
+    f.model->pin("utilities-terminal.desktop");
+    const auto window = f.open("firefox");
+    const auto other = f.open("mystery");
+    const auto openMenu = [&](int button) {
+        QTest::mouseClick(f.buttons().at(button), Qt::RightButton);
+        return qobject_cast<QMenu *>(QApplication::activePopupWidget());
+    };
+    const auto recent = [](const QMenu *menu) -> QMenu * {
+        for (const QAction *action : menu->actions()) {
+            if (action->text() == "Recent files")
+                return action->menu();
+        }
+        return nullptr;
+    };
+    QMenu *menu = openMenu(0);
+    EXPECT(!recent(menu), "no submenu without the file");
+    menu->close();
+
+    writeFile(data + "/recently-used.xbel",
+              xbel(bookmark(href(first), 3, "firefox", "'firefox %u'")
+                   + bookmark(href(second), 2, "firefox", "'firefox %u'")
+                   + bookmark(href(third), 1, "firefox", "'firefox %u'")
+                   + bookmark(href(third), 4, "utilities-terminal", "'x %u'")));
+    menu = openMenu(0);
+    EXPECT(texts(menu).mid(0, 4) == QStringList({"New && Blank", "Private", "Recent files", "-"}),
+           "beside the desktop actions");
+    EXPECT(texts(recent(menu)) == QStringList({"a && b.txt", "notes.txt — work", "notes.txt — home"}),
+           "escaped, newest first, same names told apart");
+    QFile::remove(first); // so that touching it shows it was passed
+    recent(menu)->actions().at(0)->trigger();
+    menu->close();
+    EXPECT(f.ran("firefox"), "launches the app");
+    EXPECT(waitFor([&] { return QFile::exists(first); }), "with the file");
+
+    menu = openMenu(2);
+    EXPECT(!recent(menu), "none for an unmatched window");
+    menu->close();
+
+    QMenu panelMenu;
+    panelMenu.addAction("Panel Settings");
+    f.applet->populateContextMenu(&panelMenu, f.buttons().at(1));
+    EXPECT(texts(&panelMenu) == QStringList({"Panel Settings", "-", "Unpin from Taskbar"}),
+           "an app that takes no files has none");
+
+    window->close();
+    settle();
+    QMenu firefox;
+    firefox.addAction("Panel Settings");
+    f.applet->populateContextMenu(&firefox, f.buttons().at(0));
+    f.applet->populateContextMenu(&firefox, f.buttons().at(0));
+    EXPECT(recent(&firefox) && firefox.findChildren<QMenu *>().size() == 1, "in the panel's menu, one submenu");
 }
 
 void mouse(QEvent::Type type, TaskbarButton *button, QPoint appletPos, Qt::MouseButton changed, Qt::MouseButtons held)
@@ -811,6 +884,118 @@ void key(Qt::Key key)
 void clickPreviewClose(int index)
 {
     QTest::mouseClick(previewItems().at(index)->findChild<QPushButton *>("taskbarPreviewClose"), Qt::LeftButton);
+}
+
+// A drag as the platform plugin delivers it, over the applet's window.
+struct Drag
+{
+    Fixture &f;
+    QMimeData data;
+    Qt::DropActions actions = Qt::CopyAction | Qt::MoveAction;
+
+    explicit Drag(Fixture &f, const QString &url = "file:///tmp/text.txt") : f(f) { data.setUrls({QUrl(url)}); }
+
+    // Over a point in the applet's coordinates; what the source is told.
+    QPlatformDragQtResponse move(QPoint pos)
+    {
+        return QWindowSystemInterface::handleDrag(f.shell.windowHandle(), &data,
+                                                  f.applet->mapTo(&f.shell, pos), actions, Qt::LeftButton, {});
+    }
+    QPlatformDragQtResponse over(int button, QPoint offset = {})
+    {
+        return move(f.buttons().at(button)->geometry().center() + offset);
+    }
+    void leave()
+    {
+        QWindowSystemInterface::handleDrag(f.shell.windowHandle(), nullptr, {}, Qt::IgnoreAction, Qt::NoButton, {});
+    }
+    bool drop(int button)
+    {
+        const QPoint pos = f.applet->mapTo(&f.shell, f.buttons().at(button)->geometry().center());
+        return QWindowSystemInterface::handleDrop(f.shell.windowHandle(), &data, pos, actions, Qt::NoButton, {})
+            .isAccepted();
+    }
+};
+
+void testDragHover()
+{
+    Fixture f;
+    f.model->pin("utilities-terminal.desktop");
+    const auto one = f.open("firefox", "one");
+    auto two = f.open("mystery", "two");
+    // Buttons: the idle pin, one, two.
+    {
+        Drag drag(f);
+        EXPECT(!drag.over(1).isAccepted(), "a file is refused");
+        QTest::qWait(350);
+        EXPECT(!drag.over(1, {3, 0}).isAccepted(), "still refused on later moves");
+        EXPECT(one->calls.isEmpty(), "not at once");
+        QTest::qWait(350);
+        EXPECT(one->calls == QStringList{"activate"}, "resting raises; moves within don't restart");
+        drag.over(1, {-3, 0});
+        QTest::qWait(750);
+        EXPECT(one->calls.size() == 1, "once per visit");
+
+        drag.over(2);
+        QTest::qWait(400);
+        drag.over(1);
+        QTest::qWait(400);
+        EXPECT(one->calls.size() == 1 && two->calls.isEmpty(), "another button restarts the timer");
+        QTest::qWait(350);
+        EXPECT(one->calls.size() == 2 && two->calls.isEmpty(), "and raises only that one");
+
+        drag.over(2);
+        drag.leave();
+        QTest::qWait(750);
+        EXPECT(two->calls.isEmpty(), "leaving cancels");
+
+        drag.over(2);
+        EXPECT(!drag.drop(2), "a drop that comes anyway is refused");
+        QTest::qWait(750);
+        EXPECT(two->calls.isEmpty() && f.pins().size() == 1, "dropping cancels");
+        drag.leave();
+
+        drag.over(0);
+        QTest::qWait(750);
+        EXPECT(one->calls.size() == 2 && two->calls.isEmpty() && !f.ran("utilities-terminal") , "idle pin does nothing");
+
+        drag.over(2);
+        two->close();
+        two.reset();
+        settle();
+        QTest::qWait(750); // must not touch the gone button or window
+        drag.leave();
+    }
+    {
+        Drag drag(f);
+        drag.data.clear();
+        drag.data.setText("some text");
+        drag.actions = Qt::CopyAction;
+        EXPECT(!drag.over(1).isAccepted(), "text is refused too");
+        QTest::qWait(750);
+        EXPECT(one->calls.size() == 3, "and raises");
+        drag.leave();
+    }
+    {
+        Drag drag(f, "file://" + f.tmp.filePath("applications/libreoffice-writer.desktop"));
+        const auto response = drag.over(1);
+        EXPECT(response.isAccepted() && response.acceptedAction() == Qt::CopyAction, ".desktop accepted");
+        QTest::qWait(750);
+        EXPECT(one->calls.size() == 3, ".desktop drags don't raise");
+        EXPECT(drag.over(0).isAccepted(), "accepted on later moves");
+        EXPECT(drag.drop(0) && f.pins().size() == 2, "and pins on drop");
+    }
+    const auto three = f.open("firefox", "three");
+    f.configure(taskbarconfig::grouped, true);
+    three->setActivated(true);
+    three->setActivated(false);
+    one->calls.clear();
+    Drag drag(f);
+    drag.over(f.shown().indexOf("firefox:three"));
+    QTest::qWait(750);
+    drag.leave();
+    EXPECT(three->calls == QStringList{"activate"} && one->calls.isEmpty() && !previewPopup(),
+           "grouped: the most recently used window, without the preview");
 }
 
 void testGroupedLayout()
@@ -1715,6 +1900,8 @@ int main(int argc, char **argv)
     testMenu();
     testPanelMenu();
     testDrops();
+    testDragHover();
+    testRecentMenu();
     testReordering();
     testPreview();
     testGroupedLayout();

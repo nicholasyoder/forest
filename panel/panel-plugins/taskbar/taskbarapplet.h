@@ -4,12 +4,14 @@
 #define TASKBARAPPLET_H
 
 #include "panelpluginterface.h"
+#include "recentfiles.h"
 #include "taskbarview.h"
 #include "taskbarwindow.h"
 
 #include <QList>
 #include <QMenu>
 #include <QPointer>
+#include <QTimer>
 #include <QWidget>
 
 class LauncherEntries;
@@ -42,6 +44,8 @@ public:
 
 protected:
     void dragEnterEvent(QDragEnterEvent *event) override;
+    void dragMoveEvent(QDragMoveEvent *event) override;
+    void dragLeaveEvent(QDragLeaveEvent *event) override;
     void dropEvent(QDropEvent *event) override;
 
 private:
@@ -53,9 +57,14 @@ private:
     void launch(TaskbarButton *button);
     void showWindowMenu(TaskbarButton *button);
     TaskbarButton *buttonFor(QWidget *target) const;
-    // The app's own [Desktop Action]s, owned by menu but not added yet.
-    QList<QAction *> desktopActions(const QString &key, QMenu *menu);
+    // The app's [Desktop Action]s and recent files, owned by menu but not added yet.
+    QList<QAction *> appActions(const QString &key, QMenu *menu);
+    // Null if there are none.
+    QMenu *recentMenu(const XdgDesktopFile &app, QMenu *menu);
     void addPinAction(QMenu *menu, const QString &key);
+
+    // Activates the button's window once a drag has rested on it.
+    void hoverDrag(TaskbarButton *button);
 
     void drag(TaskbarButton *button, const QPoint &pos);
     void endDrag(bool save);
@@ -76,6 +85,12 @@ private:
     TaskbarButton *m_dragged = nullptr;
     TaskbarPreview *m_preview;
 
+    bool m_dragPins = false; // the drag over us is pinnable .desktop files
+    QTimer m_raiseTimer;
+    TaskbarButton *m_raiseButton = nullptr; // under the drag
+
+    RecentFiles m_recent;
+    QPointer<QMenu> m_recentMenu;
     QMenu m_menu;
     QMenu m_workspaceMenu;
     QPointer<TaskbarButton> m_menuButton;

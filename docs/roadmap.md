@@ -14,16 +14,10 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 
 ## 0.16.0 — panel overhaul, WM hotkeys & service tests (with Biome 0.8.0)
 
-- **Combined taskbar** (#55,
-  [design notes](panel-overhaul-notes.md#combined-taskbar)). New `taskbar`
-  applet merging pinned launchers with open windows: labelled buttons by
-  default, grouped icons as a setting, every state themeable from QSS. Built
-  alongside `windowlist`, which it replaces (including in the default config)
-  once tested; `quicklaunch` stays. One session and PR per step, in order,
-  except that the switch-over can happen any time:
-  - **Drag-hover raise & recent files.**
-  - **Switch-over.** After daily use: new default `Panel.conf`, settings
-    upgrade from `windowlist`, then delete `windowlist`.
+- **Combined taskbar: switch-over** (#55,
+  [design notes](panel-overhaul-notes.md#rollout)). After daily use of the
+  `taskbar` applet: new default `Panel.conf`, settings upgrade from
+  `windowlist`, then delete `windowlist`.
 - **Multiple panels (#53), vertical/multi-edge panels & panel tooltips**
   ([design notes](panel-overhaul-notes.md#multi-edge-panels-and-tooltips)).
   Simultaneous panels on any edge, vertical clock & indicator layout, and a
