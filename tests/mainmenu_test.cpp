@@ -211,7 +211,8 @@ void applyRepoTheme(const QString &theme)
 // Drives the real applet. MAINMENU_SCREENSHOT_DIR saves what it looks like.
 void testApplet(const QString &root)
 {
-    for (const char *name : {"Alpha", "Beta", "Gamma"})
+    // Installed settings pages are searched too, so "Gyzmo" must not match any of their keywords.
+    for (const char *name : {"Alpha", "Beta", "Gyzmo"})
         writeApp(root + "/data/applications/" + QByteArray(name).toLower() + ".desktop", name, "Categories=Utility;\n");
     writeApp(root + "/data/applications/draw.desktop", "Draw", "Categories=Graphics;\n");
     writeApp(root + "/data/applications/draw-flatpak.desktop", "Draw", "Categories=Graphics;\nX-Flatpak=org.Draw\n");
@@ -261,7 +262,7 @@ void testApplet(const QString &root)
             menu->grab().save(dir + '/' + name + ".png");
     };
 
-    EXPECT(shown() == QStringList({"Alpha", "Beta", "Draw", "Draw", "Gamma"}), "everything listed");
+    EXPECT(shown() == QStringList({"Alpha", "Beta", "Draw", "Draw", "Gyzmo"}), "everything listed");
     EXPECT(highlighted(results) == -1 && highlighted(categories) == -1, "nothing highlighted at first");
     press(searchBox, Qt::Key_Down);
     EXPECT(highlighted(categories) == 0, "Down starts in the categories");
@@ -273,9 +274,9 @@ void testApplet(const QString &root)
     press(searchBox, Qt::Key_Left);
     EXPECT(highlighted(categories) == 0 && highlighted(results) == -1, "Left goes back");
 
-    for (const QChar c : QStringLiteral("ga"))
+    for (const QChar c : QStringLiteral("gy"))
         press(searchBox, c.toUpper().unicode(), c);
-    EXPECT(searchBox->text() == "ga" && shown() == QStringList{"Gamma"} && highlighted(results) == 0, "typing searches");
+    EXPECT(searchBox->text() == "gy" && shown() == QStringList{"Gyzmo"} && highlighted(results) == 0, "typing searches");
     press(searchBox, Qt::Key_Left);
     EXPECT(searchBox->cursorPosition() == 1, "Left moves the text cursor while searching");
     searchBox->setText("dr");
