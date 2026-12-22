@@ -14,6 +14,9 @@ namespace taskbarconfig {
 constexpr char showelsewhere[] = "showelsewhere";
 constexpr bool showelsewhere_default = false;
 
+constexpr char maxbuttonsize[] = "maxbuttonsize"; // labelled buttons, px
+constexpr int maxbuttonsize_default = 170;
+
 // Desktop IDs for installed apps, absolute paths for other .desktop files.
 inline QStringList readPins(QSettings &settings)
 {

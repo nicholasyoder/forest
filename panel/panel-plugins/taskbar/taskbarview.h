@@ -67,6 +67,8 @@ signals:
     void groupMoved(int from, int to);
     // Anything in the group but its key. Titles aren't tracked here.
     void groupChanged(int index);
+    // Once after all of the above, with the final groups().
+    void updated();
 
 private:
     QList<TaskbarGroup> buildGroups() const;

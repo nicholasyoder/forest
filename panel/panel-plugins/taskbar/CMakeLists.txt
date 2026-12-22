@@ -1,4 +1,4 @@
-# Separate from the applet module so the tests can link it.
+# Libraries separate from the applet module, so the tests can link them.
 add_library(taskbar-model STATIC
     taskbarmodel.cpp
     taskbarview.cpp
@@ -12,3 +12,20 @@ add_library(taskbar-model STATIC
 set_target_properties(taskbar-model PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(taskbar-model PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(taskbar-model PUBLIC toplevels appindex Qt6::Core)
+
+add_library(taskbar-widgets STATIC
+    taskbarapplet.cpp
+    taskbarbutton.cpp
+    taskbarapplet.h
+    taskbarbutton.h
+)
+set_target_properties(taskbar-widgets PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(taskbar-widgets PUBLIC taskbar-model panel-library Qt6::Widgets)
+
+forest_add_panel_applet(taskbar
+    SOURCES
+        taskbarfactory.cpp
+        taskbarfactory.h
+    LIBS
+        taskbar-widgets
+)

@@ -152,6 +152,9 @@ QList<TaskbarGroup> TaskbarView::buildGroups() const
 
 void TaskbarView::applyGroups(const QList<TaskbarGroup> &next)
 {
+    if (m_groups == next)
+        return;
+
     QHash<QString, TaskbarGroup> byKey;
     for (const TaskbarGroup &group : next)
         byKey.insert(group.key, group);
@@ -188,6 +191,7 @@ void TaskbarView::applyGroups(const QList<TaskbarGroup> &next)
         if (index >= 0)
             emit groupChanged(index);
     }
+    emit updated();
 }
 
 int TaskbarView::indexOf(const QString &key) const

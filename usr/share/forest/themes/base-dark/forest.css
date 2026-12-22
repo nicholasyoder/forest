@@ -1,3 +1,7 @@
+#taskbarButton[running="true"][active="false"][urgent="false"] #taskbarIndicator {
+    background: palette(light);
+}
+
 #panelDeskButton[active="true"] {
     background: rgba(255,255,255, 10%);
 }

@@ -47,6 +47,76 @@
     qproperty-iconSize: 22px 22px;
 }
 
+/* Hover and pressed are properties here, so they can be used for the child widgets too. */
+#taskbarButton {
+    border: 1px solid transparent;
+    qproperty-iconSize: 22px 22px;
+    qproperty-indicatorSide: BottomEdge;
+    qproperty-badgeCorner: TopRightCorner;
+}
+
+#taskbarButton[running="true"] {
+    margin-right: 3px;
+}
+
+#taskbarButton[edge="top"] {
+    qproperty-indicatorSide: TopEdge;
+}
+
+#taskbarButton[edge="left"] {
+    qproperty-indicatorSide: LeftEdge;
+}
+
+#taskbarButton[edge="right"] {
+    qproperty-indicatorSide: RightEdge;
+}
+
+/* Also sets the width of an icon-only button. */
+#taskbarIcon {
+    margin: 0px 3px;
+}
+
+#taskbarTitle {
+    color: palette(text);
+    margin-right: 3px;
+}
+
+/* As long as the button, unless given a maximum. The thickness has to be set. */
+#taskbarIndicator {
+    min-height: 2px;
+    max-height: 2px;
+    margin: 0px 2px;
+}
+
+#taskbarButton[running="false"] #taskbarIndicator {
+    max-width: 16px;
+}
+
+#taskbarButton[edge="left"] #taskbarIndicator,
+#taskbarButton[edge="right"] #taskbarIndicator {
+    min-width: 2px;
+    max-width: 2px;
+    min-height: 16px;
+    max-height: 16px;
+    margin: 2px 0px;
+}
+
+#taskbarButton[running="true"] #taskbarIndicator {
+    background: palette(mid);
+}
+
+#taskbarButton[elsewhere="true"] #taskbarIndicator {
+    background: palette(placeholder-text);
+}
+
+#taskbarButton[active="true"] #taskbarIndicator {
+    background: palette(highlight);
+}
+
+#taskbarButton[urgent="true"] #taskbarIndicator {
+    background: rgb(225, 160, 40);
+}
+
 #panelDeskButton {
     min-width: 20px;
     max-width: 20px;
