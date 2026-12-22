@@ -20,10 +20,7 @@ rather than turning this file into a spec. Small fixes don't need a doc.
   default, grouped icons as a setting, every state themeable from QSS. Built
   alongside `windowlist`, which it replaces (including in the default config)
   once tested; `quicklaunch` stays. One session and PR per step, in order,
-  except that the switch-over only needs the first three:
-  - **Model.** Shared pins + windows model keyed by app, with per-panel
-    filtered views, MRU tracking, `Taskbar.conf` pins, and `parent` in
-    `library/toplevels`. Unit tests, no UI.
+  except that the switch-over only needs the first two:
   - **Labelled applet.** `taskbar` plugin with the button widgets, all QSS
     state properties and base theme styles, click/middle-click behaviour,
     window context menu, and shrinking when full. Added by hand in panel

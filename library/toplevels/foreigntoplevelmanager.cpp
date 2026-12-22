@@ -6,7 +6,7 @@
 #include "waylandutil.h"
 
 ForeignToplevelManager::ForeignToplevelManager(QObject *parent)
-    : QWaylandClientExtensionTemplate<ForeignToplevelManager>(1){
+    : QWaylandClientExtensionTemplate<ForeignToplevelManager>(3){
     setParent(parent);
 }
 

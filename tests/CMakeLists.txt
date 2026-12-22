@@ -58,6 +58,12 @@ add_dependencies(mainmenu_test mainmenu)
 add_test(NAME unit.mainmenu COMMAND mainmenu_test)
 set_tests_properties(unit.mainmenu PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
 
+add_executable(taskbar_test taskbar_test.cpp)
+target_include_directories(taskbar_test PRIVATE ${CMAKE_SOURCE_DIR})
+target_link_libraries(taskbar_test PRIVATE taskbar-model Qt6::Core)
+add_test(NAME unit.taskbar COMMAND taskbar_test)
+set_tests_properties(unit.taskbar PROPERTIES TIMEOUT 60)
+
 add_executable(record_lists_test record_lists_test.cpp)
 target_include_directories(record_lists_test PRIVATE ${CMAKE_SOURCE_DIR})
 target_link_libraries(record_lists_test PRIVATE hotkeyconfig sessionconfig Qt6::Core)
