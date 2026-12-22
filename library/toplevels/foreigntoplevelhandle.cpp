@@ -65,6 +65,11 @@ void ForeignToplevelHandle::zwlr_foreign_toplevel_handle_v1_state(wl_array *stat
     }
 }
 
+void ForeignToplevelHandle::zwlr_foreign_toplevel_handle_v1_parent(struct ::zwlr_foreign_toplevel_handle_v1 *parent){
+    // fromObject() doesn't accept null.
+    m_parentToplevel = parent ? static_cast<ForeignToplevelHandle *>(fromObject(parent)) : nullptr;
+}
+
 void ForeignToplevelHandle::zwlr_foreign_toplevel_handle_v1_done(){
     m_ready = true;
     emit changed(this);

@@ -1,0 +1,47 @@
+// SPDX-License-Identifier: LGPL-3.0-or-later
+
+#ifndef TASKBARCONFIG_H
+#define TASKBARCONFIG_H
+
+#include <QSettings>
+#include <QString>
+#include <QStringList>
+
+// QSettings("Forest", "Taskbar") keys and defaults, shared by every taskbar instance.
+namespace taskbarconfig {
+
+// Show windows on other workspaces on pinned apps, instead of ignoring them.
+constexpr char showelsewhere[] = "showelsewhere";
+constexpr bool showelsewhere_default = false;
+
+// Desktop IDs for installed apps, absolute paths for other .desktop files.
+inline QStringList readPins(QSettings &settings)
+{
+    QStringList pins;
+    const int count = settings.beginReadArray(QStringLiteral("pins"));
+    pins.reserve(count);
+    for (int i = 0; i < count; ++i) {
+        settings.setArrayIndex(i);
+        const QString app = settings.value(QStringLiteral("app")).toString();
+        if (!app.isEmpty())
+            pins.append(app);
+    }
+    settings.endArray();
+    pins.removeDuplicates();
+    return pins;
+}
+
+inline void writePins(QSettings &settings, const QStringList &pins)
+{
+    settings.remove(QStringLiteral("pins"));
+    settings.beginWriteArray(QStringLiteral("pins"), pins.size());
+    for (int i = 0; i < pins.size(); ++i) {
+        settings.setArrayIndex(i);
+        settings.setValue(QStringLiteral("app"), pins.at(i));
+    }
+    settings.endArray();
+}
+
+} // namespace taskbarconfig
+
+#endif // TASKBARCONFIG_H

@@ -10,7 +10,7 @@
 #include "extforeigntoplevelhandle.h"
 #include "qwayland-wlr-foreign-toplevel-management-unstable-v1.h"
 
-// Caches title/app_id/state and emits changed() on each `done`.
+// Caches title/app_id/state/parent and emits changed() on each `done`.
 class ForeignToplevelHandle : public QObject, public QtWayland::zwlr_foreign_toplevel_handle_v1{
     Q_OBJECT
 
@@ -23,6 +23,8 @@ public:
     bool isMaximized() const{return m_maximized;}
     bool isMinimized() const{return m_minimized;}
     bool isActivated() const{return m_activated;}
+    // Null for a window without a parent, or once the parent is gone.
+    ForeignToplevelHandle *parentToplevel() const{return m_parentToplevel;}
     // True once the compositor has sent the initial `done` with title/app_id.
     bool isReady() const{return m_ready;}
 
@@ -50,6 +52,7 @@ protected:
     void zwlr_foreign_toplevel_handle_v1_title(const QString &title) override;
     void zwlr_foreign_toplevel_handle_v1_app_id(const QString &app_id) override;
     void zwlr_foreign_toplevel_handle_v1_state(wl_array *state) override;
+    void zwlr_foreign_toplevel_handle_v1_parent(struct ::zwlr_foreign_toplevel_handle_v1 *parent) override;
     void zwlr_foreign_toplevel_handle_v1_done() override;
     void zwlr_foreign_toplevel_handle_v1_closed() override;
 
@@ -58,6 +61,7 @@ private:
     QString m_appId;
     QString m_identifier;
     QPointer<ExtForeignToplevelHandle> m_extHandle;
+    QPointer<ForeignToplevelHandle> m_parentToplevel;
     bool m_maximized = false;
     bool m_minimized = false;
     bool m_activated = false;
