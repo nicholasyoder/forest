@@ -6,12 +6,9 @@
     border-radius: 3px;
 }
 
-#taskbarButton {
+#taskbarFace,
+#taskbarStack {
     border-radius: 3px;
-}
-
-#taskbarIndicator {
-    border-radius: 1px;
 }
 
 #taskbarPreviewItem,

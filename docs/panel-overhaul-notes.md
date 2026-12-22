@@ -51,24 +51,26 @@ want launchers without a taskbar.
 ### Styling
 
 Every visual state must be themeable from QSS. C++ builds the widget structure
-and exposes state; it never paints indicators or picks colours, sizes or
+and exposes state; it never paints state or picks colours, sizes or
 margins itself.
 
 - **Real child widgets, not `paintEvent` drawing:** `#taskbarButton` contains
-  `#taskbarIcon`, `#taskbarTitle`, `#taskbarIndicator`, `#taskbarBadge` and
-  `#taskbarProgress`, each a plain widget with the full QSS box model. The
-  preview strip and its items are named the same way.
+  `#taskbarFace` (the button's card, with the border and fill that show its
+  state), `#taskbarStack` (a second card behind it for several windows),
+  `#taskbarIcon`, `#taskbarTitle`, `#taskbarBadge` and `#taskbarProgress`, each
+  a plain widget with the full QSS box model. The preview strip and its items
+  are named the same way.
 - **State as dynamic properties on `#taskbarButton`:** `layout`
   (`labelled`/`grouped`), `pinned`, `running`, `active`, `minimized`,
   `elsewhere`, `urgent`, `windows` (`0`/`1`/`many`) and `edge` (panel edge).
   Always set them, even where the base theme ignores them, so themes can use
   any of them.
-- **Placement QSS can't express** (which side the indicator sits on, badge
+- **Placement QSS can't express** (which side the progress bar is on, badge
   corner, icon size) goes through `Q_PROPERTY`s settable with `qproperty-*`.
 - **Gotchas:** property selectors only match at polish time, so repolish the
   button *and its children* when a property changes, and only when it actually
   changed. Qt doesn't match pseudo-states on ancestors
-  (`#taskbarButton:hover #taskbarIndicator`), so expose hover/pressed as
+  (`#taskbarButton:hover #taskbarFace`), so expose hover/pressed as
   properties too.
 - Defaults go in `base/forest.css`, with variants overriding as usual.
 
@@ -137,7 +139,7 @@ then delete `windowlist`.
   and indicators remain legible; flip `GeometryManager` to
   `AnchorTop | AnchorBottom | AnchorLeft/Right`, `setFixedWidth(thickness)`,
   and a vertical 1 px auto-hide input-region mask; by default the theme puts
-  taskbar indicators on the screen-edge side and badges away from it; stack
+  taskbar progress bars on the screen-edge side and badges away from it; stack
   vertical clock time, AM/PM, and compact date (`dd/MM`) on separate lines.
 - **Shared `PanelTooltip` (`panel-library`):** Replace bare
   `QWidget::setToolTip()` calls across applets with a single QSS-styled

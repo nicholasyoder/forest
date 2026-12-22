@@ -254,16 +254,18 @@ void testLayout()
 
 void testState()
 {
-    qApp->setStyleSheet("#taskbarButton { background: #101010; qproperty-indicatorSide: BottomEdge; }"
+    qApp->setStyleSheet("#taskbarButton { background: #101010; qproperty-progressSide: BottomEdge; }"
                         "#taskbarButton[active=\"true\"] { background: #202020; padding-left: 10px; }"
                         "#taskbarButton[minimized=\"true\"] { background: #303030; }"
-                        "#taskbarButton[edge=\"top\"] { qproperty-indicatorSide: TopEdge; }"
+                        "#taskbarButton[edge=\"top\"] { qproperty-progressSide: TopEdge; }"
                         "#taskbarButton[windows=\"0\"] { qproperty-iconSize: 30px 20px;"
                         "                                qproperty-badgeCorner: BottomLeftCorner; }"
-                        "#taskbarIndicator { min-height: 4px; max-height: 4px; background: #404040; }"
-                        "#taskbarButton[active=\"true\"] #taskbarIndicator { background: #505050; }"
-                        "#taskbarButton[hover=\"true\"] #taskbarIndicator { background: #606060; }"
-                        "#taskbarButton[pressed=\"true\"] #taskbarIndicator { background: #707070; }");
+                        "#taskbarProgress { min-height: 4px; max-height: 4px; }"
+                        "#taskbarFace { margin: 6px; background: #404040; }"
+                        "#taskbarButton[windows=\"many\"] #taskbarStack { background: #808080; }"
+                        "#taskbarButton[active=\"true\"] #taskbarFace { background: #505050; }"
+                        "#taskbarButton[hover=\"true\"] #taskbarFace { background: #606060; }"
+                        "#taskbarButton[pressed=\"true\"] #taskbarFace { background: #707070; }");
     Fixture f;
     f.model->pin("firefox.desktop");
     TaskbarButton *button = f.buttons().at(0);
@@ -275,32 +277,32 @@ void testState()
                && prop(button, "edge") == "bottom", "pin state");
     EXPECT(button->iconSize() == QSize(30, 20) && button->badgeCorner() == Qt::BottomLeftCorner, "qproperty placement");
 
-    auto *indicator = button->findChild<QWidget *>("taskbarIndicator");
-    const auto indicatorColor = [&] {
+    auto *face = button->findChild<QWidget *>("taskbarFace");
+    const auto faceColor = [&] {
         settle();
-        return colorAt(button, indicator->geometry().center());
+        return colorAt(button, face->geometry().bottomRight() - QPoint(8, 8));
     };
     const auto background = [&] {
         settle();
-        return colorAt(button, button->rect().topRight() - QPoint(2, -button->height() / 4));
+        return colorAt(button, button->rect().topRight() - QPoint(2, -2));
     };
-    EXPECT(indicatorColor() == QColor("#404040") && background() == QColor("#101010"), "initial rules");
+    EXPECT(faceColor() == QColor("#404040") && background() == QColor("#101010"), "initial rules");
     const auto window = f.open("firefox");
     EXPECT(prop(button, "running") == "true" && prop(button, "windows") == "1", "running");
     auto *icon = button->findChild<QWidget *>("taskbarIcon");
     const int iconX = icon->x();
     window->setActivated(true);
     EXPECT(prop(button, "active") == "true" && background() == QColor("#202020"), "active rule");
-    EXPECT(indicatorColor() == QColor("#505050"), "child follows the button's state");
+    EXPECT(faceColor() == QColor("#505050"), "child follows the button's state");
     EXPECT(icon->x() == iconX + 10, "box model follows the state");
     hover(button, true);
-    EXPECT(prop(button, "hover") == "true" && indicatorColor() == QColor("#606060"), "hover");
+    EXPECT(prop(button, "hover") == "true" && faceColor() == QColor("#606060"), "hover");
     QTest::mousePress(button, Qt::LeftButton);
-    EXPECT(prop(button, "pressed") == "true" && indicatorColor() == QColor("#707070"), "pressed");
+    EXPECT(prop(button, "pressed") == "true" && faceColor() == QColor("#707070"), "pressed");
     QTest::mouseRelease(button, Qt::LeftButton, {}, QPoint(-5, -5));
     EXPECT(prop(button, "pressed") == "false" && window->calls.isEmpty(), "released outside: no click");
     hover(button, false);
-    EXPECT(indicatorColor() == QColor("#505050"), "hover ends");
+    EXPECT(faceColor() == QColor("#505050"), "hover ends");
     window->setActivated(false);
     window->setMinimized(true);
     EXPECT(prop(button, "minimized") == "true" && background() == QColor("#303030"), "minimized rule");
@@ -322,15 +324,24 @@ void testState()
     f.applet->onPanelEdgeChanged(Qt::BottomEdge, Qt::Horizontal);
     EXPECT(counter.count == 0, "no repolish without a change");
 
-    EXPECT(indicator->geometry().bottom() == button->contentsRect().bottom()
-               && indicator->width() == button->contentsRect().width(), "indicator along the bottom");
+    auto *bar = button->findChild<QWidget *>("taskbarProgress");
+    TaskbarButtonState state;
+    state.progress = 50;
+    state.windows = 2;
+    button->setState(state);
+    settle();
+    EXPECT(face->geometry() == button->contentsRect() && colorAt(button, button->contentsRect().bottomRight() - QPoint(2, 10))
+               == QColor("#808080") && faceColor() == QColor("#404040"), "second card behind the first");
+    EXPECT(bar->geometry().bottom() == button->contentsRect().bottom()
+               && bar->width() == button->contentsRect().width(), "progress along the bottom");
+    counter.count = 0;
     f.applet->onPanelEdgeChanged(Qt::TopEdge, Qt::Horizontal);
     settle();
     EXPECT(counter.count == 1 && prop(button, "edge") == "top"
-               && indicator->geometry().top() == button->contentsRect().top(), "indicator follows the edge");
+               && bar->geometry().top() == button->contentsRect().top(), "progress follows the edge");
+    button->setState({});
     f.applet->onPanelEdgeChanged(Qt::LeftEdge, Qt::Vertical);
     settle();
-    EXPECT(indicator->height() == 4 && indicator->geometry().top() > 0, "indicator centred on its side");
     EXPECT(prop(button, "edge") == "left" && button->findChild<QWidget *>("taskbarTitle")->isHidden(),
            "no titles on a vertical panel");
     EXPECT(button->findChild<QWidget *>("taskbarBadge")->isHidden()
@@ -1501,13 +1512,12 @@ void testThemes()
         buttons.at(6)->setState(state);
         settle();
 
-        EXPECT(buttons.at(0)->size() == quick->size(), qPrintable(theme + ": pin sized like quicklaunch"));
+        const int gap = 3; // after every labelled button, open or not
+        EXPECT(buttons.at(0)->size() == quick->size() + QSize(gap, 0), qPrintable(theme + ": pin sized like quicklaunch"));
+        EXPECT(buttons.at(0)->contentsMargins().right() == buttons.at(2)->contentsMargins().right(),
+               qPrintable(theme + ": same gap after pins and windows"));
         EXPECT(buttons.at(4)->height() == idle->height(), qPrintable(theme + ": window button as tall as windowlist's"));
         EXPECT(buttons.at(2)->size() == active->size(), qPrintable(theme + ": active button sized like windowlist's"));
-        const QPoint corner(taskbarconfig::maxbuttonsize_default - 25, 6);
-        EXPECT(colorAt(&reference, active->mapTo(&reference, corner))
-                   == colorAt(f.panel, buttons.at(2)->mapTo(f.panel, corner)), qPrintable(theme + ": active background matches"));
-
         const auto shoot = [&](const QString &what, QWidget *widget) {
             if (!screenshotDir().isEmpty())
                 widget->grab().save(screenshotDir() + '/' + theme + '-' + what + ".png");
@@ -1590,6 +1600,13 @@ void testGroupedThemes()
         const int width = f.buttons().at(0)->width();
         for (TaskbarButton *b : f.buttons())
             EXPECT(b->width() == width, qPrintable(theme + ": fixed width"));
+        const auto rightEdge = [&](TaskbarButton *b, const char *card) {
+            QWidget *w = b->findChild<QWidget *>(card);
+            return colorAt(b, QPoint(w->geometry().right(), b->height() / 2));
+        };
+        EXPECT(rightEdge(button, "taskbarStack") == rightEdge(f.buttons().at(3), "taskbarFace")
+                   && rightEdge(button, "taskbarStack") != rightEdge(f.buttons().at(0), "taskbarFace"),
+               qPrintable(theme + ": second card shows for several windows"));
         shoot("grouped-idle", f.panel);
         shells[0]->setActivated(true);
         hover(f.buttons().at(3), true);
