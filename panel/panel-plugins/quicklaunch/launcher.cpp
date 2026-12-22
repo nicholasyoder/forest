@@ -24,6 +24,13 @@ void launcher::runcommand(){
     XdgActivation::instance()->launch([deskfile](){ deskfile.startDetached(QStringList()); });
 }
 
+void launcher::paintEvent(QPaintEvent *)
+{
+    QPainter painter(this);
+    paintButton(&painter, QIcon());
+    paintPanelIcon(&painter, icon(), iconSize(), contentsRect());
+}
+
 void launcher::mouseReleaseEvent(QMouseEvent *event){
     setDown(false);
 

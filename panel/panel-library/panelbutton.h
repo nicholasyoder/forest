@@ -13,6 +13,10 @@
 
 #include <qt6xdg/XdgIcon>
 
+// Centres the icon in bounds. Unlike QStyle's button labels, picks the artwork for
+// the size in device pixels, so it stays sharp on scaled screens.
+void paintPanelIcon(QPainter *painter, const QIcon &icon, const QSize &size, const QRect &bounds);
+
 class panelbutton : public QFrame
 {
     Q_OBJECT
@@ -105,6 +109,11 @@ protected:
     }
 
     void paintEvent(QPaintEvent *) override {
+        QPainter painter(this);
+        paintButton(&painter, icon());
+    }
+
+    void paintButton(QPainter *painter, const QIcon &icon) {
         QStyleOptionButton option;
         option.initFrom(this);
         if (isDown())
@@ -114,16 +123,15 @@ protected:
         else
             option.state |= QStyle::State_Raised;
 
-        if (!text().isEmpty() && !icon().isNull())
+        if (!text().isEmpty() && !icon.isNull())
             option.text = option.fontMetrics.elidedText(text(), Qt::ElideRight, style()->subElementRect(QStyle::SE_PushButtonContents, &option, this).width() - iconSize().width() - 2);
         else
             option.text = text();
 
-        option.icon = icon();
+        option.icon = icon;
         option.iconSize = iconSize();
 
-        QPainter painter(this);
-        style()->drawControl(QStyle::CE_PushButton, &option, &painter, this);
+        style()->drawControl(QStyle::CE_PushButton, &option, painter, this);
     }
 
 private:

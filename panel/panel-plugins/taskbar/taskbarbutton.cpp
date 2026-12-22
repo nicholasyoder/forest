@@ -3,6 +3,7 @@
 #include "taskbarbutton.h"
 
 #include "panelanchor.h"
+#include "panelbutton.h"
 
 #include <QApplication>
 #include <QEvent>
@@ -100,10 +101,8 @@ QSize TaskbarIcon::sizeHint() const
 void TaskbarIcon::paintEvent(QPaintEvent *event)
 {
     QFrame::paintEvent(event);
-    QRect rect(QPoint(), m_size);
-    rect.moveCenter(contentsRect().center());
     QPainter painter(this);
-    m_icon.paint(&painter, rect);
+    paintPanelIcon(&painter, m_icon, m_size, contentsRect());
 }
 
 TaskbarTitle::TaskbarTitle(QWidget *parent) : QLabel(parent)
