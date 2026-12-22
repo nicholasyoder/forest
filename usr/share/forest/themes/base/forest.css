@@ -133,12 +133,13 @@
 }
 
 #taskbarBadge {
-    min-height: 12px;
-    max-height: 12px;
-    min-width: 8px;
+    min-height: 10px;
+    max-height: 10px;
+    min-width: 6px;
+    margin: 2px;
     padding: 0px 2px;
-    border-radius: 6px;
-    font-size: 8pt;
+    border-radius: 5px;
+    font-size: 7pt;
     font-weight: bold;
     color: palette(highlighted-text);
     background: palette(highlight);
