@@ -23,7 +23,17 @@ rather than turning this file into a spec. Small fixes don't need a doc.
   `PrivateBus`, `forest-settings` offscreen plugin smoke test, and a two-repo
   `release-prep.py` helper for `docs/release-checklist.md`.
 
-## 0.17.0 — input settings, desktop widgets & hot corners
+## 0.17.0 — UI size & desktop profiles
+
+- **UI size** ([design](ui-size-and-profiles.md#ui-size)). One size setting that
+  scales icons, padding, corners and text together, with the theme's CSS as the
+  baseline. Global, with an optional size per panel and a separate text size.
+  Per-panel first, then popups, menus, notifications and Biome's decorations.
+- **Desktop profiles** ([design](ui-size-and-profiles.md#desktop-profiles)). Save
+  the current look and panel layout and switch between saved ones, with undo, plus
+  a few ready-made ones.
+
+## 0.18.0 — input settings, desktop widgets & hot corners
 
 - **Keyboard settings page.** Layouts, variants, XKB options (Caps/Compose),
   repeat rate/delay, and an interactive `libxkbcommon` keycap preview widget,
@@ -42,6 +52,11 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 
 ## Later (unscheduled)
 
+- **Closer ready-made profiles.** True centring of applets on a panel (stretchers
+  only centre between equally long sides), and window buttons on the left (with
+  Biome).
+- **Wide applets on vertical panels.** Make the clock, graphs etc. narrower there, or
+  limit an applet to horizontal panels through its metadata.
 - **Directory menu.** Panel plugin browsing a folder as cascading `QMenu`s.
 - **Panels on other screens (needs design).** Choose a screen per panel instead
   of always the primary one. Probably has to be stored per display profile;
