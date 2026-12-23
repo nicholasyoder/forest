@@ -9,11 +9,11 @@ GitHub releases.
 ## Forest
 
 1. **Versions.** Bump all of:
-   - `CMakeLists.txt` (`project(forest VERSION …)`)
-   - `etc/forest/Forest.conf.in` (`version=`). Existing user configs are bumped
-     automatically by `SettingsUpgradeManager::perform_upgrades()`; it only
-     needs a new `upgrade_X_Y_Z` when settings must actually be migrated (which
-     may already have bumped `Forest.conf.in` during development).
+   - `CMakeLists.txt` (`project(forest VERSION …)`), unless already bumped
+     during development. The About page and `Forest.conf`'s `version=` follow it.
+     Existing user configs are bumped automatically by
+     `SettingsUpgradeManager::perform_upgrades()`; it only needs a new
+     `upgrade_X_Y_Z` when settings must actually be migrated.
    - `packaging/forest.spec` (`Version:`)
    - `README.md`: the `git archive --prefix=forest-X.Y.Z/` rpmbuild example.
      Leave the Debian section's 0.10.0 references (last `.deb` release).

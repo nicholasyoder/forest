@@ -65,7 +65,7 @@ Small stdlib-Python scripts wired into `ctest`:
   registration, and every applet whose `.json` has `settings` has a
   page module naming it.
 - **Docs/version consistency check:** check version agreement across
-  `CMakeLists.txt`, `etc/forest/Forest.conf.in`, `packaging/forest.spec`,
+  `CMakeLists.txt`, `packaging/forest.spec`,
   `README.md`, and `debian/control` `biome >=` version, plus resolve relative
   Markdown links in `docs/`.
 - **CMake hardening:** add `check_linker_flag(CXX "LINKER:-z,relro,-z,now" ...)`
