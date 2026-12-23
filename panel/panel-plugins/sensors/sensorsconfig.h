@@ -8,11 +8,11 @@
 
 #include "sensor/chip.h"
 
-// QSettings("Forest", "Temperature Monitor") keys and defaults, shared by the applet and its settings page.
+// Keys and defaults of an instance's settings (panelconfig::instanceSettings()), shared by the applet
+// and its settings page.
 // Temperatures are stored in Celsius whatever the scale.
 namespace sensorsconfig {
 
-constexpr char path[] = "desktop/panel/sensors"; // must match sensors.json's "settings"
 constexpr char updateinterval[] = "TimeUpdat"; // seconds
 constexpr int updateinterval_default = 3;
 constexpr char fahrenheit[] = "Fahrenheit";
@@ -25,7 +25,7 @@ constexpr char warningtemp[] = "warningtemp";
 constexpr int warningtemp_default = 70;
 constexpr char criticaltemp[] = "criticaltemp";
 constexpr int criticaltemp_default = 90;
-constexpr char hiddenbars[] = "hiddenbars"; // sensor_id()s left out of bars mode
+constexpr char hiddensensors[] = "hiddensensors"; // sensor_id()s left out of the bars and the popup
 constexpr char barwidth[] = "barwidth";
 constexpr int barwidth_default = 5;
 constexpr char barspacing[] = "barspacing";

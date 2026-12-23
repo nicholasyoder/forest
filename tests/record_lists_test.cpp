@@ -111,37 +111,65 @@ void testQuicklaunch()
     EXPECT(quicklaunchconfig::readLaunchers(s2).isEmpty(), "empty quicklaunch reads empty");
 }
 
-void testPanelPlugins()
+void testPanels()
 {
+    using panelconfig::PanelEntry;
     QTemporaryDir dir;
     EXPECT(dir.isValid(), "temp dir valid");
     const QString path = dir.filePath("Panel.conf");
-
-    QSettings s(path, QSettings::IniFormat);
-    EXPECT(panelconfig::readPlugins(s).isEmpty(), "missing panel plugins reads empty");
-
-    const QList<panelconfig::PluginEntry> items = {
-        {QStringLiteral("mainmenu"), QStringLiteral("mainmenu-1")},
-        {QStringLiteral("separator"), QStringLiteral("separator-1")},
-        {QStringLiteral("clock"), QString()},
-        {QStringLiteral("clock"), QStringLiteral("clock-1")}, // duplicate id auto-deduped
+    const auto ids = [](const PanelEntry &panel) {
+        QStringList list;
+        for (const panelconfig::PluginEntry &entry : panel.applets)
+            list.append(entry.name + "=" + entry.id);
+        return list;
     };
-    panelconfig::writePlugins(s, items);
-    s.sync();
-    EXPECT(s.value("plugins/size").toInt() == 4, "panel plugins written with size=4");
 
-    QSettings s2(path, QSettings::IniFormat);
-    const QList<panelconfig::PluginEntry> loaded = panelconfig::readPlugins(s2);
-    EXPECT(loaded.size() == 4
-           && loaded[0].name == "mainmenu" && loaded[0].id == "mainmenu-1"
-           && loaded[1].name == "separator" && loaded[1].id == "separator-1"
-           && loaded[2].name == "clock" && loaded[2].id == "clock-1"
-           && loaded[3].name == "clock" && loaded[3].id == "clock-2",
-           "panel plugins round-trip with unique instance ids");
+    {
+        QSettings s(path, QSettings::IniFormat);
+        const QList<PanelEntry> none = panelconfig::readPanels(s);
+        EXPECT(none.size() == 1 && none[0].id == "panel-1" && none[0].applets.isEmpty(), "missing config is one empty panel");
+        panelconfig::writeApplets(s, "panel-1", {{"mainmenu", "mainmenu-1"}, {"clock", "clock-2"}});
+        s.setValue("panel-1/position", "Top");
+        panelconfig::writeApplets(s, "panel-1", {{"clock", "clock-2"}});
+        panelconfig::writeApplets(s, "panel-4", {{"clock", "clock-1"}});
+    }
+    {
+        QSettings s(path, QSettings::IniFormat);
+        const QList<PanelEntry> panels = panelconfig::readPanels(s);
+        EXPECT(panels.size() == 2 && panels[0].id == "panel-1" && panels[1].id == "panel-4"
+               && ids(panels[0]) == QStringList{"clock=clock-2"} && ids(panels[1]) == QStringList{"clock=clock-1"},
+               "round trip");
+        EXPECT(s.value("panel-1/position") == "Top" && !s.contains("panel-1/applets/2/name"), "only the applets replaced");
+        EXPECT(panelconfig::allApplets(panels).size() == 2, "applets of all panels");
+    }
 
-    panelconfig::writePlugins(s2, {});
-    s2.sync();
-    EXPECT(panelconfig::readPlugins(s2).isEmpty(), "empty panel plugins reads empty");
+    // Hand-edited: bad and repeated panel IDs, and missing, repeated and unsafe applet IDs.
+    const QString broken = dir.filePath("broken.conf");
+    {
+        QFile f(broken);
+        EXPECT(f.open(QIODevice::WriteOnly), "write broken config");
+        f.write("[General]\npanels=a, ../b, a, c\n\n"
+                "[a]\napplets\\1\\name=clock\napplets\\2\\name=clock\napplets\\2\\id=clock-1\n"
+                "applets\\3\\id=nameless\napplets\\size=3\n\n"
+                "[c]\napplets\\1\\name=clock\napplets\\1\\id=clock-1\n"
+                "applets\\2\\name=clock\napplets\\2\\id=../../x\napplets\\size=2\n");
+    }
+    QSettings s(broken, QSettings::IniFormat);
+    const QList<PanelEntry> panels = panelconfig::readPanels(s);
+    EXPECT(panels.size() == 2 && panels[0].id == "a" && panels[1].id == "c", "bad panel IDs dropped");
+    EXPECT(ids(panels[0]) == QStringList({"clock=clock-2", "clock=clock-1"})
+           && ids(panels[1]) == QStringList({"clock=clock-3", "clock=clock-4"}),
+           "applet IDs unique across panels, valid ones kept");
+}
+
+void testNewInstanceId()
+{
+    QTemporaryDir dir;
+    qputenv("XDG_CONFIG_HOME", dir.path().toUtf8());
+    QSettings("Forest", panelconfig::instanceSettings("clock-2")).setValue("12hour", true);
+    EXPECT(panelconfig::instanceFile("clock-2") == dir.filePath("Forest/panel/clock-2.conf")
+           && QFile::exists(panelconfig::instanceFile("clock-2")), "instance file location");
+    EXPECT(panelconfig::makeNewInstanceId("clock", {"clock-1"}) == "clock-3", "IDs with leftover settings skipped");
 }
 
 } // namespace
@@ -151,6 +179,7 @@ int main()
     testHotkeys();
     testAutostart();
     testQuicklaunch();
-    testPanelPlugins();
+    testPanels();
+    testNewInstanceId();
     return foresttest::finish("record_lists_test");
 }

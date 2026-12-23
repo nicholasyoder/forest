@@ -4,15 +4,23 @@
 #define PANELCONFIG_H
 
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QList>
 #include <QSet>
 #include <QSettings>
 #include <QString>
+#include <QStringList>
 
-// QSettings("Forest", "Panel") keys and defaults, shared by the panel and its settings page.
+// QSettings("Forest", "Panel") keys, defaults and codec, shared by the panel and Forest Settings:
+// a `panels` list of IDs, and a group per panel with its settings and `applets` array.
 namespace panelconfig {
 
+constexpr char panels[] = "panels";
+constexpr char default_panel_id[] = "panel-1";
+
+// Keys in a panel's group.
+constexpr char applets[] = "applets";
 constexpr char position[] = "position"; // "Top", "Bottom", "Left", "Right"; compare lowercased
 constexpr char position_default[] = "Bottom";
 constexpr char autohide[] = "autohide";
@@ -23,7 +31,12 @@ constexpr char separator_name[] = "separator";
 
 struct PluginEntry {
     QString name; // applet name ("clock", "taskbar", ...) or "separator"
-    QString id;   // unique per-instance id (e.g. "clock-1")
+    QString id;   // unique across all panels, never changes (e.g. "clock-1")
+};
+
+struct PanelEntry {
+    QString id;
+    QList<PluginEntry> applets;
 };
 
 inline bool isValidAppletName(const QString &name)
@@ -72,6 +85,17 @@ inline QString appletLibraryPath(const QString &name, const QString &appletDir =
     return QDir(appletDir).filePath(QStringLiteral("lib") + name + QStringLiteral(".so"));
 }
 
+// QSettings application name of an instance's own settings, ~/.config/Forest/panel/<id>.conf.
+inline QString instanceSettings(const QString &id)
+{
+    return QStringLiteral("panel/") + id;
+}
+
+inline QString instanceFile(const QString &id)
+{
+    return QSettings(QStringLiteral("Forest"), instanceSettings(id)).fileName();
+}
+
 inline QString makeInstanceId(const QString &name, const QSet<QString> &usedIds)
 {
     const QString base = isValidAppletName(name) ? name : QStringLiteral("applet");
@@ -79,6 +103,17 @@ inline QString makeInstanceId(const QString &name, const QSet<QString> &usedIds)
         const QString candidate = base + QLatin1Char('-') + QString::number(n);
         if (!usedIds.contains(candidate))
             return candidate;
+    }
+}
+
+// For a new applet: also skips IDs with a leftover file, whose settings it would inherit.
+inline QString makeNewInstanceId(const QString &name, QSet<QString> usedIds)
+{
+    for (;;) {
+        const QString id = makeInstanceId(name, usedIds);
+        if (!QFile::exists(instanceFile(id)))
+            return id;
+        usedIds.insert(id);
     }
 }
 
@@ -94,43 +129,78 @@ inline Qt::Edge edgeFromPosition(const QString &pos)
     return Qt::BottomEdge;
 }
 
-inline QList<PluginEntry> readPlugins(QSettings &settings)
+// Never empty: without a usable `panels` list there's a single default panel.
+// Missing, invalid and duplicate applet IDs are replaced, the same way on every read.
+inline QList<PanelEntry> readPanels(QSettings &settings)
+{
+    QList<PanelEntry> list;
+    QSet<QString> seenPanels;
+    QStringList ids = settings.value(QLatin1String(panels)).toStringList();
+    ids.removeIf([&seenPanels](const QString &id) {
+        if (!isValidAppletName(id) || seenPanels.contains(id))
+            return true;
+        seenPanels.insert(id);
+        return false;
+    });
+    if (ids.isEmpty())
+        ids.append(QLatin1String(default_panel_id));
+    for (const QString &id : std::as_const(ids)) {
+        PanelEntry panel{id, {}};
+        settings.beginGroup(id);
+        const int count = settings.beginReadArray(QLatin1String(applets));
+        for (int i = 0; i < count; ++i) {
+            settings.setArrayIndex(i);
+            const QString name = settings.value(QStringLiteral("name")).toString().trimmed();
+            if (!name.isEmpty())
+                panel.applets.append({name, settings.value(QStringLiteral("id")).toString().trimmed()});
+        }
+        settings.endArray();
+        settings.endGroup();
+        list.append(panel);
+    }
+
+    QSet<QString> usedIds;
+    QList<PluginEntry *> needId;
+    for (PanelEntry &panel : list) {
+        for (PluginEntry &entry : panel.applets) {
+            if (isValidAppletName(entry.id) && !usedIds.contains(entry.id))
+                usedIds.insert(entry.id);
+            else
+                needId.append(&entry);
+        }
+    }
+    for (PluginEntry *entry : std::as_const(needId)) {
+        entry->id = makeInstanceId(entry->name, usedIds);
+        usedIds.insert(entry->id);
+    }
+    return list;
+}
+
+inline QList<PluginEntry> allApplets(const QList<PanelEntry> &list)
 {
     QList<PluginEntry> entries;
-    QSet<QString> usedIds;
-    const int count = settings.beginReadArray(QStringLiteral("plugins"));
-    entries.reserve(count);
-    for (int i = 0; i < count; ++i) {
-        settings.setArrayIndex(i);
-        const QString name = settings.value(QStringLiteral("name")).toString().trimmed();
-        if (name.isEmpty())
-            continue;
-        QString id = settings.value(QStringLiteral("id")).toString().trimmed();
-        if (id.isEmpty() || usedIds.contains(id))
-            id = makeInstanceId(name, usedIds);
-        usedIds.insert(id);
-        entries.append({name, id});
-    }
-    settings.endArray();
+    for (const PanelEntry &panel : list)
+        entries += panel.applets;
     return entries;
 }
 
-inline void writePlugins(QSettings &settings, const QList<PluginEntry> &entries)
+inline void writeApplets(QSettings &settings, const QString &panelId, const QList<PluginEntry> &entries)
 {
-    settings.remove(QStringLiteral("plugins"));
-    settings.beginWriteArray(QStringLiteral("plugins"), entries.size());
-    QSet<QString> usedIds;
+    QStringList ids = settings.value(QLatin1String(panels)).toStringList();
+    if (!ids.contains(panelId)) {
+        ids.append(panelId);
+        settings.setValue(QLatin1String(panels), ids);
+    }
+    settings.beginGroup(panelId);
+    settings.remove(QLatin1String(applets));
+    settings.beginWriteArray(QLatin1String(applets), entries.size());
     for (int i = 0; i < entries.size(); ++i) {
-        const PluginEntry &entry = entries.at(i);
-        QString id = entry.id.trimmed();
-        if (id.isEmpty() || usedIds.contains(id))
-            id = makeInstanceId(entry.name, usedIds);
-        usedIds.insert(id);
         settings.setArrayIndex(i);
-        settings.setValue(QStringLiteral("name"), entry.name);
-        settings.setValue(QStringLiteral("id"), id);
+        settings.setValue(QStringLiteral("name"), entries.at(i).name);
+        settings.setValue(QStringLiteral("id"), entries.at(i).id);
     }
     settings.endArray();
+    settings.endGroup();
 }
 
 } // namespace panelconfig

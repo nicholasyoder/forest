@@ -1,4 +1,4 @@
 {
     "name": "Volume Control",
-    "settings": "desktop/panel/volume"
+    "settings": true
 }

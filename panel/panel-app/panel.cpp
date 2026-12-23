@@ -7,10 +7,13 @@
 #include <QJsonObject>
 #include <QMouseEvent>
 
+#include <algorithm>
+
 #include "appindex.h"
 #include "forestbus.h"
 #include "panelanchor.h"
 #include "panelconfig.h"
+#include "panelpages.h"
 #include "panelseparator.h"
 #include "pluginloader.h"
 #include "topleveltracker.h"
@@ -55,10 +58,17 @@ void panel::setupPlug(){
 }
 
 void panel::showsettings(){
-    XdgActivation::instance()->launch("forest-settings", {"desktop/panel"});
+    XdgActivation::instance()->launch("forest-settings", {panelpages::panelPath(panel_id)});
+}
+
+void panel::reloadsettings(){
+    settings->sync();
+    loadsettings();
 }
 
 void panel::loadsettings(){
+    panel_id = panelconfig::readPanels(*settings).constFirst().id;
+    settings->beginGroup(panel_id);
     bool autohide = settings->value(panelconfig::autohide, panelconfig::autohide_default).toBool();
 
     // only reserve screen space for panel if it is always visible
@@ -76,6 +86,7 @@ void panel::loadsettings(){
         autohide_manager->set_delay(settings->value(panelconfig::autohide_delay, panelconfig::autohide_delay_default).toInt());
 
     const QString position = settings->value(panelconfig::position, panelconfig::position_default).toString();
+    settings->endGroup();
     const Qt::Edge edge = panelconfig::edgeFromPosition(position);
     const bool edgeChanged = (edge != geometry_manager->edge());
     geometry_manager->set_panel_edge(edge);
@@ -92,7 +103,8 @@ void panel::loadsettings(){
 
 void panel::loadplugins(){
     int sindex = 1; // for styling individual separators
-    for (const panelconfig::PluginEntry &entry : panelconfig::readPlugins(*settings)){
+    const panelconfig::PanelEntry config = panelconfig::readPanels(*settings).constFirst();
+    for (const panelconfig::PluginEntry &entry : config.applets){
         if (entry.name == QLatin1String(panelconfig::separator_name)){
             auto *sepframe = new PanelSeparator;
             sepframe->setProperty("SeparatorIndex", sindex);
@@ -148,6 +160,13 @@ void panel::addplugin(const QString &name, const QString &instanceId){
         return;
     }
 
+    const bool loaded = std::any_of(loaded_applets.cbegin(), loaded_applets.cend(),
+                                    [&name](const LoadedApplet &entry) { return entry.name == name; });
+    if (loaded && !info.value(QStringLiteral("multiple")).toBool()) {
+        qWarning() << "Skipping" << instanceId << "- only one" << name << "applet is supported";
+        return;
+    }
+
     const Qt::Edge edge = geometry_manager ? geometry_manager->edge() : Qt::BottomEdge;
     PanelAppletContext ctx;
     ctx.instanceId = instanceId;
@@ -178,16 +197,16 @@ void panel::addplugin(const QString &name, const QString &instanceId){
     entry.name = name;
     entry.id = instanceId;
     entry.displayName = info.value(QStringLiteral("name")).toString();
-    entry.settingsPath = info.value(QStringLiteral("settings")).toString();
+    entry.hasSettings = info.value(QStringLiteral("settings")).toBool();
     entry.stretch = stretch;
     entry.applet = applet;
     entry.widget = w;
     loaded_applets.append(std::move(entry));
 }
 
-void panel::reloadappletsettings(const QString &settings_path){
+void panel::reloadapplet(const QString &id){
     for (const LoadedApplet &entry : std::as_const(loaded_applets)) {
-        if (entry.settingsPath == settings_path && entry.applet)
+        if (entry.id == id && entry.applet)
             entry.applet->reloadSettings();
     }
 }
@@ -241,9 +260,9 @@ void panel::showContextMenu(QWidget *clicked){
         this, &panel::showsettings);
     XdgActivation::instance()->watch(panelSettings);
 
-    if (entry && !entry->settingsPath.isEmpty()) {
+    if (entry && entry->hasSettings) {
         context_menu->addSeparator();
-        const QString settingsPath = entry->settingsPath;
+        const QString settingsPath = panelpages::appletPath(panel_id, entry->id);
         QAction *appletSettings = context_menu->addAction(
             QIcon::fromTheme(QStringLiteral("configure")),
             entry->displayName + QStringLiteral(" Settings"),

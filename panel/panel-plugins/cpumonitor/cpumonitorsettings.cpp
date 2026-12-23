@@ -9,11 +9,11 @@
 
 using namespace cpumonitorconfig;
 
-QList<settings_page*> CpuMonitorSettings::pages()
+settings_page *CpuMonitorSettings::create_page(const panel_page_context &context)
 {
-    settings_page *page = new settings_page(path);
+    settings_page *page = new settings_page(context.path);
 
-    SettingsBinder *binder = SettingsBinder::for_applet(settings_app, path, this);
+    SettingsBinder *binder = SettingsBinder::for_applet(context.applet_id, page);
     connect(page, &settings_page::opened, binder, &SettingsBinder::load);
 
     settings_widget_group *colors = new settings_widget_group("Colors");
@@ -24,5 +24,5 @@ QList<settings_page*> CpuMonitorSettings::pages()
 
     page->add_child(colors);
     page->add_child(graphmonitorsettings::make_behavior_group(binder));
-    return {page};
+    return page;
 }

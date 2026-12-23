@@ -40,11 +40,10 @@ void checkLogin1Can(QObject *ctx, QComboBox *combo, int rowIndex, const QString 
 
 } // namespace
 
-QList<settings_page *> BatterySettings::pages() {
-    auto *page = new settings_page(batteryconfig::path);
+settings_page *BatterySettings::create_page(const panel_page_context &context) {
+    auto *page = new settings_page(context.path);
 
-    auto *binder = SettingsBinder::for_applet(QStringLiteral("Forest"),
-                                              QLatin1String(batteryconfig::path), this);
+    auto *binder = SettingsBinder::for_applet(context.applet_id, page, QStringLiteral("Forest"));
     connect(page, &settings_page::opened, binder, &SettingsBinder::load);
 
     auto *displayGroup = new settings_widget_group(tr("Display"));
@@ -104,23 +103,23 @@ QList<settings_page *> BatterySettings::pages() {
     auto syncLowRow = [=] {
         lowSpin->setVisible(lowNotifyCheck->isChecked());
     };
-    connect(lowNotifyCheck, &QCheckBox::toggled, this, syncLowRow);
+    connect(lowNotifyCheck, &QCheckBox::toggled, page, syncLowRow);
 
-    connect(lowSpin, &QSpinBox::valueChanged, this, [=](int val) {
+    connect(lowSpin, &QSpinBox::valueChanged, page, [=](int val) {
         if (criticalSpin->value() >= val)
             criticalSpin->setValue(qMax(criticalSpin->minimum(), val - 1));
     });
-    connect(criticalSpin, &QSpinBox::valueChanged, this, [=](int val) {
+    connect(criticalSpin, &QSpinBox::valueChanged, page, [=](int val) {
         if (lowNotifyCheck->isChecked() && lowSpin->value() <= val)
             lowSpin->setValue(qMin(lowSpin->maximum(), val + 1));
     });
 
-    connect(page, &settings_page::opened, this, [this, actionCombo] {
-        checkLogin1Can(this, actionCombo, 1, QStringLiteral("Suspend"));
-        checkLogin1Can(this, actionCombo, 2, QStringLiteral("Hibernate"));
+    connect(page, &settings_page::opened, page, [page, actionCombo] {
+        checkLogin1Can(page, actionCombo, 1, QStringLiteral("Suspend"));
+        checkLogin1Can(page, actionCombo, 2, QStringLiteral("Hibernate"));
     });
 
     binder->load();
     syncLowRow();
-    return {page};
+    return page;
 }

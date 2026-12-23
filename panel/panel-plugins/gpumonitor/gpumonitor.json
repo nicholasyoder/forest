@@ -1,4 +1,5 @@
 {
     "name": "GPU Monitor",
-    "settings": "desktop/panel/gpumonitor"
+    "settings": true,
+    "multiple": true
 }

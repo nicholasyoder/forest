@@ -1,10 +1,6 @@
 {
-    "pages": [
-        {
-            "path": "desktop/panel/gpumonitor",
-            "name": "GPU Monitor",
-            "icon": "utilities-system-monitor",
-            "keywords": ["gpu", "graphics", "video", "usage", "graph", "amd", "nvidia", "intel", "color"]
-        }
-    ]
+    "applet": "gpumonitor",
+    "name": "GPU Monitor",
+    "icon": "utilities-system-monitor",
+    "keywords": ["gpu", "graphics", "video", "usage", "graph", "amd", "nvidia", "intel", "color"]
 }

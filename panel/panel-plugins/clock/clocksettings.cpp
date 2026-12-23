@@ -8,11 +8,11 @@
 #include "clockconfig.h"
 #include "settingsbinder.h"
 
-QList<settings_page*> ClockSettings::pages()
+settings_page *ClockSettings::create_page(const panel_page_context &context)
 {
-    settings_page *page = new settings_page(clockconfig::path);
+    settings_page *page = new settings_page(context.path);
 
-    SettingsBinder *binder = SettingsBinder::for_applet("Clock", clockconfig::path, this);
+    SettingsBinder *binder = SettingsBinder::for_applet(context.applet_id, page);
     connect(page, &settings_page::opened, binder, &SettingsBinder::load);
 
     QComboBox *format_combo = new QComboBox;
@@ -25,5 +25,5 @@ QList<settings_page*> ClockSettings::pages()
     binder->bind(seconds_check, clockconfig::showseconds, clockconfig::showseconds_default);
     page->add_child(new settings_widget("Show seconds", "", seconds_check));
 
-    return {page};
+    return page;
 }

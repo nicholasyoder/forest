@@ -12,11 +12,12 @@
 
 #include "graphmonitorconfig.h"
 #include "colorconfig.h"
+#include "panelconfig.h"
 #include "popup.h"
 #include "xdgactivation.h"
 
-GraphMonitor::GraphMonitor(const QString &settingsApp, QWidget *parent)
-    : panelbutton(Custom, parent), settingsApp(settingsApp) {}
+GraphMonitor::GraphMonitor(const QString &instanceId, QWidget *parent)
+    : panelbutton(Custom, parent), instanceId(instanceId) {}
 
 GraphMonitor::~GraphMonitor()
 {
@@ -32,7 +33,7 @@ void GraphMonitor::init()
     XdgActivation::instance();
 
     gwidget = new graphwidget;
-    settings = new QSettings(QStringLiteral("Forest"), settingsApp, this);
+    settings = new QSettings(QStringLiteral("Forest"), panelconfig::instanceSettings(instanceId), this);
     refreshTimer = new QTimer(this);
     connect(refreshTimer, &QTimer::timeout, this, &GraphMonitor::tick);
 

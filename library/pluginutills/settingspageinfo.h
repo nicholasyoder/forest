@@ -13,7 +13,7 @@
 #include "pluginloader.h"
 
 // One entry of a settings plugin's JSON metadata, readable without loading the plugin:
-// {"pages": [{"path": "desktop/panel", "name": "Panel", "icon": "...", "order": 20, "keywords": [...]}]}
+// {"pages": [{"path": "desktop/icons", "name": "Icons", "icon": "...", "order": 20, "keywords": [...]}]}
 struct settings_page_info {
     QString path; // "<category>/[<parent>/...]<page>": deep link and placement
     QString name;

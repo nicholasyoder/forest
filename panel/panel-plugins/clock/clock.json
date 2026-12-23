@@ -1,4 +1,5 @@
 {
     "name": "Clock",
-    "settings": "desktop/panel/clock"
+    "settings": true,
+    "multiple": true
 }

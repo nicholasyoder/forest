@@ -1,10 +1,6 @@
 {
-    "pages": [
-        {
-            "path": "desktop/panel/taskbar",
-            "name": "Taskbar",
-            "icon": "preferences-system-windows",
-            "keywords": ["tasks", "windows", "pinned", "launcher", "thumbnail", "preview", "button", "grouped", "icons", "workspace", "quicklaunch", "separator"]
-        }
-    ]
+    "applet": "taskbar",
+    "name": "Taskbar",
+    "icon": "preferences-system-windows",
+    "keywords": ["tasks", "windows", "pinned", "launcher", "thumbnail", "preview", "button", "grouped", "icons", "workspace", "quicklaunch", "separator"]
 }

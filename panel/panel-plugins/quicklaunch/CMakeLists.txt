@@ -7,5 +7,4 @@ forest_add_panel_applet(quicklaunch
         quicklaunchconfig.h
     LIBS
         Qt6Xdg
-        forestbus
 )

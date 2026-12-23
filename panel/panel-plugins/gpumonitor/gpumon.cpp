@@ -8,7 +8,7 @@
 #include "gpupopup.h"
 #include "colorconfig.h"
 
-gpumon::gpumon(QWidget *parent) : GraphMonitor(QLatin1String(gpumonitorconfig::settings_app), parent) {}
+gpumon::gpumon(const QString &instanceId, QWidget *parent) : GraphMonitor(instanceId, parent) {}
 
 QWidget *gpumon::createPopupContent()
 {

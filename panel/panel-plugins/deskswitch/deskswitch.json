@@ -1,3 +1,4 @@
 {
-    "name": "Desktop Switcher"
+    "name": "Desktop Switcher",
+    "multiple": true
 }

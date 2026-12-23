@@ -9,11 +9,10 @@
 #include <QCheckBox>
 #include <QPushButton>
 
-QList<settings_page *> DevicesSettings::pages() {
-    auto *page = new settings_page(devicesconfig::path);
+settings_page *DevicesSettings::create_page(const panel_page_context &context) {
+    auto *page = new settings_page(context.path);
 
-    auto *binder = SettingsBinder::for_applet(QStringLiteral("Forest"),
-                                              QLatin1String(devicesconfig::path), this);
+    auto *binder = SettingsBinder::for_applet(context.applet_id, page, QStringLiteral("Forest"));
     connect(page, &settings_page::opened, binder, &SettingsBinder::load);
 
     auto *popupGroup = new settings_widget_group(tr("Popup"));
@@ -48,5 +47,5 @@ QList<settings_page *> DevicesSettings::pages() {
         openMountsBtn));
 
     binder->load();
-    return {page};
+    return page;
 }

@@ -71,7 +71,9 @@ public:
 // Plugin singleton loaded via QPluginLoader::instance(); creates independent
 // PanelApplet instances per Panel.conf entry. Applet metadata lives in
 // Q_PLUGIN_METADATA's FILE, readable without dlopen:
-// {"name": "Clock", "settings": "desktop/panel/clock", "stretch": true}
+// {"name": "Clock", "settings": true, "multiple": true, "stretch": true}
+// "settings": has a <applet>-settings module. "multiple": can be added more than once, so it must
+// keep its settings in panelconfig::instanceSettings(). "stretch": takes the free space.
 class PanelAppletFactory
 {
 public:

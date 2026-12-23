@@ -5,11 +5,10 @@
 
 #include <QColor>
 
-// QSettings("Forest", "CPU Monitor") keys and defaults, shared by the applet and its settings page.
+// Keys and defaults of an instance's settings (panelconfig::instanceSettings()), shared by the applet
+// and its settings page.
 namespace cpumonitorconfig {
 
-constexpr char settings_app[] = "CPU Monitor";
-constexpr char path[] = "desktop/panel/cpumonitor"; // must match cpumonitor.json's "settings"
 constexpr char foregroundcolor[] = "foregroundcolor";
 constexpr char foregroundopacity[] = "foregroundopacity"; // legacy; removed once saved as #AARRGGBB
 inline const QColor foregroundcolor_default = Qt::green;

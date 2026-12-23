@@ -100,7 +100,7 @@ target_compile_definitions(taskbar_settings_test PRIVATE TEST_THEMES_DIR="${CMAK
 target_compile_options(taskbar_settings_test PRIVATE
     -UFOREST_LIB_DIR "-DFOREST_LIB_DIR=\"${TASKBAR_SETTINGS_LIB_DIR}\"")
 target_link_libraries(taskbar_settings_test PRIVATE pluginutills fstyleloader activation settings-widgets forestbus
-    Qt6::Widgets Qt6::DBus)
+    panelconfig Qt6::Widgets Qt6::DBus)
 add_dependencies(taskbar_settings_test taskbar-settings)
 add_custom_command(TARGET taskbar_settings_test POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory ${TASKBAR_SETTINGS_LIB_DIR}/settings
@@ -109,9 +109,71 @@ add_custom_command(TARGET taskbar_settings_test POST_BUILD
 add_test(NAME unit.taskbar_settings COMMAND taskbar_settings_test)
 set_tests_properties(unit.taskbar_settings PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
 
+# The same, with the panel's page scanning a stand-in applet directory too.
+set(PANEL_SETTINGS_LIB_DIR ${CMAKE_CURRENT_BINARY_DIR}/panel-settings-lib)
+add_library(panel-settings-under-test MODULE
+    ${CMAKE_SOURCE_DIR}/panel/panel-settings/panelsettings.cpp
+    ${CMAKE_SOURCE_DIR}/panel/panel-settings/panelsettings.h
+)
+target_link_libraries(panel-settings-under-test PRIVATE Qt6::Widgets pluginutills settings-widgets panel-library forestbus)
+add_executable(panel_settings_test
+    panel_settings_test.cpp
+    ${CMAKE_SOURCE_DIR}/settings/settingsmanager.cpp
+    ${CMAKE_SOURCE_DIR}/settings/settingsmanager.h
+)
+target_include_directories(panel_settings_test PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/settings)
+target_compile_definitions(panel_settings_test PRIVATE TEST_THEMES_DIR="${CMAKE_SOURCE_DIR}/usr/share/forest/themes")
+foreach(target panel-settings-under-test panel_settings_test)
+    target_compile_options(${target} PRIVATE -UFOREST_LIB_DIR "-DFOREST_LIB_DIR=\"${PANEL_SETTINGS_LIB_DIR}\"")
+endforeach()
+target_link_libraries(panel_settings_test PRIVATE pluginutills fstyleloader activation settings-widgets forestbus
+    panelconfig Qt6::Widgets Qt6::DBus)
+add_dependencies(panel_settings_test panel-settings-under-test clock clock-settings sensors sensors-settings
+    taskbar taskbar-settings quicklaunch)
+add_custom_command(TARGET panel_settings_test POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${PANEL_SETTINGS_LIB_DIR}/settings ${PANEL_SETTINGS_LIB_DIR}/panel
+    COMMAND ${CMAKE_COMMAND} -E create_symlink
+        $<TARGET_FILE:panel-settings-under-test> ${PANEL_SETTINGS_LIB_DIR}/settings/libpanel-settings.so
+    COMMAND ${CMAKE_COMMAND} -E create_symlink
+        $<TARGET_FILE:quicklaunch> ${PANEL_SETTINGS_LIB_DIR}/panel/libquicklaunch.so)
+foreach(applet clock sensors taskbar)
+    add_custom_command(TARGET panel_settings_test POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E create_symlink
+            $<TARGET_FILE:${applet}> ${PANEL_SETTINGS_LIB_DIR}/panel/lib${applet}.so
+        COMMAND ${CMAKE_COMMAND} -E create_symlink
+            $<TARGET_FILE:${applet}-settings> ${PANEL_SETTINGS_LIB_DIR}/settings/lib${applet}-settings.so)
+endforeach()
+add_test(NAME unit.panel_settings COMMAND panel_settings_test)
+set_tests_properties(unit.panel_settings PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+
+# The panel itself, loading real applets.
+set(PANEL_LIB_DIR ${CMAKE_CURRENT_BINARY_DIR}/panel-lib)
+set(PANEL_APP_DIR ${CMAKE_SOURCE_DIR}/panel/panel-app)
+add_executable(panel_test
+    panel_test.cpp
+    ${PANEL_APP_DIR}/autohidemanager.cpp
+    ${PANEL_APP_DIR}/autohidemanager.h
+    ${PANEL_APP_DIR}/geometrymanager.cpp
+    ${PANEL_APP_DIR}/geometrymanager.h
+    ${PANEL_APP_DIR}/panel.cpp
+    ${PANEL_APP_DIR}/panel.h
+)
+target_include_directories(panel_test PRIVATE ${CMAKE_SOURCE_DIR} ${PANEL_APP_DIR})
+target_compile_options(panel_test PRIVATE -UFOREST_LIB_DIR "-DFOREST_LIB_DIR=\"${PANEL_LIB_DIR}\"")
+target_link_libraries(panel_test PRIVATE Qt6::Widgets Qt6::DBus forestbus panel-library screentracker toplevels
+    appindex LayerShellQt::Interface activation pluginutills)
+add_custom_command(TARGET panel_test POST_BUILD COMMAND ${CMAKE_COMMAND} -E make_directory ${PANEL_LIB_DIR}/panel)
+foreach(applet clock quicklaunch systray)
+    add_dependencies(panel_test ${applet})
+    add_custom_command(TARGET panel_test POST_BUILD COMMAND ${CMAKE_COMMAND} -E create_symlink
+        $<TARGET_FILE:${applet}> ${PANEL_LIB_DIR}/panel/lib${applet}.so)
+endforeach()
+add_test(NAME unit.panel COMMAND panel_test)
+set_tests_properties(unit.panel PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+
 add_executable(record_lists_test record_lists_test.cpp)
 target_include_directories(record_lists_test PRIVATE ${CMAKE_SOURCE_DIR})
-target_link_libraries(record_lists_test PRIVATE hotkeyconfig sessionconfig Qt6::Core)
+target_link_libraries(record_lists_test PRIVATE panelconfig hotkeyconfig sessionconfig Qt6::Core)
 add_test(NAME unit.record_lists COMMAND record_lists_test)
 
 add_executable(settings_upgrade_test
@@ -132,10 +194,12 @@ add_executable(panel_anchor_test panel_anchor_test.cpp)
 target_include_directories(panel_anchor_test PRIVATE ${CMAKE_SOURCE_DIR})
 target_compile_definitions(panel_anchor_test PRIVATE
     TEST_CLOCK_APPLET_PATH="$<TARGET_FILE:clock>"
+    TEST_THEMES_DIR="${CMAKE_SOURCE_DIR}/usr/share/forest/themes"
+    TEST_QUICKLAUNCH_APPLET_PATH="$<TARGET_FILE:quicklaunch>"
     TEST_PANEL_SETTINGS_PATH="$<TARGET_FILE:panel-settings>"
 )
-target_link_libraries(panel_anchor_test PRIVATE panel-library Qt6::Core Qt6::Gui Qt6::Widgets)
-add_dependencies(panel_anchor_test clock panel-settings)
+target_link_libraries(panel_anchor_test PRIVATE panel-library ForestTheme::ForestTheme Qt6::Core Qt6::Gui Qt6::Widgets)
+add_dependencies(panel_anchor_test clock quicklaunch panel-settings)
 add_test(NAME unit.panel_anchor COMMAND panel_anchor_test)
 set_tests_properties(unit.panel_anchor PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
 

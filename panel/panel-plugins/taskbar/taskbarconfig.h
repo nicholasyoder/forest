@@ -10,7 +10,6 @@
 // QSettings("Forest", "Taskbar") keys and defaults, shared by every taskbar instance.
 namespace taskbarconfig {
 
-constexpr char path[] = "desktop/panel/taskbar"; // must match taskbar.json's "settings"
 
 // One icon button per app, instead of a labelled one per window.
 constexpr char grouped[] = "grouped";

@@ -14,10 +14,6 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 
 ## 0.16.0 — panel overhaul, WM hotkeys & service tests (with Biome 0.8.0)
 
-- **Per-instance applet settings**
-  ([design notes](multi-panel-notes.md)). Separate settings and settings pages
-  for each Clock, Sensors, Quicklaunch etc.; the more complicated applets become
-  single-instance. Comes before multiple panels.
 - **Multiple panels (#53)** ([design notes](multi-panel-notes.md)). Each with its
   own edge, autohide and applets, one per screen edge, all on the primary screen.
 - **Vertical panels & panel tooltips**
@@ -57,7 +53,7 @@ rather than turning this file into a spec. Small fixes don't need a doc.
   of always the primary one. Probably has to be stored per display profile;
   decide what happens to a panel whose screen is disconnected.
 - **Quicklaunch settings page.** Add, remove and reorder launchers there, instead
-  of only by dragging from the main menu. Needs per-instance applet settings.
+  of only by dragging from the main menu.
 - **Do Not Disturb & screen-sharing indicator.** Composable
   `userDnd || autoDndWhileSharing` toggle in notifications, plus a panel
   indicator detecting portal screen sharing (Firefox/Discord/OBS) via PipeWire

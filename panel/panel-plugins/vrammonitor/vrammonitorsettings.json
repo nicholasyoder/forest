@@ -1,10 +1,6 @@
 {
-    "pages": [
-        {
-            "path": "desktop/panel/vrammonitor",
-            "name": "VRAM Monitor",
-            "icon": "utilities-system-monitor",
-            "keywords": ["vram", "gpu", "memory", "graphics", "gtt", "usage", "graph", "color"]
-        }
-    ]
+    "applet": "vrammonitor",
+    "name": "VRAM Monitor",
+    "icon": "utilities-system-monitor",
+    "keywords": ["vram", "gpu", "memory", "graphics", "gtt", "usage", "graph", "color"]
 }

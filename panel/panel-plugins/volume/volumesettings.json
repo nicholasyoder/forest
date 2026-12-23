@@ -1,10 +1,6 @@
 {
-    "pages": [
-        {
-            "path": "desktop/panel/volume",
-            "name": "Volume Control",
-            "icon": "preferences-sound",
-            "keywords": ["sound", "audio", "pulse", "pipewire", "mixer", "volume", "device", "speaker", "headphone", "microphone", "input", "output", "bluetooth", "hdmi"]
-        }
-    ]
+    "applet": "volume",
+    "name": "Volume Control",
+    "icon": "preferences-sound",
+    "keywords": ["sound", "audio", "pulse", "pipewire", "mixer", "volume", "device", "speaker", "headphone", "microphone", "input", "output", "bluetooth", "hdmi"]
 }

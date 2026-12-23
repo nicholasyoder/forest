@@ -62,8 +62,8 @@ Small stdlib-Python scripts wired into `ctest`:
   valid `[Palette]` keys and icon `url(...)` paths.
 - **D-Bus & applet metadata contract check:** verify every
   `forestbus::Endpoint` matches a `Q_CLASSINFO("D-Bus Interface", ...)`
-  registration, and every panel plugin `.json` `settings` path matches a
-  registered settings page.
+  registration, and every applet whose `.json` has `settings` has a
+  page module naming it.
 - **Docs/version consistency check:** check version agreement across
   `CMakeLists.txt`, `etc/forest/Forest.conf.in`, `packaging/forest.spec`,
   `README.md`, and `debian/control` `biome >=` version, plus resolve relative
@@ -89,7 +89,7 @@ Small stdlib-Python scripts wired into `ctest`:
     (backtraces opt-in via `--include-backtraces`).
   - `logs/`: `~/.local/share/forest/logs/*.log*`, bounded `journalctl --user`
     for `forest-session.target`/portals/pipewire, kernel GPU warnings.
-  - `config/`: allowlisted `Forest.conf`, `Panel.conf`, `Displays.conf`,
+  - `config/`: allowlisted `Forest.conf`, `Panel.conf`, `panel/*.conf`, `Displays.conf`,
     `Mounts.conf`, `Biome.conf`, `/etc/biome/conf.d/*` (never full `$HOME` or
     full `env`).
   - **Privacy redactor:** consistently replaces `$HOME`, `$USER`, hostname,

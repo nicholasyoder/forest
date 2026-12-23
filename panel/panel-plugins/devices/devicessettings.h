@@ -5,13 +5,13 @@
 
 #include "settings_plugin_interface.h"
 
-class DevicesSettings : public QObject, settings_plugin_interface {
+class DevicesSettings : public QObject, panel_page_interface {
     Q_OBJECT
-    Q_PLUGIN_METADATA(IID FOREST_SETTINGS_PLUGIN_IID FILE "devicessettings.json")
-    Q_INTERFACES(settings_plugin_interface)
+    Q_PLUGIN_METADATA(IID FOREST_PANEL_PAGE_IID FILE "devicessettings.json")
+    Q_INTERFACES(panel_page_interface)
 
 public:
-    QList<settings_page *> pages() override;
+    settings_page *create_page(const panel_page_context &context) override;
 };
 
 #endif // DEVICESSETTINGS_H

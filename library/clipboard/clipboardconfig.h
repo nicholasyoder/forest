@@ -8,7 +8,6 @@
 namespace clipboardconfig {
 
 inline constexpr char service_settings_path[] = "desktop/clipboard";
-inline constexpr char applet_settings_path[] = "desktop/panel/clipboard"; // must match clipboard.json's "settings"
 inline constexpr char settings_app[] = "Clipboard";
 
 inline constexpr char max_items[] = "max_items";

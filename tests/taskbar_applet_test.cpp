@@ -1988,7 +1988,7 @@ void testFactory()
     EXPECT(factory, qPrintable("applet loads: " + error));
     if (!factory)
         return;
-    EXPECT(info.value("stretch").toBool() && info.value("settings") == QLatin1String(taskbarconfig::path), "metadata");
+    EXPECT(info.value("stretch").toBool() && info.value("settings").toBool() && !info.contains("multiple"), "metadata");
 
     const QDBusConnection observer = QDBusConnection::sessionBus(); // private, see main()
     const auto owned = [&] { return observer.interface()->isServiceRegistered("com.canonical.Unity").value(); };

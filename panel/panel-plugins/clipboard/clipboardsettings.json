@@ -1,10 +1,6 @@
 {
-    "pages": [
-        {
-            "path": "desktop/panel/clipboard",
-            "name": "Clipboard Manager",
-            "icon": "edit-paste",
-            "keywords": ["clipboard", "panel", "popup"]
-        }
-    ]
+    "applet": "clipboard",
+    "name": "Clipboard Manager",
+    "icon": "edit-paste",
+    "keywords": ["clipboard", "panel", "popup"]
 }

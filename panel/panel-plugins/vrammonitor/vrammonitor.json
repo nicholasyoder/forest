@@ -1,4 +1,5 @@
 {
     "name": "VRAM Monitor",
-    "settings": "desktop/panel/vrammonitor"
+    "settings": true,
+    "multiple": true
 }

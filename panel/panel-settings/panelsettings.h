@@ -9,10 +9,10 @@
 #include <QToolButton>
 
 #include "listwidget.h"
+#include "panelconfig.h"
 #include "settings_plugin_interface.h"
 
 class QMenu;
-class QPushButton;
 
 // Emits reordered() whenever QListWidget items are reordered via drag and drop.
 class ReorderListener : public QObject {
@@ -48,7 +48,7 @@ private:
 class AppletDelegate : public QStyledItemDelegate {
     Q_OBJECT
 public:
-    static constexpr int SettingsPathRole = Qt::UserRole + 1;
+    static constexpr int HasSettingsRole = Qt::UserRole + 1;
     static constexpr int AppletNameRole   = Qt::UserRole + 2;
     static constexpr int InstanceIdRole   = Qt::UserRole + 3;
 
@@ -60,7 +60,7 @@ public:
     bool helpEvent(QHelpEvent *event, QAbstractItemView *view, const QStyleOptionViewItem &option, const QModelIndex &index) override;
 
 signals:
-    void gearClicked(const QString &settings_path);
+    void gearClicked(const QString &applet_id);
     void removeClicked(int row);
 
 private:
@@ -84,41 +84,48 @@ private:
     Action click_action = Action::None;
 };
 
-class PanelSettings : public QObject, settings_plugin_interface
+// One panel's page. Owned by its settings_page.
+class PanelPage : public QObject
 {
     Q_OBJECT
-    Q_PLUGIN_METADATA(IID FOREST_SETTINGS_PLUGIN_IID FILE "panelsettings.json")
-    Q_INTERFACES(settings_plugin_interface)
-
 public:
-    PanelSettings();
-
-    QList<settings_page*> pages() override;
-
-public slots:
-    void load_applets();
-    void set_applets();
+    PanelPage(settings_page *page, const QString &panel_id);
 
 private:
     struct AppletMeta {
-        QString name;
         QString displayName;
-        QString settingsPath;
+        bool hasSettings = false;
+        bool multiple = false;
     };
 
     void scan_catalog();
+    void load_applets();
     void populate_add_menu();
     void add_applet(const QString &name);
-    void remove_applet(int row);
-    void append_row(const QString &name, const QString &id);
-    void sync_applet_visibility();
+    void confirm_remove(int row);
+    void remove_applet(const QString &id);
+    void append_row(const panelconfig::PluginEntry &entry);
+    void update_titles();
+    QList<panelconfig::PluginEntry> listed_applets() const;
+    // Deletes the settings of removed_id once the panel has let go of it.
+    void save_applets(const QString &removed_id = QString());
 
-    settings_page *panel_page = nullptr;
+    settings_page *page;
+    QString panel_id;
     ListWidget *applet_list_w = nullptr;
     ReorderListener *reorder_listener = nullptr;
-    QPushButton *add_button = nullptr;
     QMenu *add_menu = nullptr;
-    QHash<QString, AppletMeta> catalog;
+    QHash<QString, AppletMeta> catalog; // by applet name
+};
+
+class PanelSettings : public QObject, panel_page_interface
+{
+    Q_OBJECT
+    Q_PLUGIN_METADATA(IID FOREST_PANEL_PAGE_IID FILE "panelsettings.json")
+    Q_INTERFACES(panel_page_interface)
+
+public:
+    settings_page *create_page(const panel_page_context &context) override;
 };
 
 #endif // PANELSETTINGS_H

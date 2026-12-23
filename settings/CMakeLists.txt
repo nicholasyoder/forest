@@ -14,6 +14,7 @@ target_link_libraries(forest-settings PRIVATE
     activation
     menuanchor
     settings-widgets
+    panelconfig
     forestbus
 )
 

@@ -1,3 +1,4 @@
 {
-    "name": "Quick Launch"
+    "name": "Quick Launch",
+    "multiple": true
 }

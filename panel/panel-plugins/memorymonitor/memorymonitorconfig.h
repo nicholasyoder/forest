@@ -5,11 +5,10 @@
 
 #include <QColor>
 
-// QSettings("Forest", "Memory Monitor") keys and defaults, shared by the applet and its settings page.
+// Keys and defaults of an instance's settings (panelconfig::instanceSettings()), shared by the applet
+// and its settings page.
 namespace memorymonitorconfig {
 
-constexpr char settings_app[] = "Memory Monitor";
-constexpr char path[] = "desktop/panel/memorymonitor"; // must match memorymonitor.json's "settings"
 constexpr char ramcolor[] = "RAMcolor";
 constexpr char ramopacity[] = "RAMopacity"; // legacy; removed once saved as #AARRGGBB
 inline const QColor ramcolor_default = Qt::red;

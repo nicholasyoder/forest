@@ -8,6 +8,7 @@
 #include "popup.h"
 #include "sensor/sensors.h"
 #include "sensorbar.h"
+#include "sensorspopup.h"
 
 #include <QBoxLayout>
 #include <QColor>
@@ -15,7 +16,6 @@
 #include <QLabel>
 #include <QTimer>
 
-class SensorsPopup;
 class SensorTempLabel;
 
 class SensorWidget : public panelbutton, public PanelApplet
@@ -39,6 +39,7 @@ private slots:
 private:
     void applyBarOrientation(Qt::Orientation panelOrientation);
     QString formatTemp(double celsius);
+    void updatePopupSensors();
 
     SensorTempLabel *tempLabel = nullptr;
     SensorsPopup *popupContent = nullptr;
@@ -55,6 +56,7 @@ private:
     QString shownsensor;
     double iconTemp = 0;
     QString displaytype;
+    QString instanceId;
     int warningtemp = 0;
     int criticaltemp = 0;
     int barwidth = 0;
@@ -63,7 +65,8 @@ private:
     int maxtemp = 0;
     QTimer *timer = nullptr;
     QList<int> temps;
-    QStringList hiddenbars;
+    QStringList hiddensensors;
+    QList<SensorDescriptor> popupsensors;
     QColor backcolor;
     Qt::Orientation barorientation = Qt::Vertical;
 };

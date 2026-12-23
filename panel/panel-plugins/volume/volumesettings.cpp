@@ -61,15 +61,14 @@ void populateDeviceList(ListWidget *listWidget, const QList<volume::VolumeDevice
 
 } // namespace
 
-QList<settings_page *> VolumeSettings::pages() {
-    auto *page = new settings_page(volumeconfig::path);
+settings_page *VolumeSettings::create_page(const panel_page_context &context) {
+    auto *page = new settings_page(context.path);
 
     auto *binder = new SettingsBinder(QStringLiteral("Forest"), QLatin1String(volumeconfig::settings_app),
-                                      QString(), this);
-    binder->set_callback([] {
+                                      QString(), page);
+    binder->set_callback([id = context.applet_id] {
         forestbus::callAsync(forestbus::volume, QStringLiteral("reloadSettings"));
-        forestbus::callAsync(forestbus::panel, QStringLiteral("reloadappletsettings"),
-                             {QString::fromLatin1(volumeconfig::path)});
+        forestbus::callAsync(forestbus::panel, QStringLiteral("reloadapplet"), {id});
     });
 
     auto *behavior = new settings_widget_group(tr("Behavior"));
@@ -124,14 +123,14 @@ QList<settings_page *> VolumeSettings::pages() {
             });
         }
     };
-    connect(showInputsCheck, &QCheckBox::toggled, this, syncInputsVisible);
+    connect(showInputsCheck, &QCheckBox::toggled, page, syncInputsVisible);
 
-    connect(page, &settings_page::opened, this, [this, sinkList, sourceList, binder, syncInputsVisible] {
+    connect(page, &settings_page::opened, page, [page, sinkList, sourceList, binder, syncInputsVisible] {
         binder->load();
         syncInputsVisible();
 
         auto *watcher = new QDBusPendingCallWatcher(
-            forestbus::callAsync(forestbus::volume, QStringLiteral("getState")), this);
+            forestbus::callAsync(forestbus::volume, QStringLiteral("getState")), page);
         connect(watcher, &QDBusPendingCallWatcher::finished, sinkList,
                 [sinkList, sourceList, binder, syncInputsVisible](QDBusPendingCallWatcher *w) {
             QDBusPendingReply<QString> reply = *w;
@@ -149,5 +148,5 @@ QList<settings_page *> VolumeSettings::pages() {
 
     binder->load();
     syncInputsVisible();
-    return {page};
+    return page;
 }

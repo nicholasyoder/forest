@@ -18,4 +18,3 @@ forest_add_applet_settings(gpumonitor
     LIBS
         gpumetrics
 )
-target_include_directories(gpumonitor-settings PRIVATE ${CMAKE_SOURCE_DIR}/panel/panel-library)
