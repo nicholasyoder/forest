@@ -39,6 +39,7 @@ private:
     QList<QPointer<QScreen>> tracked_screens;
     QString last_primary;
     QTimer debounce_timer;
+    bool screens_lost = false; // no real screen since the last handled change
 };
 
 #endif // FOREST_SCREENTRACKER_H

@@ -10,10 +10,24 @@
 #include <QScreen>
 #include <QStringList>
 
+#include <qpa/qplatformscreen.h>
+
+#include <algorithm>
+#include <chrono>
+
+using namespace std::chrono_literals;
+
+// Qt substitutes a placeholder screen while the compositor has no outputs, e.g. on another VT.
+static bool has_real_screen()
+{
+    const QList<QScreen *> screens = qApp->screens();
+    return std::any_of(screens.begin(), screens.end(),
+                       [](QScreen *screen) { return !screen->handle()->isPlaceholder(); });
+}
+
 ScreenTracker::ScreenTracker(QObject *parent) : QObject(parent)
 {
     debounce_timer.setSingleShot(true);
-    debounce_timer.setInterval(2000);
     connect(&debounce_timer, &QTimer::timeout, this, &ScreenTracker::handle_change);
 
     for (QScreen *screen : qApp->screens()) {
@@ -27,6 +41,7 @@ ScreenTracker::ScreenTracker(QObject *parent) : QObject(parent)
     });
     connect(qApp, &QGuiApplication::screenRemoved, this, &ScreenTracker::schedule_change);
 
+    screens_lost = !has_real_screen();
     last_primary = primary_name();
     forestbus::connectSignal(forestbus::displays, QStringLiteral("primaryChanged"),
                              this, SLOT(handle_primary_setting()));
@@ -41,7 +56,7 @@ QString ScreenTracker::primary_name() const
 // Not debounced: a primary-only change has no screen change behind it.
 void ScreenTracker::handle_primary_setting()
 {
-    if (debounce_timer.isActive())
+    if (screens_lost || debounce_timer.isActive())
         return; // handle_change will pick it up
     const QString name = primary_name();
     if (name == last_primary)
@@ -70,11 +85,18 @@ void ScreenTracker::watch(QScreen *screen)
 
 void ScreenTracker::schedule_change()
 {
-    debounce_timer.start();
+    if (!has_real_screen()) {
+        screens_lost = true;
+        debounce_timer.stop();
+        return;
+    }
+    // Nothing is on screen after a VT switch back, so only wait for the outputs to all return.
+    debounce_timer.start(screens_lost ? 300ms : 2000ms);
 }
 
 void ScreenTracker::handle_change()
 {
+    screens_lost = false;
     last_primary = primary_name();
     const QList<QScreen *> screens = qApp->screens();
     bool replaced = screens.length() != tracked_screens.length();
