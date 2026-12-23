@@ -1,10 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "displaypower.h"
-#include "forestbus.h"
 
-#include <QDBusConnection>
-#include <QDBusError>
 #include <QDebug>
 #include <QGuiApplication>
 #include <QScreen>
@@ -50,12 +47,6 @@ DisplayPower::DisplayPower(QObject *parent)
         qWarning() << "Compositor lacks wlr-output-power-management: display power disabled";
         return;
     }
-    QDBusConnection bus = QDBusConnection::sessionBus();
-    if (!bus.registerObject(QLatin1String(forestbus::display_power.path), this,
-                            QDBusConnection::ExportScriptableSlots | QDBusConnection::ExportScriptableSignals))
-        qCritical() << "Failed to register" << forestbus::display_power.path << "on DBus:" << bus.lastError().message();
-    if (!bus.registerService(QLatin1String(forestbus::display_power.service)))
-        qWarning() << "Couldn't own" << forestbus::display_power.service << ":" << bus.lastError().message();
     connect(qGuiApp, &QGuiApplication::screenAdded, this, &DisplayPower::addScreen);
     connect(qGuiApp, &QGuiApplication::screenRemoved, this, &DisplayPower::removeScreen);
     for (QScreen *screen : QGuiApplication::screens())
@@ -81,7 +72,7 @@ void DisplayPower::setAll(bool on)
     for (OutputPower *output : std::as_const(m_outputs))
         output->setOn(on);
     if (changed)
-        emit DisplaysOffChanged(!on);
+        emit displaysOffChanged(!on);
 }
 
 void DisplayPower::addScreen(QScreen *screen)

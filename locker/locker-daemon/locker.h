@@ -7,6 +7,7 @@
 #include <QPointer>
 
 #include "displaypower.h"
+#include "displaypowerservice.h"
 #include "idlewatcher.h"
 #include "lockersettings.h"
 #include "locksupervisor.h"
@@ -39,6 +40,7 @@ private:
     LockerSettings m_settings;
     IdleWatcher m_idle;
     DisplayPower m_power;
+    DisplayPowerService m_powerService{&m_power};
     LockSupervisor m_supervisor;
     ScreenSaver m_screenSaver;
     Logind m_logind;

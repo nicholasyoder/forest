@@ -21,6 +21,7 @@ target_link_libraries(forest-greeter PRIVATE
     flogger
     fstyleloader
     loginui
+    idlepower
     layeroverlay
     LayerShellQt::Interface
 )

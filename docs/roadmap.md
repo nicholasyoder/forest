@@ -99,6 +99,9 @@ rather than turning this file into a spec. Small fixes don't need a doc.
   Wayland session-management protocol settles.
 - **Greeter theme.** Store theme choice in `/etc/forest/Login.conf` via
   `forest-login-helper` + polkit so `forest-greeter` matches the chosen theme.
+- **Configurable greeter display-off timeout.** Fixed at 5 minutes
+  (`DisplayOffTimeoutMs` in `greeter.cpp`); store it in
+  `/etc/forest/Login.conf` with a control on the Login settings page.
 - **Per-user lockscreen wallpaper.** Decide whether users should be able to
   override the system-wide login wallpaper on their lockscreen.
 - **Laptop lid switch.** Disable internal panel on lid close when an external

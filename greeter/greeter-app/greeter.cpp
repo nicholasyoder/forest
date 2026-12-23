@@ -18,6 +18,12 @@
 #include "loginui.h"
 #include "screenset.h"
 
+namespace {
+
+constexpr int DisplayOffTimeoutMs = 5 * 60 * 1000;
+
+} // namespace
+
 Greeter::Greeter(QObject *parent)
     : QObject(parent)
     , m_client(new GreetdClient(this))
@@ -52,6 +58,10 @@ Greeter::Greeter(QObject *parent)
             QApplication::quit();
         });
     });
+
+    connect(&m_idle, &IdleTimers::idled, this, [this] { m_power.setAll(false); });
+    connect(&m_idle, &IdleTimers::resumed, this, [this] { m_power.setAll(true); });
+    m_idle.setTimeout(0, DisplayOffTimeoutMs);
 
     // Compositors differ on which exclusive surface gets focus; the card follows focus (ScreenSet).
     m_screens = new loginui::ScreenSet(createCard(), [](QWindow *window) {

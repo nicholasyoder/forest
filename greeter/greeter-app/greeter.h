@@ -6,7 +6,9 @@
 #include <QObject>
 #include <QStackedWidget>
 
+#include "displaypower.h"
 #include "greetdclient.h"
+#include "idletimers.h"
 #include "userlistmodel.h"
 #include "sessionlistmodel.h"
 #include "userselectview.h"
@@ -47,6 +49,8 @@ private:
     GreetdClient *m_client;
     UserListModel m_users;
     SessionListModel m_sessions;
+    IdleTimers m_idle;
+    DisplayPower m_power;
 
     QStackedWidget *m_stack;
     UserSelectView *m_userSelectView;

@@ -11,6 +11,7 @@ Changelog
   - Render Quick Launch icons sharply on scaled screens, matching the Taskbar
   - Replace the Forest logo PNGs with an SVG, so the main menu button and About page are sharp on scaled screens
   - Keep SSHFS mounts working across logout and login, and reconnect ones left dead by a killed `sshfs` instead of showing them as connected
+  - Turn displays off after 5 minutes idle at the login screen
 
 * Release 0.15.0 - 2026-12-11
   - Add a Forest Settings portal backend (`xdg-desktop-portal-forest`) exposing color scheme, arbitrary RGB accent colour, and contrast over `org.freedesktop.appearance` so GTK 4, libadwaita, Flatpak apps, and browsers follow Forest's theme and custom accent colour live
