@@ -1,9 +1,7 @@
-# Panel Overhaul Design Notes (0.16.0)
+# Taskbar Design Notes (0.16.0)
 
-Supplemental technical notes for Forest 0.16.0's combined taskbar, multi-edge
-panels, and panel tooltips in [`docs/roadmap.md`](roadmap.md) (building on
-[`docs/review-2026-11.md`](review-2026-11.md)). All patterns target pure Qt 6
-Widgets + QSS and standard Wayland protocols.
+Design of the `taskbar` applet. Everything targets pure Qt 6 Widgets + QSS and
+standard Wayland protocols.
 
 ## Combined taskbar
 
@@ -133,22 +131,3 @@ margins itself.
   nor animates minimize.
 - **Merging native and Flatpak apps by name:** they stay separate, as in the
   app index.
-
-## Multi-edge panels and tooltips
-
-- **What several panels still need** is in
-  [`multi-panel-notes.md`](multi-panel-notes.md). `panelAnchor(launcher, policy)`
-  already takes the edge from the launcher's own window.
-- **Vertical panels:** Enforce a minimum thickness floor (~56 px) so clocks
-  and indicators remain legible; flip `GeometryManager` to
-  `AnchorTop | AnchorBottom | AnchorLeft/Right`, `setFixedWidth(thickness)`,
-  and a vertical 1 px auto-hide input-region mask; by default the theme puts
-  taskbar progress bars on the screen-edge side and badges away from it; stack
-  vertical clock time, AM/PM, and compact date (`dd/MM`) on separate lines.
-- **Shared `PanelTooltip` (`panel-library`):** Replace bare
-  `QWidget::setToolTip()` calls across applets with a single QSS-styled
-  tooltip anchored via `panelAnchor(hoveredWidget, CenteredOnWidget)`
-  (`Qt::ToolTip | Qt::WindowDoesNotAcceptFocus`,
-  `Qt::WA_TransparentForMouseEvents`): ~450 ms initial hover delay, instant
-  retargeting across adjacent panel items, and instant hide on pointer leave
-  or button press.

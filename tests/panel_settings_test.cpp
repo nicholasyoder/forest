@@ -256,7 +256,25 @@ void testSeveralPanels()
     EXPECT(positions() == QStringList({"Top", "Top", "Bottom (swaps the panels)"}), "occupied edge");
     window.open_path("panels");
     processFor(50);
-    EXPECT(panels() == QStringList({"Top panel", "Bottom panel"}) && !addButton()->isEnabled(), "no edge left");
+    EXPECT(panels() == QStringList({"Top panel", "Bottom panel"}) && addButton()->isEnabled(), "two panels");
+    addButton()->click();
+    processFor(50);
+    EXPECT(current() == "Left panel" && shownControl<QComboBox>(window, "panelLength")->itemText(0) == "Full height"
+           && shownControl<QComboBox>(window, "panelAlignment")->itemText(0) == "Top"
+           && shownControl<QComboBox>(window, "panelAlignment")->itemText(2) == "Bottom", "vertical panel's page");
+    shoot(window, "panel-left");
+    window.open_path("panels");
+    processFor(50);
+    addButton()->click();
+    processFor(50);
+    window.open_path("panels");
+    processFor(50);
+    EXPECT(panels() == QStringList({"Top panel", "Left panel", "Right panel", "Bottom panel"}) && !addButton()->isEnabled(), "no edge left");
+    for (const char *id : {"panel-3", "panel-4"})
+        panelconfig::removePanel(settings, id);
+    settings.sync();
+    window.OpenPage("panels", {});
+    processFor(50);
     shoot(window, "panels-2");
 
     QMetaObject::invokeMethod(list("panelList")->itemDelegate(), "gearClicked", Q_ARG(QString, "panel-1"));

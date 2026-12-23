@@ -7,6 +7,12 @@
     max-height: 40;
 }
 
+#panel[orientation="vertical"] {
+    margin: 2px 0px;
+    min-width: 48px;
+    max-width: 48px;
+}
+
 #panelDeskButton {
     border-radius: 5px;
 }
@@ -24,10 +30,18 @@
     min-width: 40px;
 }
 
+#panel[orientation="vertical"] #panelButton[buttontype="Icon"] {
+    min-height: 40px;
+}
+
 #panelButton[buttontype="Text"],
 #panelButton[buttontype="IconAndText"] {
     padding-left: 7px;
     padding-right: 7px;
+}
+
+#panel[orientation="vertical"] #panelButton[buttontype="Text"] {
+    padding: 7px 0px;
 }
 
 #taskbarFace,
@@ -50,12 +64,22 @@
 #taskbarButton[edge="top"] #taskbarProgress {
     margin: 3px 9px 0px 9px;
 }
+#taskbarButton[edge="left"] #taskbarProgress {
+    margin: 9px 0px 9px 3px;
+}
+#taskbarButton[edge="right"] #taskbarProgress {
+    margin: 9px 3px 9px 0px;
+}
 #taskbarPreviewItem {
     border-radius: 12px;
 }
 
 #taskbarPreviewClose {
     border-radius: 11px;
+}
+
+#panelTooltip {
+    border-radius: 12px;
 }
 
 #panelPopup {

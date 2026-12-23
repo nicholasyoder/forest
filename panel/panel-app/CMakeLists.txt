@@ -4,10 +4,12 @@ forest_add_app_plugin(panel-app
         geometrymanager.cpp
         panel.cpp
         panelhost.cpp
+        paneltooltip.cpp
         autohidemanager.h
         geometrymanager.h
         panel.h
         panelhost.h
+        paneltooltip.h
     LIBS
         Qt6::DBus
         forestbus

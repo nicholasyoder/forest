@@ -34,6 +34,8 @@ enum PositionpPolicy { CenteredOnWidget, EdgeAlignedOnWidget, CenteredOnMouse, E
 // and applets never need to read a single global Panel.conf position key.
 void setPanelEdge(QWidget *toplevel, Qt::Edge edge);
 Qt::Edge panelEdge(const QWidget *widget);
+// On a panel itself, rather than in one of its popups.
+bool isPanelWidget(const QWidget *widget);
 inline Qt::Orientation panelOrientation(Qt::Edge edge)
 {
     return (edge == Qt::LeftEdge || edge == Qt::RightEdge) ? Qt::Vertical : Qt::Horizontal;

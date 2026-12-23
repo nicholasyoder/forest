@@ -15,11 +15,12 @@ class clockplug : public panelbutton, public PanelApplet {
     Q_OBJECT
 
 public:
-    explicit clockplug(const QString &instanceId, QWidget *parent = nullptr);
+    explicit clockplug(const PanelAppletContext &context, QWidget *parent = nullptr);
     ~clockplug() override;
 
     QWidget *widget() override { return this; }
     void reloadSettings() override { loadsettings(); }
+    void onPanelEdgeChanged(Qt::Edge edge, Qt::Orientation orientation) override;
 
 private slots:
     void loadsettings();
@@ -28,6 +29,7 @@ private slots:
 
 private:
     QString instanceId;
+    Qt::Orientation orientation;
     bool twelvehour = false;
     bool showseconds = false;
     QString time_format = "h:mm";
@@ -44,7 +46,7 @@ class ClockFactory : public QObject, public PanelAppletFactory {
 
 public:
     PanelApplet *create(const PanelAppletContext &context, QWidget *parent = nullptr) override {
-        return new clockplug(context.instanceId, parent);
+        return new clockplug(context, parent);
     }
 };
 

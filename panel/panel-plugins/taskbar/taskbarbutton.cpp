@@ -11,7 +11,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QProgressBar>
-#include <QStyle>
+#include <QTextDocument>
 
 namespace {
 
@@ -45,35 +45,7 @@ Qt::Alignment cornerAlignment(Qt::Corner corner)
     return (top ? Qt::AlignTop : Qt::AlignBottom) | (left ? Qt::AlignLeft : Qt::AlignRight);
 }
 
-// QSS matches property selectors only when polishing, and a child's rules can
-// depend on the widget's properties.
-void repolish(QWidget *widget)
-{
-    const QList<QWidget *> widgets = QList<QWidget *>{widget} + widget->findChildren<QWidget *>();
-    for (QWidget *w : widgets) {
-        if (!w->testAttribute(Qt::WA_WState_Polished))
-            continue; // happens when first shown
-        w->style()->unpolish(w);
-        w->style()->polish(w);
-        QEvent event(QEvent::StyleChange); // applies changed margins and padding
-        QApplication::sendEvent(w, &event);
-    }
-}
-
 } // namespace
-
-void setStyleProperties(QWidget *widget, std::initializer_list<std::pair<const char *, QVariant>> properties)
-{
-    bool changed = false;
-    for (const auto &[name, value] : properties) {
-        if (widget->property(name) == value)
-            continue;
-        widget->setProperty(name, value);
-        changed = true;
-    }
-    if (changed)
-        repolish(widget);
-}
 
 TaskbarIcon::TaskbarIcon(QWidget *parent) : QFrame(parent) {}
 
@@ -209,6 +181,29 @@ void TaskbarButton::setTarget(TaskbarWindow *window)
 void TaskbarButton::updateTitle()
 {
     m_title->setTitle(m_target ? m_target->title() : QString());
+    updateToolTip();
+}
+
+void TaskbarButton::setAppName(const QString &name)
+{
+    m_appName = name;
+    updateToolTip();
+}
+
+void TaskbarButton::setTitleInToolTip(bool enabled)
+{
+    m_titleInToolTip = enabled;
+    updateToolTip();
+}
+
+void TaskbarButton::updateToolTip()
+{
+    if (!isRunning()) {
+        setToolTip(m_appName);
+        return;
+    }
+    const QString title = m_titleInToolTip && m_target ? m_target->title() : QString();
+    setToolTip(Qt::mightBeRichText(title) ? Qt::convertFromPlainText(title) : title);
 }
 
 void TaskbarButton::setState(const TaskbarButtonState &state)
@@ -231,6 +226,7 @@ void TaskbarButton::setState(const TaskbarButtonState &state)
         m_progress->setValue(state.progress);
     m_progress->setVisible(state.progress >= 0);
     updateTitleVisible();
+    updateToolTip();
 }
 
 void TaskbarButton::setEdge(Qt::Edge edge)

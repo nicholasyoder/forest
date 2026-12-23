@@ -3,8 +3,8 @@
 #ifndef SYSTRAY_H
 #define SYSTRAY_H
 
+#include <QBoxLayout>
 #include <QHash>
-#include <QHBoxLayout>
 #include <QWidget>
 
 #include "panelpluginterface.h"
@@ -17,10 +17,11 @@ class systray : public QWidget, public PanelApplet
     Q_OBJECT
 
 public:
-    explicit systray(QWidget *parent = nullptr);
+    explicit systray(Qt::Orientation orientation, QWidget *parent = nullptr);
     ~systray() override;
 
     QWidget *widget() override { return this; }
+    void onPanelEdgeChanged(Qt::Edge edge, Qt::Orientation orientation) override;
 
 private:
     void registerHost();
@@ -32,7 +33,7 @@ private slots:
     void removeItem(const QString &identifier);
 
 private:
-    QHBoxLayout *mainLayout = nullptr;
+    QBoxLayout *mainLayout = nullptr;
     QHash<QString, trayicon*> tIcons;
     // registerHost() runs at setup and again when the watcher appears.
     bool hostRegistered = false;
@@ -45,8 +46,8 @@ class SystrayFactory : public QObject, public PanelAppletFactory
     Q_INTERFACES(PanelAppletFactory)
 
 public:
-    PanelApplet *create(const PanelAppletContext &, QWidget *parent = nullptr) override {
-        return new systray(parent);
+    PanelApplet *create(const PanelAppletContext &context, QWidget *parent = nullptr) override {
+        return new systray(context.orientation, parent);
     }
 };
 

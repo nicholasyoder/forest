@@ -14,10 +14,6 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 
 ## 0.16.0 — panel overhaul, WM hotkeys & service tests (with Biome 0.8.0)
 
-- **Vertical panels & panel tooltips**
-  ([design notes](panel-overhaul-notes.md#multi-edge-panels-and-tooltips)).
-  Left/right panels, vertical clock & indicator layout, and a shared
-  `PanelTooltip` anchored via `xdg_positioner`.
 - **WM hotkeys in Hotkeys settings (needs design with Biome 0.8.0).** Make
   window-management hotkeys (snapping, maximize, close, window menu) visible
   and configurable in Forest's Hotkeys page without breaking decoupling.

@@ -52,8 +52,7 @@ public:
             QStyleOptionButton option;
             option.initFrom(this);
             option.text = bttext;
-            const QSize textSize(option.fontMetrics.horizontalAdvance(bttext), option.fontMetrics.height());
-            return style()->sizeFromContents(QStyle::CT_PushButton, &option, textSize, this);
+            return style()->sizeFromContents(QStyle::CT_PushButton, &option, textSize(), this);
         }
         return QFrame::sizeHint();
     }
@@ -64,9 +63,9 @@ public:
 
     void setText(const QString &text){
         if (text == bttext) return;
-        const int oldWidth = bttype == Text ? fontMetrics().horizontalAdvance(bttext) : 0;
+        const QSize oldSize = bttype == Text ? textSize() : QSize();
         bttext = text;
-        if (bttype == Text && fontMetrics().horizontalAdvance(bttext) != oldWidth)
+        if (bttype == Text && textSize() != oldSize)
             updateGeometry();
         update();
     }
@@ -135,6 +134,15 @@ protected:
     }
 
 private:
+    QSize textSize() const {
+        const QStringList lines = bttext.split(QLatin1Char('\n'));
+        const QFontMetrics metrics = fontMetrics();
+        int width = 0;
+        for (const QString &line : lines)
+            width = qMax(width, metrics.horizontalAdvance(line));
+        return {width, metrics.height() + int(lines.size() - 1) * metrics.lineSpacing()};
+    }
+
     Type bttype;
     QString bttext;
     QIcon bticon;

@@ -178,19 +178,35 @@ void testPanelEdges()
     s.setValue("panel-2/autohide", true);
     EXPECT(panelconfig::addPanel(s) == "panel-2" && edges() == QStringList({"panel-1=Bottom", "panel-2=Top"})
            && !s.contains("panel-2/autohide"), "added on the free edge, without leftovers");
-    EXPECT(panelconfig::addPanel(s).isEmpty() && edges().size() == 2, "no free edge");
+    panelconfig::addPanel(s);
+    panelconfig::addPanel(s);
+    EXPECT(edges().mid(2) == QStringList({"panel-3=Left", "panel-4=Right"}), "then the sides");
+    EXPECT(panelconfig::addPanel(s).isEmpty() && edges().size() == 4, "no free edge");
+    panelconfig::removePanel(s, "panel-4");
+    panelconfig::removePanel(s, "panel-3");
 
     panelconfig::moveToEdge(s, "panel-1", Qt::TopEdge);
     EXPECT(edges() == QStringList({"panel-1=Top", "panel-2=Bottom"}), "swapped");
 
     // Conflicts: valid positions win over moved panels, whatever the order.
-    s.setValue("panels", QStringList{"a", "b", "c"});
+    s.setValue("panels", QStringList{"l", "r", "a", "b", "c"});
+    s.setValue("l/position", "Left");
+    s.setValue("r/position", "Right");
     s.setValue("a/position", "Bottom");
     s.setValue("b/position", "Bottom");
     s.setValue("c/position", "Top");
-    EXPECT(edges() == QStringList({"a=Bottom", "b=none", "c=Top"}), "no edge left");
+    EXPECT(edges() == QStringList({"l=Left", "r=Right", "a=Bottom", "b=none", "c=Top"}), "no edge left");
     panelconfig::moveToEdge(s, "b", Qt::TopEdge);
-    EXPECT(edges() == QStringList({"a=Bottom", "b=none", "c=Top"}), "nothing to swap");
+    EXPECT(edges() == QStringList({"l=Left", "r=Right", "a=Bottom", "b=none", "c=Top"}), "nothing to swap");
+    panelconfig::removePanel(s, "l");
+    EXPECT(edges() == QStringList({"r=Right", "a=Bottom", "b=Left", "c=Top"}), "conflicting panel on a side");
+    s.setValue("panels", QStringList{"a", "b", "c"});
+    s.setValue("b/position", "Left");
+    panelconfig::moveToEdge(s, "a", Qt::LeftEdge);
+    EXPECT(edges() == QStringList({"a=Left", "b=Bottom", "c=Top"}), "swapped with a side");
+    s.setValue("a/position", "Bottom");
+    s.setValue("b/position", "Top");
+    s.setValue("c/position", "Top");
     panelconfig::removePanel(s, "c");
     EXPECT(edges() == QStringList({"a=Bottom", "b=Top"}) && !s.contains("c/position"), "freed by removing a panel");
     panelconfig::moveToEdge(s, "b", Qt::BottomEdge);

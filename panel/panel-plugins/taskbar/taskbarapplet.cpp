@@ -160,8 +160,6 @@ void TaskbarApplet::updateLayout()
     m_grouped = grouped;
     if (changed)
         m_preview->close();
-    setStyleProperties(m_separator, {{"panel", panelOrientation(m_edge) == Qt::Vertical
-                                                   ? QStringLiteral("vertical") : QStringLiteral("horizontal")}});
     m_view->setOpenPins(m_openPins, !grouped);
     if (changed)
         syncButtons();
@@ -318,6 +316,7 @@ void TaskbarApplet::syncButtons()
         if (button->key() != group.key) {
             button->setKey(group.key);
             button->setIcon(m_model->icon(group.key));
+            button->setAppName(m_model->desktopFile(group.key).name());
         }
         button->setGroupId(group.id);
         QList<TaskbarWindow *> windows;
@@ -343,6 +342,7 @@ void TaskbarApplet::syncButtons()
             state.progress = app.progress;
         }
         button->setState(state);
+        button->setTitleInToolTip(!m_preview->opensFor(windows.size()));
 
         if (m_buttons.size() == separatorAt)
             place(m_separator);
@@ -379,8 +379,10 @@ TaskbarButton *TaskbarApplet::createButton()
 
 void TaskbarApplet::updateIcons()
 {
-    for (TaskbarButton *button : std::as_const(m_buttons))
+    for (TaskbarButton *button : std::as_const(m_buttons)) {
         button->setIcon(m_model->icon(button->key()));
+        button->setAppName(m_model->desktopFile(button->key()).name());
+    }
 }
 
 void TaskbarApplet::click(TaskbarButton *button)

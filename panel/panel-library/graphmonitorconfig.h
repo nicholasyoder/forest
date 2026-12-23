@@ -14,7 +14,7 @@ inline const QColor backgroundcolor_default = Qt::black;
 constexpr char updateinterval[] = "updateinterval";
 constexpr int updateinterval_default = 500;
 constexpr char command[] = "command";
-constexpr char width[] = "width";
+constexpr char width[] = "width"; // along the panel
 constexpr int width_default = 40;
 
 }

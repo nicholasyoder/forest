@@ -3,6 +3,7 @@
 #ifndef TASKBARBUTTON_H
 #define TASKBARBUTTON_H
 
+#include "styleproperties.h"
 #include "taskbarwindow.h"
 
 #include <QFrame>
@@ -10,11 +11,8 @@
 #include <QLabel>
 #include <QPointer>
 #include <QString>
-#include <QVariant>
 
 #include <array>
-#include <initializer_list>
-#include <utility>
 
 class QGridLayout;
 class QProgressBar;
@@ -62,9 +60,6 @@ private:
 
     QString m_title;
 };
-
-// Sets dynamic properties, repolishing the widget and its children if any changed.
-void setStyleProperties(QWidget *widget, std::initializer_list<std::pair<const char *, QVariant>> properties);
 
 struct TaskbarButtonState
 {
@@ -119,6 +114,10 @@ public:
 
     QIcon icon() const { return m_icon->icon(); }
     void setIcon(const QIcon &icon) { m_icon->setIcon(icon); }
+    // The tooltip while there's no window here.
+    void setAppName(const QString &name);
+    // Whether windows have their title as a tooltip, as they get no preview.
+    void setTitleInToolTip(bool enabled);
     void setState(const TaskbarButtonState &state);
     void setEdge(Qt::Edge edge);
     // Icon only, with a square card.
@@ -169,10 +168,13 @@ private:
     void placeStack();
     void cancelDrag();
     void updateTitle();
+    void updateToolTip();
     void updateTitleVisible();
 
     QString m_key;
     QString m_groupId;
+    QString m_appName;
+    bool m_titleInToolTip = false;
     QList<TaskbarWindow *> m_windows;
     QPointer<TaskbarWindow> m_target;
     bool m_minimized = false;

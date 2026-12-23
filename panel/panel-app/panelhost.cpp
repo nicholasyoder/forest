@@ -10,6 +10,7 @@
 #include "appindex.h"
 #include "forestbus.h"
 #include "iconwatcher.h"
+#include "paneltooltip.h"
 #include "pluginloader.h"
 #include "topleveltracker.h"
 #include "xdgactivation.h"
@@ -25,6 +26,7 @@ void PanelHost::setupPlug(){
     app_index = new AppIndex(this);
     connect(new IconWatcher(this), &IconWatcher::changed, app_index, &AppIndex::changed);
     XdgActivation::instance();
+    new PanelTooltip(this);
 
     reload();
 

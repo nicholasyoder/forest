@@ -3,6 +3,7 @@
 #include "launcher.h"
 #include <qt6xdg/XdgDesktopFile>
 
+#include "panelanchor.h"
 #include "xdgactivation.h"
 
 launcher::launcher(int num, QString desktopfilepath) : panelbutton(Icon) {
@@ -17,6 +18,7 @@ void launcher::updateIcon(){
     XdgDesktopFile deskfile;
     deskfile.load(dfilepath);
     setIcon(deskfile.icon(QIcon::fromTheme("application-x-executable")));
+    setToolTip(deskfile.name());
 }
 
 void launcher::runcommand(){
@@ -52,12 +54,13 @@ void launcher::mouseReleaseEvent(QMouseEvent *event){
 
 void launcher::mouseMoveEvent(QMouseEvent *event){
     if (isDown()){
-        qreal x = event->position().x();
-        if (x < -5){
+        const bool vertical = panelOrientation(panelEdge(this)) == Qt::Vertical;
+        const qreal pos = vertical ? event->position().y() : event->position().x();
+        if (pos < -5){
             dragged = true;
             emit moved(this, true);
         }
-        else if (x > this->width() + 5){
+        else if (pos > (vertical ? height() : width()) + 5){
             dragged = true;
             emit moved(this, false);
         }
