@@ -1,4 +1,6 @@
 add_library(hotkeyconfig STATIC
+    compositorkeys.cpp
+    compositorkeys.h
     hotkeyconfig.cpp
     hotkeyconfig.h
 )

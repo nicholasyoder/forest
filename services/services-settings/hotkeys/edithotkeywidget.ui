@@ -312,7 +312,7 @@
       </spacer>
      </item>
      <item row="0" column="1" colspan="3">
-      <widget class="QPushButton" name="shortcutbt">
+      <widget class="ShortcutButton" name="shortcutbt">
        <property name="minimumSize">
         <size>
          <width>115</width>
@@ -328,6 +328,13 @@
    </item>
   </layout>
  </widget>
+ <customwidgets>
+  <customwidget>
+   <class>ShortcutButton</class>
+   <extends>QPushButton</extends>
+   <header>shortcutbutton.h</header>
+  </customwidget>
+ </customwidgets>
  <tabstops>
   <tabstop>shortcutbt</tabstop>
   <tabstop>descriptionTbox</tabstop>

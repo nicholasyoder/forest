@@ -31,6 +31,15 @@ target_include_directories(hotkeyconfig_test PRIVATE ${CMAKE_SOURCE_DIR})
 target_link_libraries(hotkeyconfig_test PRIVATE hotkeyconfig forestbus PkgConfig::XKBCOMMON Qt6::Core Qt6::Gui)
 add_test(NAME unit.hotkeyconfig COMMAND hotkeyconfig_test)
 
+# Owns a bus name, so it needs a private session bus.
+find_program(DBUS_RUN_SESSION dbus-run-session)
+if(DBUS_RUN_SESSION)
+    add_executable(compositorkeys_test compositorkeys_test.cpp)
+    target_include_directories(compositorkeys_test PRIVATE ${CMAKE_SOURCE_DIR})
+    target_link_libraries(compositorkeys_test PRIVATE hotkeyconfig Qt6::Core Qt6::DBus)
+    add_test(NAME unit.compositorkeys COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:compositorkeys_test>)
+endif()
+
 add_executable(appindex_test appindex_test.cpp)
 target_include_directories(appindex_test PRIVATE ${CMAKE_SOURCE_DIR})
 target_link_libraries(appindex_test PRIVATE appindex Qt6::Core)

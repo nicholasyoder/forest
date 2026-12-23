@@ -115,6 +115,8 @@ All menus are `QMenu`, styled by the theme's `QMenu` rules. Qt can't place popup
 
 MODULE libs → `<libdir>/forest/settings/`, all loaded (no config entry; panel and applet pages work differently, see above). Each implements `settings_plugin_interface` (`library/pluginutills/settings_plugin_interface.h`), returning a flat list of `settings_page`s. Page titles, icons, order and search keywords live in the plugin's JSON metadata (`FILE "desktopsettings.json"`, matched to `settings_page`s by path), so the main menu can search them without loading plugins. A page's path (`desktop/icons`) places it: the first segment is a category ID from the table in `library/pluginutills/settingspageinfo.h`, the rest its parent page. Paths double as deep links (`forest-settings desktop/icons`). Pages load/save controls with `SettingsBinder` (`settings/widgets`) against keys + defaults from a shared `<component>config.h`; rows follow their control's `setVisible` / `setEnabled`.
 
+**Compositor-specific settings are hidden elsewhere.** Forest must keep working on other compositors, so any setting that only works with Biome (or another specific compositor) is shown only while that compositor is running and offers it, detected at runtime (a Wayland global or bus name, not an installed file), and nothing may fail without it. Example: the Hotkeys page's "Windows and workspaces" section (`compositorkeys::load()`).
+
 ### Theming System
 
 Themes live in `/usr/share/forest/themes/<ThemeName>/`. Each theme has:
@@ -155,7 +157,7 @@ All in `library/` (except `panel-library`). They're linked into each plugin modu
 - **`activation`** — xdg-activation client (`XdgActivation`): launch programs with a token so they can raise an existing window. `QMenu` actions need `watch()`; custom popups call `request()` before hiding. Create the instance at startup (binds asynchronously)
 - **`appindex`** — `AppIndex`: installed apps keyed by desktop file ID (XDG precedence, debounced watching) and window `app_id` → desktop ID/icon matching; applets use the host-owned instance, never their own. `AppUsage`: launch frecency by desktop ID in `$XDG_STATE_HOME/forest/app-usage` (one instance per process, owned by the `mainmenu` factory). `IconWatcher`: notices icons added to the icon directories; `panel-app` forwards it to `AppIndex::changed()`, so applets refresh app icons on that signal
 - **`outputs`** — wlr-output-management client (`OutputManager`), display profiles (`DisplayProfiles`, `Displays.conf`) and layout fixups; see `docs/development-notes.md` → Display settings
-- **`hotkeyconfig`** — parse/format of `[hotkeys]` `DBUS:` actions, plus the Hotkeys page's built-in actions
+- **`hotkeyconfig`** — parse/format of `[hotkeys]` `DBUS:` actions, plus the Hotkeys page's built-in actions; `compositorkeys.h` reads and rebinds the running compositor's own hotkeys, described by `<datadir>/compositor-keybindings/*.json` (format in Biome's architecture-notes)
 - **`idlepower`** — `IdleTimers` (ext-idle-notify) and `DisplayPower` (wlr-output-power-management), used by `forest-locker` and `forest-greeter`
 - **`layeroverlay`** — solid-colour layer-shell overlays (startup black, locker/logout dim) without a `QWindow`
 - **`sessionlock`** — ext-session-lock-v1 shell integration (lockscreen)

@@ -207,7 +207,8 @@ QString triggerDisplay(const QString &trigger){
         const QString readable = xf86DisplayName(keysym);
         if (!readable.isEmpty()) canonical = readable;
     }
-    out << (canonical.size() == 1 ? canonical.toUpper() : canonical);
+    if (!canonical.isEmpty()) canonical[0] = canonical.at(0).toUpper();
+    out << canonical;
     return out.join('+');
 }
 
@@ -263,6 +264,11 @@ std::optional<ParsedTrigger> parseTrigger(const QString &trigger){
     if (keysym == XKB_KEY_NoSymbol) return std::nullopt;
     if (keysym == XKB_KEY_ISO_Left_Tab) keysym = XKB_KEY_Tab;
     return ParsedTrigger{mods, xkb_keysym_to_lower(keysym)};
+}
+
+bool sameTrigger(const QString &a, const QString &b){
+    const auto parsed = parseTrigger(a);
+    return parsed && parsed == parseTrigger(b);
 }
 
 bool triggerMatches(const ParsedTrigger &trigger, Qt::KeyboardModifiers mods, quint32 keysym){
