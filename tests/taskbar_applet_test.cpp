@@ -1549,7 +1549,7 @@ void testIcons()
     EXPECT(colorAt(icon, icon->rect().center()) == QColor(Qt::red), "icon painted");
 }
 
-// Compares with quicklaunch's and windowlist's buttons. TASKBAR_SCREENSHOT_DIR
+// Compares with other panel buttons. TASKBAR_SCREENSHOT_DIR
 // saves what it looks like.
 void testThemes()
 {
@@ -1604,8 +1604,8 @@ void testThemes()
         EXPECT(buttons.at(0)->size() == quick->size() + QSize(gap, 0), qPrintable(theme + ": pin sized like quicklaunch"));
         EXPECT(buttons.at(0)->contentsMargins().right() == buttons.at(2)->contentsMargins().right(),
                qPrintable(theme + ": same gap after pins and windows"));
-        EXPECT(buttons.at(4)->height() == idle->height(), qPrintable(theme + ": window button as tall as windowlist's"));
-        EXPECT(buttons.at(2)->size() == active->size(), qPrintable(theme + ": active button sized like windowlist's"));
+        EXPECT(buttons.at(4)->height() == idle->height(), qPrintable(theme + ": window button as tall as other panel buttons"));
+        EXPECT(buttons.at(2)->size() == active->size(), qPrintable(theme + ": active button sized like other panel buttons"));
         // The border and some of the fill, left of the icon.
         const auto edge = [](QWidget *panel, QWidget *button) {
             const QRect strip(button->mapTo(panel, QPoint(0, 0)), QSize(4, button->height()));
@@ -1626,7 +1626,7 @@ void testThemes()
         const QColor background = f.panel->palette().color(QPalette::Window);
         EXPECT(border(4) == background, qPrintable(theme + ": no border on labelled windows"));
         EXPECT(edge(f.panel, buttons.at(2)) == edge(&reference, active),
-               qPrintable(theme + ": focused looks like windowlist's"));
+               qPrintable(theme + ": focused looks like a pressed panel button"));
         const auto shoot = [&](const QString &what, QWidget *widget) {
             if (!screenshotDir().isEmpty())
                 widget->grab().save(screenshotDir() + '/' + theme + '-' + what + ".png");

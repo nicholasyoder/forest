@@ -116,6 +116,7 @@ install -pm 0644 man/*.1 %{buildroot}%{_mandir}/man1/
 %config(noreplace) %{_sysconfdir}/forest/Forest.conf
 %config(noreplace) %{_sysconfdir}/forest/Panel.conf
 %config(noreplace) %{_sysconfdir}/forest/Quicklaunch.conf
+%config(noreplace) %{_sysconfdir}/forest/Taskbar.conf
 %config(noreplace) %{_sysconfdir}/pam.d/forest-locker
 %config(noreplace) %{_sysconfdir}/biome/conf.d/50-forest.conf
 %dir %{_sysconfdir}/xdg/xdg-desktop-portal-wlr

@@ -28,7 +28,7 @@ instance across *all* panels.
 
 | Multiple | Single |
 |---|---|
-| `clock`, `sensors`, `cpumonitor`, `memorymonitor`, `gpumonitor`, `vrammonitor`, `quicklaunch`, `deskswitch`, separators | `mainmenu`, `taskbar`, `windowlist`, `volume`, `clipboard`, `devices`, `batterymonitor`, `systray` |
+| `clock`, `sensors`, `cpumonitor`, `memorymonitor`, `gpumonitor`, `vrammonitor`, `quicklaunch`, `deskswitch`, separators | `mainmenu`, `taskbar`, `volume`, `clipboard`, `devices`, `batterymonitor`, `systray` |
 
 - Single applets keep their current settings files and keys.
 - The Add menu greys out a single applet that's already on any panel. It can
@@ -172,12 +172,12 @@ backward compatibility beyond this.
   that old format in the upgrade code when `panelconfig.h` changes.
 - Dev configs already say `version=0.16.0`: set `version=0.15.0` in `Forest.conf`
   once to run it.
-- The `windowlist` to `taskbar` switch-over must run after this, on the new format.
+- Run it after `replace_windowlist_with_taskbar()`, which uses the old format.
 
 Also update:
 
-- `etc/forest/`: new-format `Panel.conf`, and `panel/quicklaunch-1.conf` instead of
-  `Quicklaunch.conf`. `load_defaults()` only copies top-level files today.
+- `etc/forest/`: new-format `Panel.conf`, and drop `Quicklaunch.conf` (the default
+  panel has no quicklaunch).
 - Packaging (`packaging/forest.spec`, `debian/forest.install`) and `forest-report`'s
   config allowlist.
 - `AGENTS.md`'s panel plugin, settings page and D-Bus sections.

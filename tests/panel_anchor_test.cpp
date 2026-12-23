@@ -87,9 +87,9 @@ void testPanelConfigHelpers()
            "normalize legacy seperator spelling");
     EXPECT(panelconfig::appletNameFromLegacyPath(QStringLiteral("clock")) == "clock",
            "preserve bare applet name");
-    EXPECT(panelconfig::appletNameFromLibraryFile(QStringLiteral("libwindowlist.so")) == "windowlist",
+    EXPECT(panelconfig::appletNameFromLibraryFile(QStringLiteral("libtaskbar.so")) == "taskbar",
            "appletNameFromLibraryFile valid");
-    EXPECT(panelconfig::appletNameFromLibraryFile(QStringLiteral("windowlist.so")).isEmpty(),
+    EXPECT(panelconfig::appletNameFromLibraryFile(QStringLiteral("taskbar.so")).isEmpty(),
            "appletNameFromLibraryFile rejects non-lib prefix");
     EXPECT(panelconfig::appletLibraryPath(QStringLiteral("clock"), QStringLiteral("/opt/p")) == "/opt/p/libclock.so",
            "appletLibraryPath builds expected .so path");

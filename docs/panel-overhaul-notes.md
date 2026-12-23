@@ -7,10 +7,10 @@ Widgets + QSS and standard Wayland protocols.
 
 ## Combined taskbar
 
-A new `taskbar` applet combining pinned launchers with open windows. It is
-built alongside `windowlist` and replaces it only once proven (see
-[Rollout](#rollout)). `quicklaunch` stays as its own applet, for panels that
-want launchers without a taskbar.
+The `taskbar` applet combines pinned launchers with open windows. It replaced
+`windowlist`; `quicklaunch` stays as its own applet, for panels that want
+launchers without a taskbar. The default panel has only the taskbar, with the
+default launchers pinned; upgraded panels keep their `quicklaunch`.
 
 ### Layouts
 
@@ -23,10 +23,9 @@ want launchers without a taskbar.
     with further windows next to it) where it is.
   - *Move after the pins*: an open app's button moves to the open apps after
     the remaining pins, and back when its last window closes.
-  - *Keep separate from windows* (default, closest to `quicklaunch` +
-    `windowlist`): pins are plain launchers, like `quicklaunch`,
+  - *Keep separate from windows* (default): pins are plain launchers, like `quicklaunch`,
     and always launch. Labelled windows follow in the order they opened, not
-    grouped by app, like `windowlist`; grouped icons still get one per app.
+    grouped by app; grouped icons still get one per app.
     Optionally with the panel's own separator (`PanelSeparator`) in between.
 - **Order:** pins first, then the other open apps in the order they opened.
   Dragging reorders within either section; it never pins or unpins.
@@ -37,10 +36,10 @@ want launchers without a taskbar.
 
 - **Left click:** launches a pin with no window here, otherwise activates the
   window, or the first one of a grouped icon. Clicking the focused window
-  doesn't minimize it (same as `windowlist`).
+  doesn't minimize it.
 - **Middle click:** always launches a new instance.
 - **Windows on other workspaces (setting):**
-  - *Ignore* (default): never shown, like `windowlist`. A pin whose windows are
+  - *Ignore* (default): never shown. A pin whose windows are
     all elsewhere looks not running, and clicking it launches the app like
     `quicklaunch`. Single-instance apps may still raise their existing window
     through xdg-activation.
@@ -51,7 +50,7 @@ want launchers without a taskbar.
 - **Pinning:** "Pin to Taskbar" / "Unpin from Taskbar" in the button's menu,
   "Pin to taskbar" in the main menu, or dropping a `.desktop` file.
 - **Context menu:** `[Desktop Action ...]` entries, then the window actions
-  `windowlist` has today, pin/unpin and close (all of the app's windows here,
+  (workspace, minimize etc.), pin/unpin and close (all of the app's windows here,
   when grouped).
 - **Dialogs:** a window whose `parent` has a button gets none of its own.
 - **Unmatched windows:** normal button with the fallback icon, no pin entry
@@ -87,7 +86,7 @@ margins itself.
 - Hover and pressed share `#panelButton`'s rules in `shared.css`. Open windows
   get a border when grouped, but not when labelled: the label shows it. The
   focused one gets an accent border when grouped, and the pressed look when
-  labelled, like `windowlist`.
+  labelled.
 - Defaults go in `base/forest.css`, with variants overriding as usual.
 
 ### Model
@@ -125,15 +124,6 @@ margins itself.
   window; non-`.desktop` drops are ignored so the drag continues.
 - **Recent files** in the context menu, from
   `$XDG_DATA_HOME/recently-used.xbel`.
-
-### Rollout
-
-`taskbar` is built and added by hand in Panel Settings; `windowlist` is still
-the default. **Switch-over, once tested in daily use:** the default `Panel.conf`
-uses `taskbar` with the default launchers pinned in it and no `quicklaunch`; a
-settings upgrade replaces `windowlist` with `taskbar` in place and carries its
-preview/width settings over, leaving any `quicklaunch` and its launchers alone;
-then delete `windowlist`.
 
 ### Not doing
 

@@ -119,7 +119,12 @@ add_executable(settings_upgrade_test
     ${CMAKE_SOURCE_DIR}/forest/settings_upgrade_manager.cpp
     ${CMAKE_SOURCE_DIR}/forest/settings_upgrade_manager.h
 )
-target_include_directories(settings_upgrade_test PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/panel/panel-library)
+target_include_directories(settings_upgrade_test PRIVATE
+    ${CMAKE_SOURCE_DIR}
+    ${CMAKE_SOURCE_DIR}/panel/panel-library
+    ${CMAKE_SOURCE_DIR}/panel/panel-plugins/taskbar
+)
+target_compile_definitions(settings_upgrade_test PRIVATE FOREST_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
 target_link_libraries(settings_upgrade_test PRIVATE appindex hotkeyconfig forestbus sessionconfig Qt6::Core)
 add_test(NAME unit.settings_upgrade COMMAND settings_upgrade_test)
 

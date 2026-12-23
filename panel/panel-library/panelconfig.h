@@ -22,7 +22,7 @@ constexpr int autohide_delay_default = 1000;
 constexpr char separator_name[] = "separator";
 
 struct PluginEntry {
-    QString name; // applet name ("clock", "windowlist", ...) or "separator"
+    QString name; // applet name ("clock", "taskbar", ...) or "separator"
     QString id;   // unique per-instance id (e.g. "clock-1")
 };
 
