@@ -15,6 +15,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QThread>
+#include <QWindow>
 
 namespace {
 
@@ -177,6 +178,88 @@ void testReload()
     settings.clear();
 }
 
+void testLayout(const QTemporaryDir &home)
+{
+    QSettings settings("Forest", "Panel");
+    PanelHost host;
+    const auto apply = [&](const QList<panelconfig::PluginEntry> &applets, const char *length, const char *alignment) {
+        writePanel(applets);
+        settings.setValue("panel-1/length", length);
+        settings.setValue("panel-1/alignment", alignment);
+        settings.sync();
+        host.reload();
+        for (int i = 0; i < 5; ++i)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    };
+    const auto frame = [&] { return host.panels().first()->findChild<QFrame *>("panel"); };
+    const auto item = [&](int i) { return widgets(host.panels().first()).at(i)->geometry(); };
+    const auto near = [](int a, int b) { return qAbs(a - b) <= 1; };
+    const auto mask = [&] { return host.panels().first()->window()->windowHandle()->mask().boundingRect(); };
+
+    const QList<panelconfig::PluginEntry> clock{{"clock", "clock-1"}};
+    qApp->setStyleSheet("#panel { min-height: 30; max-height: 30; } #panelButton { min-width: 20px; }"); // thickness comes from the theme
+    writePanel(clock);
+    host.setupPlug();
+    host.panels().first()->window()->move(100, 100); // away from the pointer, which rests at 0,0
+    host.panels().first()->window()->resize(800, host.panels().first()->window()->height());
+    apply(clock, "full", "start");
+    const int width = item(0).width();
+    EXPECT(frame()->width() == 800 && item(0).left() == 0 && width < 400 && mask().isEmpty(), "full, start");
+    apply(clock, "full", "center");
+    EXPECT(near(item(0).center().x(), 400) && item(0).width() == width, "full, center");
+    apply(clock, "full", "end");
+    EXPECT(item(0).right() == 799 && item(0).width() == width, "full, end");
+
+    const QList<panelconfig::PluginEntry> stretched{
+        {"stretcher", "stretcher-1"}, {"clock", "clock-1"}, {"stretcher", "stretcher-2"}};
+    apply(stretched, "full", "end");
+    EXPECT(near(item(0).width(), item(2).width()) && item(2).right() == 799 && item(1).width() == width, "stretchers share");
+
+    apply(stretched, "contents", "start");
+    EXPECT(frame()->geometry().left() == 0 && frame()->width() == width && item(0).width() == 0, "fits, start");
+    EXPECT(mask() == QRect(0, 0, width, 30), "rest is click-through");
+    apply(stretched, "contents", "end");
+    EXPECT(frame()->geometry().right() == 799 && mask().left() == 800 - width && mask().right() == 799, "fits, end");
+    apply(stretched, "contents", "center");
+    EXPECT(near(frame()->geometry().center().x(), 400) && near(mask().center().x(), 400) && mask().width() == width, "fits, center");
+    const QList<panelconfig::PluginEntry> clocks{{"clock", "clock-1"}, {"clock", "clock-2"}};
+    apply(clocks, "contents", "center");
+    EXPECT(frame()->width() == 2 * width && mask().width() == 2 * width, "grows with its contents");
+
+    // Hidden, the hover strip takes the whole edge.
+    settings.setValue("panel-1/autohide", true);
+    settings.setValue("panel-1/autohide_delay", 0);
+    apply(clocks, "contents", "end");
+    QElapsedTimer timer;
+    timer.start();
+    while (frame()->isVisible() && timer.elapsed() < 3000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents | QEventLoop::WaitForMoreEvents, 20);
+    EXPECT(!frame()->isVisible() && mask() == QRect(0, 29, 800, 1), "hover strip");
+    host.panels().first()->window()->resize(600, host.panels().first()->window()->height());
+    QCoreApplication::processEvents();
+    EXPECT(mask() == QRect(0, 29, 600, 1), "strip follows a screen change");
+    settings.setValue("panel-1/autohide", false);
+
+    // Only the taskbar gives way when there isn't enough room.
+    {
+        QSettings taskbar("Forest", "Taskbar");
+        taskbar.beginWriteArray("pins");
+        for (int i = 0; i < 60; ++i) {
+            taskbar.setArrayIndex(i);
+            taskbar.setValue("app", addLauncher(home.path(), QString("zzpin%1").arg(i)));
+        }
+        taskbar.endArray();
+    }
+    for (const char *length : {"full", "contents"}) {
+        apply({{"clock", "clock-1"}, {"taskbar", "taskbar-1"}, {"clock", "clock-2"}}, length, "start");
+        EXPECT(host.panels().first()->window()->width() == 600 && frame()->width() == 600, "not wider than the screen");
+        EXPECT(item(0).width() == width && item(2).width() == width && item(1).width() == 600 - 2 * width && item(2).right() == 599,
+               "taskbar shrunk");
+    }
+    settings.clear();
+    qApp->setStyleSheet({});
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -201,6 +284,7 @@ int main(int argc, char **argv)
     EXPECT(shownApplets(*host.panels().first()) == 2, "reload skips duplicate single applets and missing plugins");
 
     testReload();
+    testLayout(home);
     testNewIcons(home);
     return foresttest::finish("panel_test");
 }

@@ -166,7 +166,7 @@ target_compile_options(panel_test PRIVATE -UFOREST_LIB_DIR "-DFOREST_LIB_DIR=\"$
 target_link_libraries(panel_test PRIVATE Qt6::Widgets Qt6::DBus forestbus panel-library screentracker toplevels
     appindex LayerShellQt::Interface activation pluginutills)
 add_custom_command(TARGET panel_test POST_BUILD COMMAND ${CMAKE_COMMAND} -E make_directory ${PANEL_LIB_DIR}/panel)
-foreach(applet clock quicklaunch systray)
+foreach(applet clock quicklaunch systray taskbar)
     add_dependencies(panel_test ${applet})
     add_custom_command(TARGET panel_test POST_BUILD COMMAND ${CMAKE_COMMAND} -E create_symlink
         $<TARGET_FILE:${applet}> ${PANEL_LIB_DIR}/panel/lib${applet}.so)

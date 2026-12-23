@@ -11,6 +11,7 @@
 #include <QComboBox>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QLabel>
 #include <QListWidget>
 #include <QMenu>
 #include <QMessageBox>
@@ -262,6 +263,44 @@ void testSeveralPanels()
     processFor(50);
     EXPECT(current() == "Bottom panel" && positions() == QStringList({"Bottom", "Top (swaps the panels)", "Bottom"}), "opened from the list");
     shoot(window, "panel-page");
+
+    // Alignment has no effect in a full panel with a stretcher.
+    const auto value = [&](const char *key) {
+        settings.sync();
+        return settings.value(QString("panel-1/") + key).toString();
+    };
+    QComboBox *length = shownControl<QComboBox>(window, "panelLength");
+    QComboBox *alignment = shownControl<QComboBox>(window, "panelAlignment");
+    const auto explained = [&] {
+        for (const QLabel *label : window.findChildren<QLabel *>("settingsRowDescription"))
+            if (label->isVisible() && label->text().contains("stretcher"))
+                return true;
+        return false;
+    };
+    EXPECT(length && alignment && alignment->isEnabled() && !explained()
+           && alignment->currentText() == "Center", "alignment offered");
+    if (!length || !alignment)
+        return;
+    alignment->setCurrentIndex(2);
+    processFor(50);
+    EXPECT(value("alignment") == "end", "alignment saved");
+    QMenu *addMenu = nullptr;
+    for (QPushButton *button : window.findChildren<QPushButton *>())
+        addMenu = button->isVisible() && button->menu() ? button->menu() : addMenu;
+    QMetaObject::invokeMethod(addMenu, "aboutToShow");
+    EXPECT(addMenu->actions().constLast()->text() == "Stretcher", "stretcher offered");
+    addMenu->actions().constLast()->trigger();
+    processFor(50);
+    EXPECT(savedIds().contains("stretcher-1") && !alignment->isEnabled() && explained(), "alignment disabled");
+    shoot(window, "panel-stretcher");
+    length->setCurrentIndex(1);
+    processFor(50);
+    EXPECT(value("length") == "contents" && alignment->isEnabled() && !explained(), "enabled when it fits its contents");
+    length->setCurrentIndex(0);
+    QMetaObject::invokeMethod(list()->itemDelegate(), "removeClicked", Q_ARG(int, 2));
+    processFor(50);
+    EXPECT(!savedIds().contains("stretcher-1") && alignment->isEnabled() && !explained(), "enabled without the stretcher");
+
     shownControl<QComboBox>(window, "panelPosition")->setCurrentIndex(0);
     processFor(50);
     EXPECT(edges() == QStringList({"Top", "Bottom"}), "swapped");

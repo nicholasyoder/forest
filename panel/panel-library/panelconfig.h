@@ -30,10 +30,23 @@ constexpr char autohide[] = "autohide";
 constexpr bool autohide_default = false;
 constexpr char autohide_delay[] = "autohide_delay"; // ms
 constexpr int autohide_delay_default = 1000;
+constexpr char length[] = "length";
+constexpr char length_full[] = "full";
+constexpr char length_contents[] = "contents"; // as long as its applets
+constexpr const char *length_default = length_full;
+// Of the applets in a full panel without a stretcher, or of the whole panel if it fits its contents.
+constexpr char alignment[] = "alignment";
+constexpr char alignment_start[] = "start";
+constexpr char alignment_center[] = "center";
+constexpr char alignment_end[] = "end";
+constexpr const char *alignment_default = alignment_center;
+
+// Items built into the panel, any number of each.
 constexpr char separator_name[] = "separator";
+constexpr char stretcher_name[] = "stretcher"; // takes the free space
 
 struct PluginEntry {
-    QString name; // applet name ("clock", "taskbar", ...) or "separator"
+    QString name; // applet name ("clock", "taskbar", ...) or a built-in item's
     QString id;   // unique across all panels, never changes (e.g. "clock-1")
 };
 
@@ -43,6 +56,11 @@ struct PanelEntry {
     // Where it's shown: its position, a free edge if another panel has that one, or nowhere.
     std::optional<Qt::Edge> edge = std::nullopt;
 };
+
+inline bool isBuiltIn(const QString &name)
+{
+    return name == QLatin1String(separator_name) || name == QLatin1String(stretcher_name);
+}
 
 inline bool isValidAppletName(const QString &name)
 {
@@ -85,7 +103,7 @@ inline QString defaultAppletDir()
 
 inline QString appletLibraryPath(const QString &name, const QString &appletDir = defaultAppletDir())
 {
-    if (!isValidAppletName(name) || name == QLatin1String(separator_name))
+    if (!isValidAppletName(name) || isBuiltIn(name))
         return QString();
     return QDir(appletDir).filePath(QStringLiteral("lib") + name + QStringLiteral(".so"));
 }

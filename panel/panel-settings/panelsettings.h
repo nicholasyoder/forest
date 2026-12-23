@@ -119,6 +119,7 @@ private:
     void remove_applet(const QString &id);
     void append_row(const panelconfig::PluginEntry &entry);
     void update_titles();
+    void update_alignment();
     QList<panelconfig::PluginEntry> listed_applets() const;
     void save_applets(const QStringList &removed_ids = {});
 
@@ -126,6 +127,9 @@ private:
     QString panel_id;
     SettingsBinder *binder = nullptr;
     QComboBox *position_select = nullptr;
+    QComboBox *length_select = nullptr;
+    QComboBox *alignment_select = nullptr;
+    settings_widget *alignment_row = nullptr;
     AppletDelegate *delegate = nullptr;
     ListWidget *applet_list_w = nullptr;
     ReorderListener *reorder_listener = nullptr;

@@ -3,7 +3,9 @@
 #include "geometrymanager.h"
 
 #include <QApplication>
+#include <QEvent>
 #include <QScreen>
+#include <QStyle>
 #include <QVBoxLayout>
 #include <QWindow>
 #include <LayerShellQt/Window>
@@ -28,6 +30,7 @@ void GeometryManager::build_shell() {
     shell->setAttribute(Qt::WA_TranslucentBackground);
     shell->setWindowFlags(Qt::FramelessWindowHint);
     setPanelEdge(shell, panel_edge);
+    shell->installEventFilter(this);
 
     auto *layout = new QVBoxLayout(shell);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -119,21 +122,45 @@ void GeometryManager::set_collapsed(bool c){
     apply_collapsed();
 }
 
-// Collapsed keeps the surface mapped (no remap focus-steal, popups stay anchored);
-// the mask becomes its Wayland input region, leaving a 1px hover strip on the edge.
+void GeometryManager::set_extent(int length, Qt::Alignment alignment){
+    extent = length;
+    extent_alignment = alignment;
+    update_input_region();
+}
+
+bool GeometryManager::eventFilter(QObject *object, QEvent *event){
+    if (object == shell && event->type() == QEvent::Resize)
+        update_input_region();
+    return QObject::eventFilter(object, event);
+}
+
+// Collapsed keeps the surface mapped (no remap focus-steal, popups stay anchored).
 void GeometryManager::apply_collapsed(){
-    if (collapsed) {
-        panel_widget->hide();
-        if (panel_edge == Qt::LeftEdge)
-            shell->setMask(QRegion(0, 0, 1, QWIDGETSIZE_MAX));
-        else if (panel_edge == Qt::RightEdge)
-            shell->setMask(QRegion(fixed_panel_size - 1, 0, 1, QWIDGETSIZE_MAX));
-        else {
-            int y = panel_edge == Qt::TopEdge ? 0 : fixed_panel_size - 1;
-            shell->setMask(QRegion(0, y, QWIDGETSIZE_MAX, 1)); // compositor clips to surface width
-        }
-    } else {
-        shell->clearMask();
-        panel_widget->show();
+    panel_widget->setVisible(!collapsed);
+    update_input_region();
+}
+
+// Collapsed leaves a 1px hover strip along the whole edge, however long the panel is.
+void GeometryManager::update_input_region(){
+    const bool vertical = panelOrientation(panel_edge) == Qt::Vertical;
+    QRect rect = shell->rect();
+    if (extent > 0 && !collapsed) {
+        const QSize size = vertical ? QSize(rect.width(), extent) : QSize(extent, rect.height());
+        rect = QStyle::alignedRect(panel_widget->layoutDirection(), extent_alignment, size.boundedTo(rect.size()), rect);
     }
+    if (collapsed) {
+        switch (panel_edge) {
+        case Qt::LeftEdge:   rect.setWidth(1); break;
+        case Qt::RightEdge:  rect.setLeft(rect.right()); break;
+        case Qt::TopEdge:    rect.setHeight(1); break;
+        case Qt::BottomEdge: rect.setTop(rect.bottom()); break;
+        }
+    }
+    // Not QWidget::setMask(), which would clip painting too.
+    QWindow *window = shell->windowHandle();
+    const QRegion region = extent > 0 || collapsed ? QRegion(rect) : QRegion();
+    if (window->mask() == region)
+        return;
+    window->setMask(region);
+    shell->update(); // applies with the next commit
 }

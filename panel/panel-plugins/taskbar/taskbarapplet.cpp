@@ -26,6 +26,7 @@
 namespace {
 
 constexpr int raiseDelay = 600;
+constexpr int minimumLength = 40;
 
 QBoxLayout::Direction direction(Qt::Orientation orientation)
 {
@@ -198,14 +199,14 @@ TaskbarButton *TaskbarApplet::buttonFor(QWidget *target) const
 QSize TaskbarApplet::sizeHint() const
 {
     QSize size = m_layout->sizeHint();
-    panelOrientation(m_edge) == Qt::Vertical ? size.setHeight(0) : size.setWidth(0);
+    along(size) = qMax(along(size), minimumLength);
     return size;
 }
 
 QSize TaskbarApplet::minimumSizeHint() const
 {
     QSize size = m_layout->minimumSize();
-    panelOrientation(m_edge) == Qt::Vertical ? size.setHeight(0) : size.setWidth(0);
+    along(size) = minimumLength;
     return size;
 }
 
@@ -510,6 +511,11 @@ void TaskbarApplet::addPinAction(QMenu *menu, const QString &key)
 int TaskbarApplet::along(const QPoint &pos) const
 {
     return panelOrientation(m_edge) == Qt::Vertical ? pos.y() : pos.x();
+}
+
+int &TaskbarApplet::along(QSize &size) const
+{
+    return panelOrientation(m_edge) == Qt::Vertical ? size.rheight() : size.rwidth();
 }
 
 int TaskbarApplet::groupCenter(const QString &id) const

@@ -84,7 +84,7 @@ QList<PanelItem> PanelHost::resolve_items(const QList<panelconfig::PluginEntry> 
         PanelItem item;
         item.name = entry.name;
         item.id = entry.id;
-        if (entry.name == QLatin1String(panelconfig::separator_name)) {
+        if (panelconfig::isBuiltIn(entry.name)) {
             items.append(item);
             continue;
         }
@@ -111,7 +111,7 @@ QList<PanelItem> PanelHost::resolve_items(const QList<panelconfig::PluginEntry> 
         }
         item.displayName = info.value(QStringLiteral("name")).toString();
         item.hasSettings = info.value(QStringLiteral("settings")).toBool();
-        item.stretch = info.value(QStringLiteral("stretch")).toBool();
+        item.shrink = info.value(QStringLiteral("shrink")).toBool();
         items.append(item);
     }
     return items;

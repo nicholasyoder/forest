@@ -18,10 +18,17 @@ public:
     explicit settings_item(const QString &name, const QString &description = QString())
         : item_name(name), item_description(description), item_id(QUuid::createUuid()) {}
     void set_name(const QString &name) { item_name = name; }
-    void set_description(const QString &description) { item_description = description; }
+    void set_description(const QString &description) {
+        if (description == item_description)
+            return;
+        item_description = description;
+        emit description_changed(description);
+    }
     const QString &name() const { return item_name; }
     const QString &description() const { return item_description; }
     const QUuid &id() const { return item_id; }
+signals:
+    void description_changed(const QString &description);
 private:
     QString item_name;
     QString item_description;
