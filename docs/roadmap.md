@@ -14,10 +14,6 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 
 ## 0.16.0 — panel overhaul, WM hotkeys & service tests (with Biome 0.8.0)
 
-- **Panel length, alignment & stretchers**
-  ([design notes](multi-panel-notes.md#length-alignment-and-stretchers)). A
-  stretcher item instead of the taskbar always filling the panel, and panels
-  that can shrink to fit their contents, aligned to either end or the center.
 - **Vertical panels & panel tooltips**
   ([design notes](panel-overhaul-notes.md#multi-edge-panels-and-tooltips)).
   Left/right panels, vertical clock & indicator layout, and a shared

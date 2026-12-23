@@ -324,6 +324,26 @@ PanelPage::PanelPage(settings_page *page, const QString &panel_id)
     });
     behavior_group->add_child(new settings_widget(QStringLiteral("Position"), QString(), position_select));
 
+    length_select = new QComboBox();
+    length_select->setObjectName(QStringLiteral("panelLength"));
+    length_select->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    length_select->addItem(tr("Full width"), QLatin1String(panelconfig::length_full));
+    length_select->addItem(tr("Fit contents"), QLatin1String(panelconfig::length_contents));
+    binder->bind(length_select, panelconfig::length, panelconfig::length_default, SettingsBinder::item_data(length_select));
+    connect(length_select, &QComboBox::currentIndexChanged, this, &PanelPage::update_alignment);
+    behavior_group->add_child(new settings_widget(tr("Length"), QString(), length_select));
+
+    alignment_select = new QComboBox();
+    alignment_select->setObjectName(QStringLiteral("panelAlignment"));
+    alignment_select->setSizeAdjustPolicy(QComboBox::AdjustToContents);
+    alignment_select->addItem(tr("Left"), QLatin1String(panelconfig::alignment_start));
+    alignment_select->addItem(tr("Center"), QLatin1String(panelconfig::alignment_center));
+    alignment_select->addItem(tr("Right"), QLatin1String(panelconfig::alignment_end));
+    binder->bind(alignment_select, panelconfig::alignment, panelconfig::alignment_default,
+                 SettingsBinder::item_data(alignment_select));
+    alignment_row = new settings_widget(tr("Alignment"), QString(), alignment_select);
+    behavior_group->add_child(alignment_row);
+
     auto *autohide_check = new QCheckBox();
     binder->bind(autohide_check, panelconfig::autohide, panelconfig::autohide_default);
     behavior_group->add_child(new settings_widget(QStringLiteral("Hide when not in use"), QString(), autohide_check));
@@ -416,6 +436,9 @@ void PanelPage::populate_add_menu()
     add_menu->addAction(tr("Separator"), this, [this] {
         add_applet(QLatin1String(panelconfig::separator_name));
     });
+    add_menu->addAction(tr("Stretcher"), this, [this] {
+        add_applet(QLatin1String(panelconfig::stretcher_name));
+    });
 }
 
 void PanelPage::append_row(const panelconfig::PluginEntry &entry)
@@ -435,6 +458,8 @@ void PanelPage::update_titles()
         QString title;
         if (name == QLatin1String(panelconfig::separator_name)) {
             title = tr("Separator");
+        } else if (name == QLatin1String(panelconfig::stretcher_name)) {
+            title = tr("Stretcher");
         } else {
             // Unresolvable rows are kept so saving doesn't silently drop them.
             title = panelpages::appletTitle(
@@ -443,6 +468,18 @@ void PanelPage::update_titles()
         }
         applet_list_w->item(i)->setText(title);
     }
+    update_alignment();
+}
+
+void PanelPage::update_alignment()
+{
+    const QList<panelconfig::PluginEntry> applets = listed_applets();
+    const bool stretched = length_select->currentData().toString() == QLatin1String(panelconfig::length_full)
+        && std::any_of(applets.cbegin(), applets.cend(), [](const panelconfig::PluginEntry &entry) {
+               return entry.name == QLatin1String(panelconfig::stretcher_name);
+           });
+    alignment_select->setEnabled(!stretched);
+    alignment_row->set_description(stretched ? tr("The stretcher fills the free space") : QString());
 }
 
 void PanelPage::load_applets()

@@ -38,8 +38,8 @@ public:
     void populateContextMenu(QMenu *menu, QWidget *target) override;
     QWidget *contextMenuAnchor(QWidget *target) override;
 
-    // No length of its own: it takes the panel's spare room and the buttons
-    // shrink to fit, so it can't squeeze other applets or widen the panel.
+    // As long as its buttons. They shrink to fit when the panel is full, so
+    // the minimum is just enough to drop a pin on.
     QSize sizeHint() const override;
     QSize minimumSizeHint() const override;
 
@@ -70,6 +70,7 @@ private:
     void drag(TaskbarButton *button, const QPoint &pos);
     void endDrag(bool save);
     int along(const QPoint &pos) const;
+    int &along(QSize &size) const;
     // Middle of the group's buttons, along the panel.
     int groupCenter(const QString &id) const;
 

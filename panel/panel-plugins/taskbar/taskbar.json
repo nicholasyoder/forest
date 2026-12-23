@@ -1,5 +1,5 @@
 {
     "name": "Taskbar",
     "settings": true,
-    "stretch": true
+    "shrink": true
 }

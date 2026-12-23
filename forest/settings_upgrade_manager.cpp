@@ -533,6 +533,31 @@ static void migrate_to_panel_groups(QSettings &panel_settings){
         QFile::remove(file);
 }
 
+// The free space used to go to the taskbar, or else after the last applet.
+static void add_stretchers(QSettings &panel_settings){
+    const QString stretcher = QLatin1String(panelconfig::stretcher_name);
+    const QList<panelconfig::PanelEntry> panels = panelconfig::readPanels(panel_settings);
+    QSet<QString> used_ids;
+    for (const panelconfig::PluginEntry &entry : panelconfig::allApplets(panels))
+        used_ids.insert(entry.id);
+    for (const panelconfig::PanelEntry &panel : panels) {
+        qsizetype after = panel.applets.size() - 1;
+        bool has_stretcher = false;
+        for (qsizetype i = 0; i < panel.applets.size(); ++i) {
+            has_stretcher |= panel.applets.at(i).name == stretcher;
+            if (panel.applets.at(i).name == QLatin1String("taskbar"))
+                after = i;
+        }
+        if (panel.applets.isEmpty() || has_stretcher)
+            continue;
+        QList<panelconfig::PluginEntry> applets = panel.applets;
+        const QString id = panelconfig::makeInstanceId(stretcher, used_ids);
+        used_ids.insert(id);
+        applets.insert(after + 1, {stretcher, id});
+        panelconfig::writeApplets(panel_settings, panel.id, applets);
+    }
+}
+
 void SettingsUpgradeManager::upgrade_0_16_0(){
     migrate_menu_hit_counts();
 
@@ -571,4 +596,5 @@ void SettingsUpgradeManager::upgrade_0_16_0(){
     quicklaunch_settings.sync();
 
     migrate_to_panel_groups(panel_settings);
+    add_stretchers(panel_settings);
 }

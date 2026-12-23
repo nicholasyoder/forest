@@ -767,13 +767,16 @@ QWidget* SettingsManager::create_control(QUuid page_id, settings_widget* item, s
         QLabel *name_label = new QLabel(item->name());
         label_layout->addWidget(name_label);
         labels.append(name_label);
-        if (!item->description().isEmpty()) {
-            QLabel *description_label = new QLabel(item->description());
-            description_label->setObjectName("settingsRowDescription");
-            description_label->setWordWrap(true);
-            label_layout->addWidget(description_label);
-            labels.append(description_label);
-        }
+        QLabel *description_label = new QLabel(item->description());
+        description_label->setObjectName("settingsRowDescription");
+        description_label->setWordWrap(true);
+        description_label->setHidden(item->description().isEmpty());
+        connect(item, &settings_item::description_changed, description_label, [description_label](const QString &text) {
+            description_label->setText(text);
+            description_label->setHidden(text.isEmpty());
+        });
+        label_layout->addWidget(description_label);
+        labels.append(description_label);
         h_layout->addLayout(label_layout, 1);
         row_frames[page_id].append({(item->name() + '\n' + item->description()).toLower(), control_widget});
     }

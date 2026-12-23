@@ -189,7 +189,7 @@ int main(int argc, char **argv) {
         // Panel.conf: 0.9.0 seperator -> separator; 0.16.0 array + applet names + ids, dropping disabled rows.
         QSettings panelConf("Forest", "Panel");
         const QList<panelconfig::PluginEntry> panelPlugs = applets(panelConf);
-        EXPECT(panelPlugs.size() == 2, "0.16.0 migrated enabled panel plugins count");
+        EXPECT(panelPlugs.size() == 3 && panelPlugs[2].name == "stretcher", "0.16.0 migrated enabled panel plugins count");
         EXPECT(panelPlugs[0].name == "separator" && panelPlugs[0].id == "separator-1",
             "0.9.0+0.16.0 migrated separator with id");
         EXPECT(panelPlugs[1].name == "clock" && panelPlugs[1].id == "clock-1",
@@ -293,7 +293,7 @@ int main(int argc, char **argv) {
         EXPECT(!panelConf.contains("plugins/plug-0000/path"), "0.16.0 removed legacy panel keys");
         EXPECT(!panelConf.contains("plugins/1/path"), "0.16.0 replaced legacy panel paths with names");
         const QList<panelconfig::PluginEntry> plugins = applets(panelConf);
-        EXPECT(plugins.size() == 2
+        EXPECT(plugins.size() == 3 && plugins[2].name == "stretcher"
                && plugins[0].name == "mainmenu" && plugins[0].id == "mainmenu-1"
                && plugins[1].name == "separator" && plugins[1].id == "separator-1",
                "0.16.0 migrated enabled panel plugins to names and ids");
@@ -321,7 +321,7 @@ int main(int argc, char **argv) {
         QSettings qlAfter("Forest", "Quicklaunch");
         EXPECT(hotkeyconfig::readHotkeys(forestAfter).size() == 2, "0.16.0 hotkeys migration is idempotent");
         EXPECT(forestAfter.value("plugins/size").toInt() == 2, "0.16.0 app plugins migration is idempotent");
-        EXPECT(applets(panelAfter).size() == 2, "0.16.0 panel migration is idempotent");
+        EXPECT(applets(panelAfter).size() == 3, "0.16.0 panel migration is idempotent");
         EXPECT(sessionconfig::readAutostartCommands(sessionAfter).size() == 2, "0.16.0 autostart migration is idempotent");
         EXPECT(quicklaunchconfig::readLaunchers(qlAfter).size() == 2, "0.16.0 quicklaunch migration is idempotent");
     }
@@ -348,7 +348,7 @@ int main(int argc, char **argv) {
 
         QSettings panelConf("Forest", "Panel");
         const QList<panelconfig::PluginEntry> plugins = applets(panelConf);
-        EXPECT(plugins.size() == 2
+        EXPECT(plugins.size() == 3 && plugins[2].name == "stretcher"
                && plugins[0].name == "clock" && plugins[0].id == "clock-1"
                && plugins[1].name == "clock" && plugins[1].id == "clock-2",
                "array-format legacy Panel.conf migrated with distinct instance ids");
@@ -405,9 +405,10 @@ int main(int argc, char **argv) {
 
         QSettings panelConf("Forest", "Panel");
         const QList<panelconfig::PluginEntry> plugins = applets(panelConf);
-        EXPECT(plugins.size() == 3 && plugins[0].name == "quicklaunch"
+        EXPECT(plugins.size() == 4 && plugins[0].name == "quicklaunch"
                && plugins[1].name == "taskbar" && plugins[1].id == "taskbar-1"
-               && plugins[2].name == "clock", "windowlist replaced in place by a single taskbar");
+               && plugins[2].name == "stretcher" && plugins[2].id == "stretcher-1"
+               && plugins[3].name == "clock", "windowlist replaced in place by a single taskbar and a stretcher");
         QSettings taskbar("Forest", "Taskbar");
         EXPECT(!taskbar.value(taskbarconfig::showpreviews, true).toBool()
                && taskbar.value(taskbarconfig::previewsize).toInt() == 300
@@ -433,7 +434,7 @@ int main(int argc, char **argv) {
 
         QSettings panelConf("Forest", "Panel");
         const QList<panelconfig::PluginEntry> plugins = applets(panelConf);
-        EXPECT(plugins.size() == 2 && plugins[0].name == "clock" && plugins[1].id == "taskbar-1",
+        EXPECT(plugins.size() == 3 && plugins[0].name == "clock" && plugins[1].id == "taskbar-1" && plugins[2].name == "stretcher",
                "windowlist dropped next to an existing taskbar");
         QSettings taskbar("Forest", "Taskbar");
         EXPECT(taskbar.value(taskbarconfig::grouped).toBool() && !taskbar.contains(taskbarconfig::previewsize),
@@ -469,7 +470,7 @@ int main(int argc, char **argv) {
         QStringList ids;
         for (const panelconfig::PluginEntry &entry : applets(panel))
             ids.append(entry.id);
-        EXPECT(ids == QStringList({"volume-1", "clock-1", "clock-7", "sensors-1", "separator-1", "cpumonitor-1"}),
+        EXPECT(ids == QStringList({"volume-1", "clock-1", "clock-7", "sensors-1", "separator-1", "cpumonitor-1", "stretcher-1"}),
                "IDs kept, duplicate single applet dropped");
         for (const char *id : {"clock-1", "clock-7"})
             EXPECT(!QSettings("Forest", panelconfig::instanceSettings(id)).value("12hour", true).toBool(), "clock settings copied");
@@ -492,6 +493,26 @@ int main(int argc, char **argv) {
                && QSettings("Forest", panelconfig::instanceSettings("clock-7")).value("12hour").toBool(), "repeat changes nothing");
     }
 
+    // An already grouped Panel.conf gets one stretcher per panel, once.
+    {
+        QSettings panel("Forest", "Panel");
+        panel.clear();
+        panelconfig::writeApplets(panel, "panel-1", {{"clock", "clock-1"}});
+        panelconfig::writeApplets(panel, "panel-2", {{"taskbar", "taskbar-1"}, {"clock", "clock-2"}});
+        panel.sync();
+        for (int i = 0; i < 2; ++i) {
+            QSettings("Forest", "Forest").setValue("version", "0.15.0");
+            SettingsUpgradeManager mgr(nullptr, defaultsDir.path());
+            mgr.perform_upgrades();
+            panel.sync();
+            QStringList ids;
+            for (const panelconfig::PluginEntry &entry : panelconfig::allApplets(panelconfig::readPanels(panel)))
+                ids.append(entry.id);
+            EXPECT(ids == QStringList({"clock-1", "stretcher-1", "taskbar-1", "stretcher-2", "clock-2"}),
+                   "stretcher added after the taskbar, or at the end");
+        }
+    }
+
     // 11. The shipped panel defaults parse, with the default launchers pinned in the taskbar.
     {
         QSettings panelConf(FOREST_SOURCE_DIR "/etc/forest/Panel.conf", QSettings::IniFormat);
@@ -499,6 +520,7 @@ int main(int argc, char **argv) {
         for (const panelconfig::PluginEntry &entry : applets(panelConf))
             names.append(entry.name);
         EXPECT(names.size() == panelConf.value("panel-1/applets/size").toInt() && names.count("taskbar") == 1
+               && names.indexOf("stretcher") == names.indexOf("taskbar") + 1
                && !names.contains("quicklaunch"), "default panel uses the taskbar");
         QSettings taskbar(FOREST_SOURCE_DIR "/etc/forest/Taskbar.conf", QSettings::IniFormat);
         EXPECT(taskbarconfig::readPins(taskbar) == QStringList({"forest-settings.desktop", "qterminal.desktop"}),

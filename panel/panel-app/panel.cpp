@@ -24,11 +24,11 @@ Panel::Panel(const QString &id, ToplevelTracker *toplevel_tracker, AppIndex *app
     geometry_manager = new GeometryManager(this);
     context_menu = new QMenu;
 
-    wlayout = new QHBoxLayout;
+    wlayout = new PanelLayout;
     wlayout->setContentsMargins(QMargins(0,0,0,0));
     wlayout->setSpacing(0);
 
-    QVBoxLayout *vlayout = new QVBoxLayout(this);
+    vlayout = new QVBoxLayout(this);
     vlayout->setContentsMargins(QMargins(0,0,0,0));
     pframe = new panelQFrame();
     pframe->setObjectName("panel");
@@ -66,6 +66,15 @@ void Panel::apply_settings(const QSettings &settings, Qt::Edge edge){
     }
     if (autohide_manager)
         autohide_manager->set_delay(settings.value(panelconfig::autohide_delay, panelconfig::autohide_delay_default).toInt());
+
+    fit_contents = settings.value(panelconfig::length, panelconfig::length_default).toString()
+        == QLatin1String(panelconfig::length_contents);
+    const QString align = settings.value(panelconfig::alignment, panelconfig::alignment_default).toString();
+    alignment = align == QLatin1String(panelconfig::alignment_start) ? Qt::AlignLeft
+        : align == QLatin1String(panelconfig::alignment_end) ? Qt::AlignRight : Qt::AlignHCenter;
+    vlayout->setAlignment(pframe, fit_contents ? alignment : Qt::Alignment());
+    update_alignment();
+    update_extent();
 
     const bool edgeChanged = (edge != geometry_manager->edge());
     geometry_manager->set_panel_edge(edge);
@@ -117,22 +126,43 @@ void Panel::set_items(const QList<PanelItem> &items){
 
     while (QLayoutItem *child = wlayout->takeAt(0))
         delete child; // not its widget
+    wlayout->addStretch();
     int separator_index = 1; // for styling individual separators
-    bool stretched = false;
     for (const LoadedItem &item : std::as_const(loaded_items)) {
-        wlayout->addWidget(item.widget, item.info.stretch ? 5 : 0);
-        stretched |= item.info.stretch;
-        if (!item.applet) {
+        const bool stretcher = item.info.name == QLatin1String(panelconfig::stretcher_name);
+        if (stretcher)
+            wlayout->addWidget(item.widget, 1);
+        else if (item.info.shrink)
+            wlayout->addWidget(item.widget);
+        else
+            wlayout->addFixedWidget(item.widget);
+        if (!item.applet && !stretcher) {
             item.widget->setProperty("SeparatorIndex", separator_index++);
             item.widget->style()->unpolish(item.widget);
             item.widget->style()->polish(item.widget);
         }
     }
-    if (!stretched)
-        wlayout->addStretch(1);
+    wlayout->addStretch();
+    update_alignment();
+}
+
+void Panel::update_alignment(){
+    if (wlayout->count() == 0)
+        return; // no items set yet
+    const bool stretched = std::any_of(loaded_items.cbegin(), loaded_items.cend(), [](const LoadedItem &item) {
+        return item.info.name == QLatin1String(panelconfig::stretcher_name);
+    });
+    wlayout->setStretch(0, !stretched && alignment != Qt::AlignLeft);
+    wlayout->setStretch(wlayout->count() - 1, !stretched && alignment != Qt::AlignRight);
+}
+
+void Panel::update_extent(){
+    geometry_manager->set_extent(fit_contents ? pframe->width() : 0, alignment);
 }
 
 Panel::LoadedItem Panel::create_item(const PanelItem &info){
+    if (info.name == QLatin1String(panelconfig::stretcher_name))
+        return {info, nullptr, new QWidget(pframe)};
     if (!info.factory)
         return {info, nullptr, new PanelSeparator(pframe)};
 
@@ -192,14 +222,14 @@ void Panel::mouseReleaseEvent(QMouseEvent *event){
 }
 
 void Panel::showContextMenu(QWidget *clicked){
-        const LoadedItem *entry = itemForWidget(clicked);
+    const LoadedItem *entry = itemForWidget(clicked);
     QWidget *anchor = pframe;
     PositionpPolicy policy = CenteredOnMouse;
     if (entry) {
         if (QWidget *customAnchor = entry->applet->contextMenuAnchor(clicked)) {
             anchor = customAnchor;
             policy = EdgeAlignedOnWidget;
-        } else if (entry->info.stretch) {
+        } else if (entry->info.shrink) {
             anchor = entry->widget;
             policy = CenteredOnMouse;
         } else {
@@ -237,6 +267,9 @@ void Panel::showContextMenu(QWidget *clicked){
 }
 
 void Panel::update_panel_size() {
+    update_extent();
+    if (pframe->height() == geometry_manager->fixed_size())
+        return;
     // Hacky way to make the panel size change when the theme changes
     geometry_manager->set_fixed_size(pframe->height());
     geometry_manager->update_geometry();

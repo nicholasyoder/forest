@@ -60,7 +60,7 @@ public:
     }
 
     // Optional widget to anchor the context menu on (e.g. a clicked child button).
-    // Null uses the host default (widget() for normal applets, pointer for stretch applets).
+    // Null uses the host default (widget() for normal applets, pointer for shrink applets).
     virtual QWidget *contextMenuAnchor(QWidget *target)
     {
         Q_UNUSED(target);
@@ -71,9 +71,10 @@ public:
 // Plugin singleton loaded via QPluginLoader::instance(); creates independent
 // PanelApplet instances per Panel.conf entry. Applet metadata lives in
 // Q_PLUGIN_METADATA's FILE, readable without dlopen:
-// {"name": "Clock", "settings": true, "multiple": true, "stretch": true}
+// {"name": "Clock", "settings": true, "multiple": true, "shrink": true}
 // "settings": has a <applet>-settings module. "multiple": can be added more than once, so it must
-// keep its settings in panelconfig::instanceSettings(). "stretch": takes the free space.
+// keep its settings in panelconfig::instanceSettings(). "shrink": gets shorter, down to
+// minimumSizeHint(), when the panel is full; the others always keep their sizeHint().
 class PanelAppletFactory
 {
 public:

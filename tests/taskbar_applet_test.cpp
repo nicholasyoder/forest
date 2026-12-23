@@ -1488,6 +1488,7 @@ void testGroupMenu()
 void testShrinking()
 {
     Fixture f(600);
+    EXPECT(f.applet->sizeHint().width() > 20, "room to drop a pin on an empty one");
     auto *clock = new QLabel("12:34 clock", f.panel);
     static_cast<QBoxLayout *>(f.panel->layout())->addWidget(clock);
     settle();
@@ -1512,6 +1513,7 @@ void testShrinking()
         EXPECT(f.buttons().constLast()->geometry().right() < f.applet->width(), "no overflow");
         return most;
     };
+    EXPECT(f.applet->sizeHint().width() == 2 * pinWidth, "as long as its buttons");
     fill(1);
     EXPECT(check("one") == taskbarconfig::maxbuttonsize_default, "maximum width");
     auto *title = f.buttons().at(2)->findChild<QLabel *>("taskbarTitle");
@@ -1988,7 +1990,7 @@ void testFactory()
     EXPECT(factory, qPrintable("applet loads: " + error));
     if (!factory)
         return;
-    EXPECT(info.value("stretch").toBool() && info.value("settings").toBool() && !info.contains("multiple"), "metadata");
+    EXPECT(info.value("shrink").toBool() && info.value("settings").toBool() && !info.contains("multiple"), "metadata");
 
     const QDBusConnection observer = QDBusConnection::sessionBus(); // private, see main()
     const auto owned = [&] { return observer.interface()->isServiceRegistered("com.canonical.Unity").value(); };
