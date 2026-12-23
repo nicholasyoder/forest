@@ -4,10 +4,8 @@
 #include "ui_edithotkeywidget.h"
 
 #include "displayprofiles.h"
-#include "forestbus.h"
 #include "hotkeyconfig.h"
 
-#include <QApplication>
 #include <QMessageBox>
 
 namespace {
@@ -22,27 +20,19 @@ edithotkeywidget::edithotkeywidget(QWidget *parent) : QDialog(parent), ui(new Ui
     connect(ui->repeatCbox, &QCheckBox::toggled, ui->repeatIntervalSbox, &QSpinBox::setEnabled);
     connect(ui->okbt, &QPushButton::clicked, this, &edithotkeywidget::accept_data);
     connect(ui->cancelbt, &QPushButton::clicked, this, &QDialog::reject);
-    connect(ui->shortcutbt, &QPushButton::clicked, this, &edithotkeywidget::start_capture);
     connect(ui->commandRbt, &QRadioButton::toggled, this, [this](bool on){ if (on) ui->stackedWidget->setCurrentIndex(0); });
     connect(ui->customdbusRbt, &QRadioButton::toggled, this, [this](bool on){ if (on) ui->stackedWidget->setCurrentIndex(1); });
     connect(ui->builtindbusRbt, &QRadioButton::toggled, this, [this](bool on){ if (on) ui->stackedWidget->setCurrentIndex(2); });
     connect(ui->builtindbusLwidget, &QListWidget::currentItemChanged, this, &edithotkeywidget::builtin_item_changed);
 }
 
-// Also runs from the destructor path via done(): hotkeys never stay paused.
 edithotkeywidget::~edithotkeywidget(){
-    end_capture();
     delete ui;
 }
 
-void edithotkeywidget::done(int result){
-    end_capture();
-    QDialog::done(result);
-}
-
 void edithotkeywidget::set_data(const HotkeyData& data){
-    trigger = data.trigger;
-    show_trigger();
+    saved_trigger = data.trigger;
+    ui->shortcutbt->set_trigger(data.trigger);
     ui->descriptionTbox->setText(data.description);
     ui->repeatCbox->setChecked(data.repeat);
     ui->repeatIntervalSbox->setEnabled(data.repeat);
@@ -110,104 +100,18 @@ void edithotkeywidget::builtin_item_changed(QListWidgetItem *current, QListWidge
         ui->descriptionTbox->setText(current->data(kDescriptionRole).toString());
 }
 
-static bool is_meta_key(int key){
-    return key == Qt::Key_Meta || key == Qt::Key_Super_L || key == Qt::Key_Super_R;
-}
-
-static bool is_modifier_key(int key){
-    return is_meta_key(key) || key == Qt::Key_Control || key == Qt::Key_Shift || key == Qt::Key_Alt
-        || key == Qt::Key_AltGr || key == Qt::Key_CapsLock || key == Qt::Key_NumLock
-        || key == Qt::Key_ScrollLock || key == Qt::Key_Hyper_L || key == Qt::Key_Hyper_R;
-}
-
-void edithotkeywidget::show_trigger(){
-    ui->shortcutbt->setText(trigger.isEmpty() ? QStringLiteral("Click to set")
-                                              : hotkeyconfig::triggerDisplay(trigger));
-}
-
-void edithotkeywidget::start_capture(){
-    if (waitingforkeys) return;
-    ui->shortcutbt->setText("Press keys (Esc cancels)");
-    meta_pending.clear();
-    waitingforkeys = true;
-    qApp->installEventFilter(this);
-    set_hotkeys_paused(true);
-}
-
-void edithotkeywidget::end_capture(){
-    if (waitingforkeys){
-        waitingforkeys = false;
-        qApp->removeEventFilter(this);
-        show_trigger();
-    }
-    set_hotkeys_paused(false);
-}
-
-bool edithotkeywidget::eventFilter(QObject *watched, QEvent *event){
-    if (waitingforkeys && (event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease)){
-        // Other windows' keys (none while modal) aren't ours to eat.
-        if (auto *widget = qobject_cast<QWidget *>(watched); widget && widget->window() != this) return false;
-        auto *key_event = static_cast<QKeyEvent *>(event);
-        if (event->type() == QEvent::KeyPress) handle_capture_press(key_event);
-        else handle_capture_release(key_event);
-        return true;
-    }
-    return QDialog::eventFilter(watched, event);
-}
-
-// Records the key's xkb keysym (nativeVirtualKey) so F-keys, media keys etc. work.
-void edithotkeywidget::handle_capture_press(QKeyEvent *event){
-    if (event->isAutoRepeat()) return;
-    const int key = event->key();
-    if (is_meta_key(key)){
-        meta_pending = QStringLiteral("LOGO");
-        return;
-    }
-    if (is_modifier_key(key)){
-        meta_pending.clear(); // Meta+Shift etc. is not a bare tap
-        return;
-    }
-
-    const Qt::KeyboardModifiers mods = event->keyCombination().keyboardModifiers();
-    if (key == Qt::Key_Escape && mods == Qt::NoModifier){
-        end_capture(); // restores the previous shortcut
-        return;
-    }
-
-    const QString candidate = hotkeyconfig::triggerFromKeysym(mods, event->nativeVirtualKey());
-    if (candidate.isEmpty()){
-        ui->shortcutbt->setText("Unsupported key, try again");
-        return;
-    }
-    if (const QString refusal = hotkeyconfig::triggerRefusal(candidate); !refusal.isEmpty()){
-        ui->shortcutbt->setText("Needs Ctrl, Alt or Meta, try again");
-        ui->shortcutbt->setToolTip(refusal);
-        return;
-    }
-    ui->shortcutbt->setToolTip(QString());
-    trigger = candidate;
-    end_capture();
-}
-
-// A lone Meta tap is a bare "LOGO" trigger.
-void edithotkeywidget::handle_capture_release(QKeyEvent *event){
-    if (!event->isAutoRepeat() && is_meta_key(event->key()) && meta_pending == "LOGO"){
-        trigger = meta_pending;
-        end_capture();
-    }
-}
-
-void edithotkeywidget::set_hotkeys_paused(bool pause){
-    if (pause == hotkeys_paused) return;
-    hotkeys_paused = pause;
-    forestbus::callAsync(forestbus::hotkeys,
-                         pause ? QStringLiteral("pauseHotkeys") : QStringLiteral("resumeHotkeys"));
-}
-
 void edithotkeywidget::accept_data(){
+    const QString trigger = ui->shortcutbt->trigger();
     if (trigger.isEmpty()){
         QMessageBox::information(this, "Hotkey", "Click the shortcut button and press the keys to use.");
         return;
+    }
+    // Only for a new shortcut, so entries that already clash stay editable.
+    if (trigger != saved_trigger && conflict_check){
+        if (const QString conflict = conflict_check(trigger); !conflict.isEmpty()){
+            QMessageBox::information(this, "Hotkey", conflict);
+            return;
+        }
     }
     HotkeyData data;
     data.trigger = trigger;

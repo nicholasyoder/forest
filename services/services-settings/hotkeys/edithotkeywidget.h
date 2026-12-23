@@ -5,8 +5,8 @@
 
 #include <QDialog>
 #include <QListWidgetItem>
-#include <QKeyEvent>
-#include <QDebug>
+
+#include <functional>
 
 class HotkeyData{
 public:
@@ -25,27 +25,17 @@ public:
     explicit edithotkeywidget(QWidget *parent = nullptr);
     ~edithotkeywidget();
     void set_data(const HotkeyData& data);
-    void done(int result) override;
+    // Returns why a newly recorded trigger can't be used, or an empty string.
+    void set_conflict_check(std::function<QString(const QString &trigger)> check) { conflict_check = std::move(check); }
 signals:
     void data_updated(const HotkeyData& data);
-protected:
-    // While capturing, takes every key press/release in the app.
-    bool eventFilter(QObject *watched, QEvent *event) override;
 private slots:
     void accept_data();
-    void start_capture();
     void builtin_item_changed(QListWidgetItem *current, QListWidgetItem *previous);
 private:
     Ui::edithotkeywidget *ui;
-    bool waitingforkeys = false;
-    bool hotkeys_paused = false;
-    QString trigger; // the shown shortcut
-    QString meta_pending; // set while only Meta is held
-    void set_hotkeys_paused(bool pause);
-    void handle_capture_press(QKeyEvent *event);
-    void handle_capture_release(QKeyEvent *event);
-    void end_capture();
-    void show_trigger();
+    QString saved_trigger;
+    std::function<QString(const QString &)> conflict_check;
     void load_builtins();
     QListWidgetItem *find_builtin(const QString &action) const;
 };

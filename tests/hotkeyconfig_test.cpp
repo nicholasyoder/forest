@@ -98,6 +98,7 @@ int main(int argc, char **argv) {
 
         EXPECT(hotkeyconfig::triggerDisplay("LOGO") == "Meta", "LOGO displays as Meta");
         EXPECT(hotkeyconfig::triggerDisplay("CTRL+LOGO+s") == "Ctrl+Meta+S", "chord display formatting");
+        EXPECT(hotkeyconfig::triggerDisplay("ALT+space") == "Alt+Space", "lowercase key names are capitalized");
         EXPECT(hotkeyconfig::triggerDisplay("+a") == "+A", "triggerDisplay handles empty modifier part safely");
         EXPECT(hotkeyconfig::triggerDisplay("").isEmpty(), "triggerDisplay handles empty string safely");
 

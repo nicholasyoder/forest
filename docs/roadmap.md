@@ -14,9 +14,6 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 
 ## 0.16.0 — panel overhaul, WM hotkeys & service tests (with Biome 0.8.0)
 
-- **WM hotkeys in Hotkeys settings (needs design with Biome 0.8.0).** Make
-  window-management hotkeys (snapping, maximize, close, window menu) visible
-  and configurable in Forest's Hotkeys page without breaking decoupling.
 - **Functional/service test suites & release tooling**
   ([detail](testing-and-diagnostics.md#5-service-harnesses--release-tooling-0160)).
   Private PipeWire fixture for `PulseAudioEngine`, fake UPower/SNI/Polkitd on

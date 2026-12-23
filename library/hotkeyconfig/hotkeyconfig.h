@@ -37,6 +37,10 @@ struct ParsedTrigger {
     quint32 keysym = 0; // lowercased xkb keysym; 0 for bare-modifier triggers
 };
 
+inline bool operator==(const ParsedTrigger &a, const ParsedTrigger &b){
+    return a.modifiers == b.modifiers && a.keysym == b.keysym;
+}
+
 struct HotkeyEntry {
     QString id; // group key ("1", "2", ..., or legacy "item-NNNN" before rewrite)
     QString description;
@@ -74,6 +78,8 @@ QString triggerRefusal(const QString &trigger);
 // The current group's trigger, falling back to a converted "keysequence".
 QString readTrigger(const QSettings &settings);
 std::optional<ParsedTrigger> parseTrigger(const QString &trigger);
+// Same keys, however they are written.
+bool sameTrigger(const QString &a, const QString &b);
 // Matches a keyed trigger against a QKeyEvent's modifiers and nativeVirtualKey().
 bool triggerMatches(const ParsedTrigger &trigger, Qt::KeyboardModifiers mods, quint32 keysym);
 
