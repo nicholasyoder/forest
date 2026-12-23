@@ -5,8 +5,11 @@
 
 #include <QDir>
 #include <QHash>
+#include <QIcon>
 #include <QList>
 #include <QString>
+
+#include <algorithm>
 
 #include "panelconfig.h"
 #include "pluginloader.h"
@@ -17,7 +20,8 @@
 namespace panelpages {
 
 // JSON metadata of a panel_page_interface module: {"applet": "clock", "name": "Clock", "icon": "...",
-// "keywords": [...]}. Without "applet", it's the page of the panel itself.
+// "keywords": [...]}. Without "applet", it makes the pages of
+// the panels themselves and the list of them.
 struct Module {
     QString file;
     settings_page_info info; // path is empty
@@ -27,20 +31,41 @@ struct Page {
     panel_page_context context;
     settings_page_info info;
     QString file;       // module to create it with
-    QString panelTitle; // empty for panels, and when there's only one
+    QString panelTitle; // empty except for applets when there are several panels
 
-    // Stays the same when an applet moves to another panel.
+    // Stays the same when an applet moves to another panel. Empty for the list of panels.
     QString id() const { return context.applet_id.isEmpty() ? context.panel_id : context.applet_id; }
 };
 
+// Lists the panels.
+constexpr char root[] = "panels";
+
 inline QString panelPath(const QString &panelId)
 {
-    return QStringLiteral("desktop/") + panelId;
+    return QLatin1String(root) + QLatin1Char('/') + panelId;
 }
 
 inline QString appletPath(const QString &panelId, const QString &appletId)
 {
     return panelPath(panelId) + QLatin1Char('/') + appletId;
+}
+
+// "Top panel". Unique, as each edge has one.
+inline QString panelTitle(const panelconfig::PanelEntry &panel)
+{
+    return panel.edge ? panelconfig::positionFromEdge(*panel.edge) + QStringLiteral(" panel")
+                      : QStringLiteral("Hidden panel");
+}
+
+// As shown in Forest Settings: from the top edge to the bottom one.
+inline QList<panelconfig::PanelEntry> ordered(QList<panelconfig::PanelEntry> panels)
+{
+    const auto rank = [](const panelconfig::PanelEntry &panel) {
+        const QList<Qt::Edge> edges{Qt::TopEdge, Qt::LeftEdge, Qt::RightEdge, Qt::BottomEdge};
+        return panel.edge ? edges.indexOf(*panel.edge) : edges.size();
+    };
+    std::stable_sort(panels.begin(), panels.end(), [rank](const auto &a, const auto &b) { return rank(a) < rank(b); });
+    return panels;
 }
 
 // "Clock 2" if the panel has several clocks, otherwise "Clock".
@@ -77,18 +102,28 @@ inline QHash<QString, Module> scanModules(const QString &dir)
     return modules;
 }
 
-// Each panel's page, followed by those of its applets in panel order.
-inline QList<Page> pages(const QList<panelconfig::PanelEntry> &panels, const QHash<QString, Module> &modules)
+// The list of panels, then each panel's page, followed by those of its applets in panel order.
+inline QList<Page> pages(const QList<panelconfig::PanelEntry> &config, const QHash<QString, Module> &modules)
 {
     QList<Page> list;
+    const QList<panelconfig::PanelEntry> panels = ordered(config);
     const Module panelModule = modules.value(QString());
+    if (!panelModule.file.isEmpty()) {
+        const QString path = QLatin1String(root);
+        const QString icon = QStringLiteral("cairo-dock"); // Papirus has it, other themes may not
+        list.append({{path, {}, {}},
+                     {path, settingspages::categoryTitle(path), QIcon::hasThemeIcon(icon) ? icon : panelModule.info.icon, 0,
+                      {QStringLiteral("panel"), QStringLiteral("dock"), QStringLiteral("add"), QStringLiteral("remove")}},
+                     panelModule.file, {}});
+    }
     for (int p = 0; p < panels.size(); ++p) {
         const panelconfig::PanelEntry &panel = panels.at(p);
-        const QString number = panels.size() > 1 ? QLatin1Char(' ') + QString::number(p + 1) : QString();
+        const QString title = panelTitle(panel);
         if (!panelModule.file.isEmpty()) {
             Page page{{panelPath(panel.id), panel.id, {}}, panelModule.info, panelModule.file, {}};
             page.info.path = page.context.path;
-            page.info.name += number;
+            page.info.name = title;
+            page.info.order = p;
             list.append(page);
         }
         for (int i = 0; i < panel.applets.size(); ++i) {
@@ -97,7 +132,7 @@ inline QList<Page> pages(const QList<panelconfig::PanelEntry> &panels, const QHa
             if (module == modules.cend())
                 continue;
             Page page{{appletPath(panel.id, applet.id), panel.id, applet.id}, module->info, module->file,
-                      number.isEmpty() ? QString() : panelModule.info.name + number};
+                      panels.size() > 1 ? title : QString()};
             page.info.path = page.context.path;
             page.info.name = appletTitle(module->info.name, panel.applets, i);
             page.info.order = i;

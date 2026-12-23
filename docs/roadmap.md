@@ -14,8 +14,6 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 
 ## 0.16.0 — panel overhaul, WM hotkeys & service tests (with Biome 0.8.0)
 
-- **Multiple panels (#53)** ([design notes](multi-panel-notes.md)). Each with its
-  own edge, autohide and applets, one per screen edge, all on the primary screen.
 - **Panel length, alignment & stretchers**
   ([design notes](multi-panel-notes.md#length-alignment-and-stretchers)). A
   stretcher item instead of the taskbar always filling the panel, and panels

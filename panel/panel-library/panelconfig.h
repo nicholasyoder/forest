@@ -12,6 +12,9 @@
 #include <QString>
 #include <QStringList>
 
+#include <algorithm>
+#include <optional>
+
 // QSettings("Forest", "Panel") keys, defaults and codec, shared by the panel and Forest Settings:
 // a `panels` list of IDs, and a group per panel with its settings and `applets` array.
 namespace panelconfig {
@@ -37,6 +40,8 @@ struct PluginEntry {
 struct PanelEntry {
     QString id;
     QList<PluginEntry> applets;
+    // Where it's shown: its position, a free edge if another panel has that one, or nowhere.
+    std::optional<Qt::Edge> edge = std::nullopt;
 };
 
 inline bool isValidAppletName(const QString &name)
@@ -129,6 +134,28 @@ inline Qt::Edge edgeFromPosition(const QString &pos)
     return Qt::BottomEdge;
 }
 
+inline QString positionFromEdge(Qt::Edge edge)
+{
+    switch (edge) {
+    case Qt::TopEdge:   return QStringLiteral("Top");
+    case Qt::LeftEdge:  return QStringLiteral("Left");
+    case Qt::RightEdge: return QStringLiteral("Right");
+    default:            return QStringLiteral("Bottom");
+    }
+}
+
+// The edges a panel can be put on.
+constexpr Qt::Edge edges[] = {Qt::TopEdge, Qt::BottomEdge};
+
+inline std::optional<Qt::Edge> freeEdge(const QList<PanelEntry> &list)
+{
+    for (Qt::Edge edge : edges) {
+        if (std::none_of(list.cbegin(), list.cend(), [edge](const PanelEntry &panel) { return panel.edge == edge; }))
+            return edge;
+    }
+    return std::nullopt;
+}
+
 // Never empty: without a usable `panels` list there's a single default panel.
 // Missing, invalid and duplicate applet IDs are replaced, the same way on every read.
 inline QList<PanelEntry> readPanels(QSettings &settings)
@@ -147,6 +174,10 @@ inline QList<PanelEntry> readPanels(QSettings &settings)
     for (const QString &id : std::as_const(ids)) {
         PanelEntry panel{id, {}};
         settings.beginGroup(id);
+        const Qt::Edge edge = edgeFromPosition(
+            settings.value(QLatin1String(position), QLatin1String(position_default)).toString());
+        if (std::none_of(list.cbegin(), list.cend(), [edge](const PanelEntry &other) { return other.edge == edge; }))
+            panel.edge = edge;
         const int count = settings.beginReadArray(QLatin1String(applets));
         for (int i = 0; i < count; ++i) {
             settings.setArrayIndex(i);
@@ -157,6 +188,10 @@ inline QList<PanelEntry> readPanels(QSettings &settings)
         settings.endArray();
         settings.endGroup();
         list.append(panel);
+    }
+    for (PanelEntry &panel : list) {
+        if (!panel.edge)
+            panel.edge = freeEdge(list);
     }
 
     QSet<QString> usedIds;
@@ -201,6 +236,62 @@ inline void writeApplets(QSettings &settings, const QString &panelId, const QLis
     }
     settings.endArray();
     settings.endGroup();
+}
+
+inline void writePanelIds(QSettings &settings, const QList<PanelEntry> &list)
+{
+    QStringList ids;
+    for (const PanelEntry &panel : list)
+        ids.append(panel.id);
+    settings.setValue(QLatin1String(panels), ids);
+}
+
+inline void writePosition(QSettings &settings, const QString &panelId, Qt::Edge edge)
+{
+    settings.setValue(panelId + QLatin1Char('/') + QLatin1String(position), positionFromEdge(edge));
+}
+
+// Swaps with the panel that is already there, if any.
+inline void moveToEdge(QSettings &settings, const QString &panelId, Qt::Edge edge)
+{
+    const QList<PanelEntry> list = readPanels(settings);
+    const auto panel = std::find_if(list.cbegin(), list.cend(), [&](const PanelEntry &p) { return p.id == panelId; });
+    const auto other = std::find_if(list.cbegin(), list.cend(), [&](const PanelEntry &p) { return p.edge == edge; });
+    if (panel == list.cend() || panel == other || (other != list.cend() && !panel->edge))
+        return;
+    writePosition(settings, panelId, edge);
+    if (other != list.cend())
+        writePosition(settings, other->id, *panel->edge);
+}
+
+// Adds an empty panel on a free edge. Returns its ID, or an empty string if there is no such edge.
+inline QString addPanel(QSettings &settings)
+{
+    QList<PanelEntry> list = readPanels(settings);
+    const std::optional<Qt::Edge> edge = freeEdge(list);
+    if (!edge)
+        return QString();
+    QSet<QString> usedIds;
+    for (const PanelEntry &panel : std::as_const(list))
+        usedIds.insert(panel.id);
+    const QString id = makeInstanceId(QStringLiteral("panel"), usedIds);
+    list.append({id, {}, edge});
+    settings.remove(id); // leftovers of an earlier one
+    writePanelIds(settings, list);
+    writePosition(settings, id, *edge);
+    writeApplets(settings, id, {});
+    return id;
+}
+
+// Keeps the last one.
+inline void removePanel(QSettings &settings, const QString &panelId)
+{
+    QList<PanelEntry> list = readPanels(settings);
+    if (list.size() < 2)
+        return;
+    list.removeIf([&panelId](const PanelEntry &panel) { return panel.id == panelId; });
+    writePanelIds(settings, list);
+    settings.remove(panelId);
 }
 
 } // namespace panelconfig

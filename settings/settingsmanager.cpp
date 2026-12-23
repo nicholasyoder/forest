@@ -505,9 +505,13 @@ void SettingsManager::sync_panel_pages(){
         page->set_info(info.info);
         QStandardItem *item = path_items.value(info.info.path);
         if (!item) item = add_item(page);
-        else item->setText(page->name());
+        else {
+            item->setText(page->name());
+            item->setIcon(QIcon::fromTheme(page->icon()));
+            item->setData(page->id(), PageIdRole); // the list of panels is the category itself
+        }
         set_search_text(item, page);
-        parents.insert(item->parent());
+        if (item->parent()) parents.insert(item->parent());
     }
     foreach (QStandardItem *parent, parents)
         sort_pages(parent);
@@ -515,11 +519,17 @@ void SettingsManager::sync_panel_pages(){
     // Moving a row invalidates its indexes.
     if (shown) {
         shown_index = path_items[shown->path()]->index();
-        if (shown_is_current) tree->setCurrentIndex(proxy->mapFromSource(shown_index));
+        if (shown_is_current) {
+            const QModelIndex index = proxy->mapFromSource(shown_index);
+            tree->setCurrentIndex(index);
+            if (proxy->hasChildren(index)) tree->expand(index);
+        }
     }
     else if (!shown_path.isEmpty()) {
         search_field->clear();
-        open_path(path_items.contains(shown_path.section('/', 0, -2)) ? shown_path.section('/', 0, -2) : QString());
+        // An applet's panel, or the list of panels if that's gone too.
+        const QString path = shown_path.section('/', 0, -2);
+        open_path(path_items.contains(path) ? path : panelpages::root);
     }
 }
 

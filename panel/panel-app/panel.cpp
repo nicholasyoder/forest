@@ -4,39 +4,25 @@
 
 #include <QAction>
 #include <QIcon>
-#include <QJsonObject>
 #include <QMouseEvent>
+#include <QStyle>
 
 #include <algorithm>
 
-#include "appindex.h"
-#include "forestbus.h"
-#include "iconwatcher.h"
 #include "panelanchor.h"
 #include "panelconfig.h"
 #include "panelpages.h"
 #include "panelseparator.h"
-#include "pluginloader.h"
-#include "topleveltracker.h"
 #include "xdgactivation.h"
 
-panel::panel(){}
-
-panel::~panel(){
-    clear_applets();
-    delete context_menu;
-}
-
-void panel::setupPlug(){
+Panel::Panel(const QString &id, ToplevelTracker *toplevel_tracker, AppIndex *app_index)
+    : panel_id(id), toplevel_tracker(toplevel_tracker), app_index(app_index)
+{
     setAttribute(Qt::WA_TranslucentBackground);
     setWindowFlags(Qt::FramelessWindowHint);
 
     geometry_manager = new GeometryManager(this);
-    toplevel_tracker = new ToplevelTracker(this);
-    app_index = new AppIndex(this);
-    connect(new IconWatcher(this), &IconWatcher::changed, app_index, &AppIndex::changed);
     context_menu = new QMenu;
-    XdgActivation::instance();
 
     wlayout = new QHBoxLayout;
     wlayout->setContentsMargins(QMargins(0,0,0,0));
@@ -48,30 +34,24 @@ void panel::setupPlug(){
     pframe->setObjectName("panel");
     pframe->setLayout(wlayout);
     vlayout->addWidget(pframe);
-    connect(pframe, &panelQFrame::resized, this, &panel::update_panel_size);
-
-    loadsettings();
-    loadplugins();
-
-    if (!QDBusConnection::sessionBus().registerObject(QLatin1String(forestbus::panel.path), this, QDBusConnection::ExportScriptableSlots))
-        qCritical() << "Failed to register" << forestbus::panel.path << "on DBus:" << QDBusConnection::sessionBus().lastError().message();
-
-    show();
+    connect(pframe, &panelQFrame::resized, this, &Panel::update_panel_size);
 }
 
-void panel::showsettings(){
+Panel::~Panel(){
+    delete autohide_manager;
+    for (const LoadedItem &item : std::as_const(loaded_items))
+        destroy_item(item);
+    delete context_menu;
+    disconnect(pframe, nullptr, this, nullptr);
+    delete geometry_manager;
+}
+
+void Panel::showsettings(){
     XdgActivation::instance()->launch("forest-settings", {panelpages::panelPath(panel_id)});
 }
 
-void panel::reloadsettings(){
-    settings->sync();
-    loadsettings();
-}
-
-void panel::loadsettings(){
-    panel_id = panelconfig::readPanels(*settings).constFirst().id;
-    settings->beginGroup(panel_id);
-    bool autohide = settings->value(panelconfig::autohide, panelconfig::autohide_default).toBool();
+void Panel::apply_settings(const QSettings &settings, Qt::Edge edge){
+    bool autohide = settings.value(panelconfig::autohide, panelconfig::autohide_default).toBool();
 
     // only reserve screen space for panel if it is always visible
     geometry_manager->set_reserve_screen_space(!autohide);
@@ -85,145 +65,124 @@ void panel::loadsettings(){
         autohide_manager = nullptr;
     }
     if (autohide_manager)
-        autohide_manager->set_delay(settings->value(panelconfig::autohide_delay, panelconfig::autohide_delay_default).toInt());
+        autohide_manager->set_delay(settings.value(panelconfig::autohide_delay, panelconfig::autohide_delay_default).toInt());
 
-    const QString position = settings->value(panelconfig::position, panelconfig::position_default).toString();
-    settings->endGroup();
-    const Qt::Edge edge = panelconfig::edgeFromPosition(position);
     const bool edgeChanged = (edge != geometry_manager->edge());
     geometry_manager->set_panel_edge(edge);
     geometry_manager->update_geometry();
 
     if (edgeChanged) {
-        const Qt::Orientation orientation = panelOrientation(edge);
-        for (const LoadedApplet &entry : std::as_const(loaded_applets)) {
-            if (entry.applet)
-                entry.applet->onPanelEdgeChanged(edge, orientation);
+        for (const LoadedItem &item : std::as_const(loaded_items)) {
+            if (item.applet)
+                item.applet->onPanelEdgeChanged(edge, panelOrientation(edge));
         }
     }
 }
 
-void panel::loadplugins(){
-    int sindex = 1; // for styling individual separators
-    const panelconfig::PanelEntry config = panelconfig::readPanels(*settings).constFirst();
-    for (const panelconfig::PluginEntry &entry : config.applets){
-        if (entry.name == QLatin1String(panelconfig::separator_name)){
-            auto *sepframe = new PanelSeparator;
-            sepframe->setProperty("SeparatorIndex", sindex);
-            wlayout->addWidget(sepframe);
-            sindex++;
-        }
-        else {
-            addplugin(entry.name, entry.id);
+void Panel::remove_all_except(const QList<PanelItem> &items){
+    const qsizetype removed = loaded_items.removeIf([&](const LoadedItem &loaded) {
+        const bool keep = std::any_of(items.cbegin(), items.cend(), [&loaded](const PanelItem &item) {
+            return item.id == loaded.info.id && item.name == loaded.info.name;
+        });
+        if (!keep)
+            destroy_item(loaded);
+        return !keep;
+    });
+    if (removed > 0) { // its actions may belong to a removed applet
+        context_menu->close();
+        context_menu->clear();
+    }
+}
+
+void Panel::set_items(const QList<PanelItem> &items){
+    const auto widgets = [this] {
+        QList<QWidget *> list;
+        for (const LoadedItem &item : std::as_const(loaded_items))
+            list.append(item.widget);
+        return list;
+    };
+    const QList<QWidget *> old_widgets = widgets();
+
+    QList<LoadedItem> ordered;
+    for (const PanelItem &item : items) {
+        const auto loaded = std::find_if(loaded_items.cbegin(), loaded_items.cend(),
+                                         [&item](const LoadedItem &l) { return l.info.id == item.id; });
+        const LoadedItem entry = loaded != loaded_items.cend() ? *loaded : create_item(item);
+        if (entry.widget)
+            ordered.append(entry);
+    }
+    loaded_items = ordered;
+    if (wlayout->count() > 0 && widgets() == old_widgets)
+        return;
+
+    while (QLayoutItem *child = wlayout->takeAt(0))
+        delete child; // not its widget
+    int separator_index = 1; // for styling individual separators
+    bool stretched = false;
+    for (const LoadedItem &item : std::as_const(loaded_items)) {
+        wlayout->addWidget(item.widget, item.info.stretch ? 5 : 0);
+        stretched |= item.info.stretch;
+        if (!item.applet) {
+            item.widget->setProperty("SeparatorIndex", separator_index++);
+            item.widget->style()->unpolish(item.widget);
+            item.widget->style()->polish(item.widget);
         }
     }
-
-    if (numofstretchplugs == 0)
+    if (!stretched)
         wlayout->addStretch(1);
 }
 
-void panel::clear_applets(){
-    for (const LoadedApplet &entry : std::as_const(loaded_applets)) {
-        if (entry.widget && wlayout)
-            wlayout->removeWidget(entry.widget);
-        delete entry.applet;
-    }
-    loaded_applets.clear();
-    numofstretchplugs = 0;
+Panel::LoadedItem Panel::create_item(const PanelItem &info){
+    if (!info.factory)
+        return {info, nullptr, new PanelSeparator(pframe)};
 
-    if (!wlayout)
-        return;
-    QLayoutItem *child;
-    while ((child = wlayout->takeAt(0)) != nullptr) {
-        delete child->widget();
-        delete child;
-    }
-}
-
-void panel::reloadplugins(){
-    settings->sync();
-    clear_applets();
-    loadplugins();
-}
-
-void panel::addplugin(const QString &name, const QString &instanceId){
-    const QString path = panelconfig::appletLibraryPath(name);
-    if (path.isEmpty()) {
-        qWarning() << "Invalid panel applet name:" << name;
-        return;
-    }
-
-    QString err;
-    QJsonObject info;
-    PanelAppletFactory *factory = pluginloader::load<PanelAppletFactory>(
-        path, QLatin1String(FOREST_PANEL_APPLET_FACTORY_IID), &err, &info);
-    if (!factory) {
-        qWarning() << "Panel plugin failed to load:" << name << "(" << path << ")" << err;
-        return;
-    }
-
-    const bool loaded = std::any_of(loaded_applets.cbegin(), loaded_applets.cend(),
-                                    [&name](const LoadedApplet &entry) { return entry.name == name; });
-    if (loaded && !info.value(QStringLiteral("multiple")).toBool()) {
-        qWarning() << "Skipping" << instanceId << "- only one" << name << "applet is supported";
-        return;
-    }
-
-    const Qt::Edge edge = geometry_manager ? geometry_manager->edge() : Qt::BottomEdge;
     PanelAppletContext ctx;
-    ctx.instanceId = instanceId;
-    ctx.panelEdge = edge;
-    ctx.orientation = panelOrientation(edge);
+    ctx.instanceId = info.id;
+    ctx.panelEdge = edge();
+    ctx.orientation = panelOrientation(edge());
     ctx.toplevelTracker = toplevel_tracker;
     ctx.appIndex = app_index;
 
-    PanelApplet *applet = factory->create(ctx, pframe);
+    PanelApplet *applet = info.factory->create(ctx, pframe);
     if (!applet) {
-        qWarning() << "Panel applet factory returned null:" << name << instanceId;
-        return;
+        qWarning() << "Panel applet factory returned null:" << info.name << info.id;
+        return {};
     }
     QWidget *w = applet->widget();
     if (!w) {
-        qWarning() << "Panel applet returned null widget:" << name << instanceId;
+        qWarning() << "Panel applet returned null widget:" << info.name << info.id;
         delete applet;
-        return;
+        return {};
     }
-
-    const bool stretch = info.value(QStringLiteral("stretch")).toBool();
-    if (stretch)
-        numofstretchplugs++;
-
-    wlayout->addWidget(w, stretch ? 5 : 0);
-
-    LoadedApplet entry;
-    entry.name = name;
-    entry.id = instanceId;
-    entry.displayName = info.value(QStringLiteral("name")).toString();
-    entry.hasSettings = info.value(QStringLiteral("settings")).toBool();
-    entry.stretch = stretch;
-    entry.applet = applet;
-    entry.widget = w;
-    loaded_applets.append(std::move(entry));
+    return {info, applet, w};
 }
 
-void panel::reloadapplet(const QString &id){
-    for (const LoadedApplet &entry : std::as_const(loaded_applets)) {
-        if (entry.id == id && entry.applet)
-            entry.applet->reloadSettings();
+void Panel::destroy_item(const LoadedItem &item){
+    wlayout->removeWidget(item.widget);
+    if (item.applet)
+        delete item.applet; // owns its widget
+    else
+        delete item.widget;
+}
+
+void Panel::reload_applet(const QString &id){
+    for (const LoadedItem &item : std::as_const(loaded_items)) {
+        if (item.info.id == id && item.applet)
+            item.applet->reloadSettings();
     }
 }
 
-const panel::LoadedApplet *panel::appletForWidget(const QWidget *widget) const {
+const Panel::LoadedItem *Panel::itemForWidget(const QWidget *widget) const {
     if (!widget)
         return nullptr;
-    for (const LoadedApplet &entry : loaded_applets) {
-        if (entry.widget && (widget == entry.widget || entry.widget->isAncestorOf(widget)))
-            return &entry;
+    for (const LoadedItem &item : loaded_items) {
+        if (item.applet && (widget == item.widget || item.widget->isAncestorOf(widget)))
+            return &item;
     }
     return nullptr;
 }
 
-void panel::mouseReleaseEvent(QMouseEvent *event){
+void Panel::mouseReleaseEvent(QMouseEvent *event){
     if (event->button() == Qt::RightButton && rect().contains(event->position().toPoint())) {
         showContextMenu(childAt(event->position().toPoint()));
         event->accept();
@@ -232,18 +191,15 @@ void panel::mouseReleaseEvent(QMouseEvent *event){
     QWidget::mouseReleaseEvent(event);
 }
 
-void panel::showContextMenu(QWidget *clicked){
-    if (!context_menu || !pframe)
-        return;
-
-    const LoadedApplet *entry = appletForWidget(clicked);
+void Panel::showContextMenu(QWidget *clicked){
+        const LoadedItem *entry = itemForWidget(clicked);
     QWidget *anchor = pframe;
     PositionpPolicy policy = CenteredOnMouse;
-    if (entry && entry->applet && entry->widget) {
+    if (entry) {
         if (QWidget *customAnchor = entry->applet->contextMenuAnchor(clicked)) {
             anchor = customAnchor;
             policy = EdgeAlignedOnWidget;
-        } else if (entry->stretch) {
+        } else if (entry->info.stretch) {
             anchor = entry->widget;
             policy = CenteredOnMouse;
         } else {
@@ -259,31 +215,29 @@ void panel::showContextMenu(QWidget *clicked){
 
     QAction *panelSettings = context_menu->addAction(
         QIcon::fromTheme(QStringLiteral("preferences-system")), tr("Panel Settings"),
-        this, &panel::showsettings);
+        this, &Panel::showsettings);
     XdgActivation::instance()->watch(panelSettings);
 
-    if (entry && entry->hasSettings) {
+    if (entry && entry->info.hasSettings) {
         context_menu->addSeparator();
-        const QString settingsPath = panelpages::appletPath(panel_id, entry->id);
+        const QString settingsPath = panelpages::appletPath(panel_id, entry->info.id);
         QAction *appletSettings = context_menu->addAction(
             QIcon::fromTheme(QStringLiteral("configure")),
-            entry->displayName + QStringLiteral(" Settings"),
+            entry->info.displayName + QStringLiteral(" Settings"),
             this, [settingsPath] {
                 XdgActivation::instance()->launch(QStringLiteral("forest-settings"), {settingsPath});
             });
         XdgActivation::instance()->watch(appletSettings);
     }
 
-    if (entry && entry->applet)
+    if (entry)
         entry->applet->populateContextMenu(context_menu, clicked);
 
     popupMenuOnLauncher(context_menu, anchor, policy);
 }
 
-void panel::update_panel_size() {
+void Panel::update_panel_size() {
     // Hacky way to make the panel size change when the theme changes
-    if (geometry_manager && pframe) {
-        geometry_manager->set_fixed_size(pframe->height());
-        geometry_manager->update_geometry();
-    }
+    geometry_manager->set_fixed_size(pframe->height());
+    geometry_manager->update_geometry();
 }

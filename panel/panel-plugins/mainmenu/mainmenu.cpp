@@ -167,6 +167,7 @@ void mainmenu::showmenu(const QString &activationToken){
     if (composing)
         QGuiApplication::inputMethod()->reset();
     composing = false;
+    settingsPagesLoaded = false; // panels and applets may have changed
     searchBox->clear();
     search(QString());
     for (MenuList *list : {categoryList, powerList, resultList})
@@ -276,7 +277,7 @@ void mainmenu::search(const QString &text){
     }
 
     if (!settingsPagesLoaded) {
-        settingsPagesLoaded = true; // for good: changing applets recreates the menu
+        settingsPagesLoaded = true;
         menuSearch.setSettingsPages(availableSettingsPages());
     }
     const QList<MenuEntry> results = menuSearch.search(text);

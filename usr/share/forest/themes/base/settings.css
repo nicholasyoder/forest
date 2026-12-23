@@ -177,7 +177,7 @@
     background: palette(button);
 }
 
-#settingsRow #appletList::item {
+#settingsRow #appletList::item, #settingsRow #panelList::item {
     min-height: 22px;
 }
 

@@ -162,6 +162,45 @@ void testPanels()
            "applet IDs unique across panels, valid ones kept");
 }
 
+void testPanelEdges()
+{
+    QTemporaryDir dir;
+    QSettings s(dir.filePath("Panel.conf"), QSettings::IniFormat);
+    const auto edges = [&s] {
+        QStringList list;
+        for (const panelconfig::PanelEntry &panel : panelconfig::readPanels(s))
+            list.append(panel.id + "=" + (panel.edge ? panelconfig::positionFromEdge(*panel.edge) : "none"));
+        return list;
+    };
+    EXPECT(edges() == QStringList{"panel-1=Bottom"}, "default edge");
+
+    // Adding from an empty config keeps the default panel.
+    s.setValue("panel-2/autohide", true);
+    EXPECT(panelconfig::addPanel(s) == "panel-2" && edges() == QStringList({"panel-1=Bottom", "panel-2=Top"})
+           && !s.contains("panel-2/autohide"), "added on the free edge, without leftovers");
+    EXPECT(panelconfig::addPanel(s).isEmpty() && edges().size() == 2, "no free edge");
+
+    panelconfig::moveToEdge(s, "panel-1", Qt::TopEdge);
+    EXPECT(edges() == QStringList({"panel-1=Top", "panel-2=Bottom"}), "swapped");
+
+    // Conflicts: valid positions win over moved panels, whatever the order.
+    s.setValue("panels", QStringList{"a", "b", "c"});
+    s.setValue("a/position", "Bottom");
+    s.setValue("b/position", "Bottom");
+    s.setValue("c/position", "Top");
+    EXPECT(edges() == QStringList({"a=Bottom", "b=none", "c=Top"}), "no edge left");
+    panelconfig::moveToEdge(s, "b", Qt::TopEdge);
+    EXPECT(edges() == QStringList({"a=Bottom", "b=none", "c=Top"}), "nothing to swap");
+    panelconfig::removePanel(s, "c");
+    EXPECT(edges() == QStringList({"a=Bottom", "b=Top"}) && !s.contains("c/position"), "freed by removing a panel");
+    panelconfig::moveToEdge(s, "b", Qt::BottomEdge);
+    EXPECT(edges() == QStringList({"a=Top", "b=Bottom"}), "swapped from where it was shown");
+
+    panelconfig::removePanel(s, "a");
+    panelconfig::removePanel(s, "b");
+    EXPECT(edges() == QStringList{"b=Bottom"}, "last panel kept");
+}
+
 void testNewInstanceId()
 {
     QTemporaryDir dir;
@@ -180,6 +219,7 @@ int main()
     testAutostart();
     testQuicklaunch();
     testPanels();
+    testPanelEdges();
     testNewInstanceId();
     return foresttest::finish("record_lists_test");
 }

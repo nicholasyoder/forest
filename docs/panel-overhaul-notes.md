@@ -136,7 +136,7 @@ margins itself.
 
 ## Multi-edge panels and tooltips
 
-- **Multiple panels** and their settings are in
+- **Panel length, alignment** and what several panels still need are in
   [`multi-panel-notes.md`](multi-panel-notes.md). `panelAnchor(launcher, policy)`
   already takes the edge from the launcher's own window.
 - **Vertical panels:** Enforce a minimum thickness floor (~56 px) so clocks

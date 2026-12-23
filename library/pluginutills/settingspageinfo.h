@@ -33,7 +33,8 @@ inline const QList<settings_category_info> &categories() {
     static const QList<settings_category_info> list = {
         {"system", "System", "computer"},
         {"appearance", "Appearance", "preferences-desktop-theme"},
-        {"desktop", "Desktop & Panel", "preferences-desktop"},
+        {"desktop", "Desktop", "preferences-desktop"},
+        {"panels", "Panels", "preferences-desktop"}, // has its own page and icon, see panelpages.h
         {"displays", "Displays", "preferences-desktop-display"},
         {"input", "Input & Hotkeys", "preferences-desktop-keyboard"},
         {"notifications", "Notifications", "preferences-desktop-notifications"},
