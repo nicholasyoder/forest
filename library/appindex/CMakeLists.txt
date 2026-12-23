@@ -2,9 +2,11 @@ add_library(appindex STATIC
     appindex.cpp
     appusage.cpp
     execcommand.cpp
+    iconwatcher.cpp
     appindex.h
     appusage.h
     execcommand.h
+    iconwatcher.h
 )
 
 set_target_properties(appindex PROPERTIES POSITION_INDEPENDENT_CODE ON)

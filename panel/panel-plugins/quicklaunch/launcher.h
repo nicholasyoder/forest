@@ -16,6 +16,8 @@ class launcher : public panelbutton {
 public:
     launcher(int num, QString desktopfilepath);
 
+    void updateIcon();
+
     int lnum = 0;
     QString dfilepath;
 

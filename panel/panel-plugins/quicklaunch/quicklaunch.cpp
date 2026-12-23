@@ -2,6 +2,7 @@
 
 #include "quicklaunch.h"
 #include "quicklaunchconfig.h"
+#include "appindex.h"
 #include "panelconfig.h"
 #include "xdgactivation.h"
 
@@ -48,6 +49,12 @@ quicklaunch::quicklaunch(const PanelAppletContext &context, QWidget *parent)
 
     settings = new QSettings(QStringLiteral("Forest"), panelconfig::instanceSettings(context.instanceId), this);
     loadlaunchers();
+    if (context.appIndex) {
+        connect(context.appIndex, &AppIndex::changed, this, [this] {
+            for (launcher *l : std::as_const(launcherlist))
+                l->updateIcon();
+        });
+    }
 }
 
 void quicklaunch::onPanelEdgeChanged(Qt::Edge, Qt::Orientation orientation)

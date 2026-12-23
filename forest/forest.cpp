@@ -15,7 +15,9 @@
 #include <QApplication>
 #include <QDBusConnection>
 #include <QDBusError>
+#include <QDir>
 #include <QElapsedTimer>
+#include <QStandardPaths>
 #include <QTimer>
 
 #include <algorithm>
@@ -39,6 +41,9 @@ void forest::setup(){
     upgrade_manager.perform_upgrades();
     toolkitsync::apply();
     sessionenv::syncProcessCursorEnvFromIndex();
+
+    // libqtxdg never notices a theme directory created after its first icon lookup.
+    QDir().mkpath(QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) + QStringLiteral("/icons/hicolor"));
 
     qApp->setProperty("forestStartupOverlay", true); // read by the notification service
     const QList<QPointer<layeroverlay>> startup_overlays = layeroverlay::showOnAllScreens(Qt::black, layeroverlay::Layer::Overlay, "forest-startup");
