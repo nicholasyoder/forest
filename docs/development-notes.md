@@ -126,8 +126,8 @@ quit-on-last-window-closed) under `dbus-run-session`, and drive it with
   is computed once per launch and sorts correctly at any later time. The menu
   factory owns the one instance, shared by every menu.
 - **Settings pages** are found through their plugins' JSON metadata, so the
-  panel never loads a settings plugin. Pages of applets that aren't on the
-  panel are left out, as in Forest Settings.
+  panel never loads a settings plugin. Each applet on the panel has its own
+  page there, as in Forest Settings (`panelpages.h`).
 - **Focus** stays in the search box. The highlighted row is plain state in
   `MenuList`, and keys go to the input method while it is composing.
 

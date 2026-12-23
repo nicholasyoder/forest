@@ -14,9 +14,9 @@
 
 using namespace sensorsconfig;
 
-QList<settings_page*> SensorsSettings::pages()
+settings_page *SensorsSettings::create_page(const panel_page_context &context)
 {
-    settings_page *page = new settings_page(path);
+    settings_page *page = new settings_page(context.path);
 
     QList<QPair<QString, QString>> temp_sensors; // id, shown name
     Sensors sensors;
@@ -26,7 +26,7 @@ QList<settings_page*> SensorsSettings::pages()
                 temp_sensors.append({sensor_id(chip, feature),
                                      QString::fromStdString(feature.getLabel() + " (" + chip.getName() + ")")});
 
-    SettingsBinder *binder = SettingsBinder::for_applet("Temperature Monitor", path, this);
+    SettingsBinder *binder = SettingsBinder::for_applet(context.applet_id, page);
 
     settings_widget_group *general = new settings_widget_group("General");
     QComboBox *display_combo = new QComboBox;
@@ -69,36 +69,39 @@ QList<settings_page*> SensorsSettings::pages()
     text_group->add_child(new settings_widget("Critical at", "Shown red from here", critical));
     page->add_child(text_group);
 
-    settings_widget_group *bars_group = new settings_widget_group("Bars");
-    ListWidget *bar_list = new ListWidget;
+    settings_widget_group *list_group = new settings_widget_group("Sensors in the popup and bars");
+    ListWidget *sensor_list = new ListWidget;
     // Filled on open: ListWidget sizes itself correctly only while visible.
-    connect(page, &settings_page::opened, bar_list, [bar_list, temp_sensors]{
-        QSignalBlocker blocker(bar_list);
-        bar_list->clear();
+    connect(page, &settings_page::opened, sensor_list, [sensor_list, temp_sensors]{
+        QSignalBlocker blocker(sensor_list);
+        sensor_list->clear();
         for (const auto &temp_sensor : temp_sensors) {
             QListWidgetItem *item = new QListWidgetItem(temp_sensor.second);
             item->setData(Qt::UserRole, temp_sensor.first);
             item->setFlags(item->flags() | Qt::ItemIsUserCheckable);
             item->setCheckState(Qt::Checked);
-            bar_list->addItem(item);
+            sensor_list->addItem(item);
         }
     });
-    binder->bind_custom(bar_list, &QListWidget::itemChanged,
-        [bar_list](QSettings &settings){
-            QStringList hidden = settings.value(hiddenbars).toStringList();
-            for (int i = 0; i < bar_list->count(); i++) {
-                QListWidgetItem *item = bar_list->item(i);
+    binder->bind_custom(sensor_list, &QListWidget::itemChanged,
+        [sensor_list](QSettings &settings){
+            QStringList hidden = settings.value(hiddensensors).toStringList();
+            for (int i = 0; i < sensor_list->count(); i++) {
+                QListWidgetItem *item = sensor_list->item(i);
                 item->setCheckState(hidden.contains(item->data(Qt::UserRole).toString()) ? Qt::Unchecked : Qt::Checked);
             }
         },
-        [bar_list](QSettings &settings){
+        [sensor_list](QSettings &settings){
             QStringList hidden;
-            for (int i = 0; i < bar_list->count(); i++)
-                if (bar_list->item(i)->checkState() == Qt::Unchecked)
-                    hidden.append(bar_list->item(i)->data(Qt::UserRole).toString());
-            settings.setValue(hiddenbars, hidden);
+            for (int i = 0; i < sensor_list->count(); i++)
+                if (sensor_list->item(i)->checkState() == Qt::Unchecked)
+                    hidden.append(sensor_list->item(i)->data(Qt::UserRole).toString());
+            settings.setValue(hiddensensors, hidden);
         });
-    bars_group->add_child(new settings_widget("", "", bar_list));
+    list_group->add_child(new settings_widget("", "", sensor_list));
+    page->add_child(list_group);
+
+    settings_widget_group *bars_group = new settings_widget_group("Bars");
     QSpinBox *max = celsius_box(1, 200);
     binder->bind(max, maxtemp, maxtemp_default);
     bars_group->add_child(new settings_widget("Full bar at", "", max));
@@ -126,7 +129,7 @@ QList<settings_page*> SensorsSettings::pages()
     connect(page, &settings_page::opened, binder, &SettingsBinder::load);
 
     QList<QWidget*> text_rows = {sensor_combo, warning, critical};
-    QList<QWidget*> bar_rows = {bar_list, max, width_box, spacing_box, margin_box, back_color};
+    QList<QWidget*> bar_rows = {max, width_box, spacing_box, margin_box, back_color};
     // Deferred: on first open, opened (and the load) runs before the rows exist, and showing
     // a parentless control opens it as a window.
     auto sync_mode = [display_combo, text_rows, bar_rows]{
@@ -139,5 +142,5 @@ QList<settings_page*> SensorsSettings::pages()
     connect(display_combo, &QComboBox::currentIndexChanged, page, sync_mode);
     connect(page, &settings_page::opened, page, sync_mode);
 
-    return {page};
+    return page;
 }

@@ -14,7 +14,7 @@ class cpumon : public GraphMonitor
     Q_OBJECT
 
 public:
-    explicit cpumon(QWidget *parent = nullptr);
+    explicit cpumon(const QString &instanceId, QWidget *parent = nullptr);
 
 protected:
     QList<QColor> loadSeriesSettings(const QSettings &settings) override;
@@ -42,9 +42,9 @@ class CpuMonitorFactory : public QObject, public PanelAppletFactory
     Q_INTERFACES(PanelAppletFactory)
 
 public:
-    PanelApplet *create(const PanelAppletContext &, QWidget *parent = nullptr) override
+    PanelApplet *create(const PanelAppletContext &context, QWidget *parent = nullptr) override
     {
-        auto *applet = new cpumon(parent);
+        auto *applet = new cpumon(context.instanceId, parent);
         applet->init();
         return applet;
     }

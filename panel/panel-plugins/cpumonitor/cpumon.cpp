@@ -68,7 +68,7 @@ QString readAverageFrequency(const QList<int> &coreIds)
 
 } // namespace
 
-cpumon::cpumon(QWidget *parent) : GraphMonitor(QLatin1String(cpumonitorconfig::settings_app), parent) {}
+cpumon::cpumon(const QString &instanceId, QWidget *parent) : GraphMonitor(instanceId, parent) {}
 
 QWidget *cpumon::createPopupContent()
 {

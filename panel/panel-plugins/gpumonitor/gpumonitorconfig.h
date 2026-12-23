@@ -5,11 +5,10 @@
 
 #include <QColor>
 
-// QSettings("Forest", "GPU Monitor") keys and defaults, shared by the applet and its settings page.
+// Keys and defaults of an instance's settings (panelconfig::instanceSettings()), shared by the applet
+// and its settings page.
 namespace gpumonitorconfig {
 
-constexpr char settings_app[] = "GPU Monitor";
-constexpr char path[] = "desktop/panel/gpumonitor"; // must match gpumonitor.json's "settings"
 constexpr char device[] = "device";                 // empty = auto (primary GPU)
 constexpr char foregroundcolor[] = "foregroundcolor";
 inline const QColor foregroundcolor_default = QColor(0, 180, 255);

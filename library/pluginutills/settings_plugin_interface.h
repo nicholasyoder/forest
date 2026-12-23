@@ -3,7 +3,6 @@
 #ifndef SETTINGS_PLUGIN_INTERFACE_H
 #define SETTINGS_PLUGIN_INTERFACE_H
 
-#include <QHash>
 #include <QObject>
 #include <QPointer>
 #include <QStringList>
@@ -112,25 +111,18 @@ public:
         page_keywords = info.keywords;
     }
     const QString &path() const { return page_path; }
+    void set_path(const QString &path) { page_path = path; }
     int order() const { return page_order; }
     const QStringList &keywords() const { return page_keywords; }
-    const QHash<QString, bool> &child_visibility() const { return child_vis; }
-    void set_child_visible(const QString &path, bool visible) {
-        if (child_vis.value(path, true) == visible && child_vis.contains(path))
-            return;
-        child_vis[path] = visible;
-        emit child_visibility_changed(path, visible);
-    }
 signals:
     // Asks the settings app to show another page.
     void open_requested(const QString &path);
-    // Shows or hides a child page in the tree (e.g. disabled panel applets).
-    void child_visibility_changed(const QString &path, bool visible);
+    // Panel.conf's panels or applets changed, so their pages need updating.
+    void panels_changed();
 private:
     QString page_path;
     int page_order = 0;
     QStringList page_keywords;
-    QHash<QString, bool> child_vis;
 };
 
 class settings_plugin_interface {
@@ -139,10 +131,27 @@ public:
     virtual QList<settings_page *> pages() = 0;
 };
 
-#define FOREST_SETTINGS_PLUGIN_IID "forest.settings.plugin.interface/3"
+// A panel, or an applet on it, to make a settings page for.
+struct panel_page_context {
+    QString path;
+    QString panel_id;
+    QString applet_id; // empty for the panel's own page
+};
+
+// Pages that exist once per panel or applet instance. Metadata: panelpages::Module.
+// Everything the page needs must be parented to it: pages come and go with their instance.
+class panel_page_interface {
+public:
+    virtual ~panel_page_interface() = default;
+    virtual settings_page *create_page(const panel_page_context &context) = 0;
+};
+
+#define FOREST_SETTINGS_PLUGIN_IID "forest.settings.plugin.interface/4"
+#define FOREST_PANEL_PAGE_IID "forest.settings.panel.page/1"
 
 QT_BEGIN_NAMESPACE
 Q_DECLARE_INTERFACE(settings_plugin_interface, FOREST_SETTINGS_PLUGIN_IID)
+Q_DECLARE_INTERFACE(panel_page_interface, FOREST_PANEL_PAGE_IID)
 QT_END_NAMESPACE
 
 #endif // SETTINGS_PLUGIN_INTERFACE_H

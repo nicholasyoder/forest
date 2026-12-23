@@ -1,4 +1,5 @@
 {
     "name": "Sensor Monitor",
-    "settings": "desktop/panel/sensors"
+    "settings": true,
+    "multiple": true
 }

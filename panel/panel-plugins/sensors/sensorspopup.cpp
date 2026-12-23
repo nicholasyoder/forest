@@ -76,7 +76,7 @@ SensorsPopup::SensorsPopup(QWidget *parent) : QWidget(parent)
     root->setContentsMargins(0, 0, 0, 0);
     root->setSpacing(4);
 
-    m_emptyLabel = new QLabel(tr("No temperature sensors"), this);
+    m_emptyLabel = new QLabel(tr("No sensors to show"), this);
     m_emptyLabel->setObjectName(QStringLiteral("monitorEmptyLabel"));
     m_emptyLabel->setAlignment(Qt::AlignCenter);
     root->addWidget(m_emptyLabel);

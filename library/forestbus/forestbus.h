@@ -26,7 +26,6 @@ inline constexpr Endpoint shell           {service, "/org/forest",              
 inline constexpr Endpoint desktop         {service, "/org/forest/desktop",           "org.forest.desktop"};
 inline constexpr Endpoint panel           {service, "/org/forest/panel",             "org.forest.panel"};
 inline constexpr Endpoint mainmenu        {service, "/org/forest/panel/mainmenu",    "org.forest.panel.mainmenu"};
-inline constexpr Endpoint quicklaunch     {service, "/org/forest/panel/quicklaunch", "org.forest.panel.quicklaunch"};
 inline constexpr Endpoint panel_clipboard {service, "/org/forest/panel/clipboard",   "org.forest.panel.clipboard"};
 inline constexpr Endpoint hotkeys         {service, "/org/forest/hotkeys",           "org.forest.hotkeys"};
 inline constexpr Endpoint showdesktop     {service, "/org/forest/showdesktop",       "org.forest.showdesktop"};

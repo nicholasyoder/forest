@@ -17,6 +17,7 @@
 #include <QKeyEvent>
 #include <QResizeEvent>
 #include <QScrollArea>
+#include <QSet>
 #include <QSettings>
 #include <QShortcut>
 #include <QSortFilterProxyModel>
@@ -88,7 +89,6 @@ const QString plugin_dir = QString(FOREST_LIB_DIR) + "/settings";
 const int PageIdRole = Qt::UserRole;
 const int SearchTextRole = Qt::UserRole + 1; // title, category, keywords, row labels
 const int BaseSearchTextRole = Qt::UserRole + 2; // without row labels
-const int PageHiddenRole = Qt::UserRole + 3;
 
 QStringList query_words(const QString &query){
     return query.toLower().split(' ', Qt::SkipEmptyParts);
@@ -151,14 +151,9 @@ public:
         words = query_words(query);
         endFilterChange(QSortFilterProxyModel::Direction::Rows);
     }
-    void refresh(){
-        beginFilterChange();
-        endFilterChange(QSortFilterProxyModel::Direction::Rows);
-    }
 protected:
     bool filterAcceptsRow(int row, const QModelIndex &parent) const override {
         const QModelIndex idx = sourceModel()->index(row, 0, parent);
-        if (idx.data(PageHiddenRole).toBool()) return false;
         if (words.isEmpty()) return true;
         QString text = idx.data(SearchTextRole).toString();
         if (text.isEmpty()) return false;
@@ -311,6 +306,7 @@ void SettingsManager::OpenPage(const QString &path, const QString &activation_to
             initial_path = path;
         } else {
             search_field->clear();
+            sync_panel_pages(); // Panel.conf may have been edited by hand
             open_path(path);
         }
     }
@@ -328,6 +324,8 @@ void SettingsManager::load_plugins(){
         QJsonObject metadata;
         settings_plugin_interface *plugin = pluginloader::load<settings_plugin_interface>(
             dir.filePath(file), QLatin1String(FOREST_SETTINGS_PLUGIN_IID), &err, &metadata);
+        if (!plugin && pluginloader::readMetadata(dir.filePath(file), QLatin1String(FOREST_PANEL_PAGE_IID)))
+            continue; // loaded by create_panel_page()
         if (!plugin) {
             qWarning() << "Not a settings plugin:" << file << err;
             continue;
@@ -341,71 +339,96 @@ void SettingsManager::load_plugins(){
                 page->set_info(*info);
             else
                 qWarning() << "No metadata for settings page" << page->path() << "in" << file;
-            if (page_hash.contains(page->id())) continue;
             pages.append(page);
-            page_hash[page->id()] = page;
-            connect(page, &settings_page::open_requested, this, [this](QString path){
-                search_field->clear(); // a filtered-out target has no proxy index
-                open_path(path);
-            });
-            connect(page, &settings_page::child_visibility_changed, this, &SettingsManager::set_page_visible);
+            add_page(page);
         }
+    }
+    panel_modules = panelpages::scanModules(plugin_dir);
+}
+
+void SettingsManager::add_page(settings_page *page){
+    page_hash[page->id()] = page;
+    connect(page, &settings_page::open_requested, this, [this](QString path){
+        search_field->clear(); // a filtered-out target has no proxy index
+        open_path(path);
+    });
+    connect(page, &settings_page::panels_changed, this, &SettingsManager::sync_panel_pages);
+}
+
+// Appends the page's item under its parent page or category; sort_pages() puts it in place.
+QStandardItem *SettingsManager::add_item(settings_page *page){
+    QString path = page->path();
+    QString cat_id = path.section('/', 0, 0);
+    QString parent_path = path.section('/', 0, -2);
+    QStandardItem *parent = nullptr;
+    if (path.count('/') == 0 || !path_items.contains(cat_id)) {
+        qWarning() << "Unknown settings category:" << path;
+        parent = path_items["other"];
+    }
+    else {
+        parent = path_items.value(parent_path);
+        if (!parent) {
+            qWarning() << "Missing parent page for" << path;
+            parent = path_items[cat_id];
+        }
+    }
+
+    QStandardItem *item = new QStandardItem(QIcon::fromTheme(page->icon()), page->name());
+    item->setData(page->id(), PageIdRole);
+    parent->appendRow(item);
+    path_items[path] = item;
+    return item;
+}
+
+// By (order, title). Moves only what's out of place: a moved row loses its expanded state.
+void SettingsManager::sort_pages(QStandardItem *parent){
+    QList<QPair<settings_page*, QStandardItem*>> sorted;
+    for (int row = 0; row < parent->rowCount(); row++)
+        sorted.append({page_hash.value(parent->child(row)->data(PageIdRole).toUuid()), parent->child(row)});
+    std::stable_sort(sorted.begin(), sorted.end(), [](const auto &a, const auto &b){
+        if (a.first->order() != b.first->order()) return a.first->order() < b.first->order();
+        return a.first->name().localeAwareCompare(b.first->name()) < 0;
+    });
+    for (int row = 0; row < sorted.size(); row++) {
+        QStandardItem *item = sorted[row].second;
+        if (item->row() != row)
+            parent->insertRow(row, parent->takeRow(item->row()));
     }
 }
 
 void SettingsManager::build_tree(){
-    // Parents before children, siblings by (order, title).
-    std::stable_sort(pages.begin(), pages.end(), [](settings_page *a, settings_page *b){
-        int da = a->path().count('/'), db = b->path().count('/');
-        if (da != db) return da < db;
-        if (a->order() != b->order()) return a->order() < b->order();
-        return a->name().localeAwareCompare(b->name()) < 0;
-    });
-
     foreach (const settings_category_info &cat, settingspages::categories()) {
         QStandardItem *item = new QStandardItem(QIcon::fromTheme(cat.icon), cat.title);
         model->appendRow(item);
         path_items[cat.id] = item;
     }
 
+    // Parents before children.
+    std::stable_sort(pages.begin(), pages.end(), [](settings_page *a, settings_page *b){
+        return a->path().count('/') < b->path().count('/');
+    });
+    QSet<QStandardItem*> parents;
     foreach (settings_page *page, pages) {
-        QString path = page->path();
-        if (path_items.contains(path)) {
-            qWarning() << "Duplicate settings page path:" << path;
+        if (path_items.contains(page->path())) {
+            qWarning() << "Duplicate settings page path:" << page->path();
             continue;
         }
-        QString cat_id = path.section('/', 0, 0);
-        QString parent_path = path.section('/', 0, -2);
-        QStandardItem *parent = nullptr;
-        if (path.count('/') == 0 || !path_items.contains(cat_id)) {
-            qWarning() << "Unknown settings category:" << path;
-            parent = path_items["other"];
-        }
-        else if (parent_path == cat_id) {
-            parent = path_items[cat_id];
-        }
-        else {
-            parent = path_items.value(parent_path);
-            if (!parent) {
-                qWarning() << "Missing parent page for" << path;
-                parent = path_items[cat_id];
-            }
-        }
-
-        QStandardItem *item = new QStandardItem(QIcon::fromTheme(page->icon()), page->name());
-        item->setData(page->id(), PageIdRole);
-        parent->appendRow(item);
-        path_items[path] = item;
+        parents.insert(add_item(page)->parent());
     }
+    foreach (QStandardItem *parent, parents)
+        sort_pages(parent);
+    sync_panel_pages();
 
-    // Hide empty categories; a single page with no subpages becomes the category itself.
+    // Hide empty categories; a single page with no subpages becomes the category itself
+    // (not a panel, which can gain some).
     for (int row = model->rowCount() - 1; row >= 0; row--) {
         QStandardItem *cat = model->item(row);
         if (!cat->hasChildren()) {
             path_items.remove(path_items.key(cat));
             model->removeRow(row);
         }
-        else if (cat->rowCount() == 1 && !cat->child(0)->hasChildren()) {
+        else if (cat->rowCount() == 1 && !cat->child(0)->hasChildren()
+                 && !panel_pages.values().contains(page_hash.value(cat->child(0)->data(PageIdRole).toUuid()))) {
             QStandardItem *only = cat->child(0);
             cat->setData(only->data(PageIdRole), PageIdRole);
             path_items[path_items.key(only)] = cat;
@@ -417,24 +440,86 @@ void SettingsManager::build_tree(){
         QStandardItem *item = path_items.value(page->path());
         if (item && item->data(PageIdRole).toUuid() == page->id())
             set_search_text(item, page);
-        const auto &vis = page->child_visibility();
-        for (auto it = vis.cbegin(); it != vis.cend(); ++it) {
-            if (QStandardItem *child = path_items.value(it.key()))
-                child->setData(!it.value(), PageHiddenRole);
-        }
     }
-    proxy->refresh();
 }
 
-void SettingsManager::set_page_visible(const QString &path, bool visible){
-    QStandardItem *item = path_items.value(path);
-    if (!item || item->data(PageHiddenRole).toBool() == !visible)
-        return;
-    item->setData(!visible, PageHiddenRole);
-    proxy->refresh();
-    if (!visible && shown_index.isValid() && model->itemFromIndex(shown_index) == item) {
-        QStandardItem *fallback = item->parent() ? item->parent() : model->item(0);
-        if (fallback) open_index(proxy->mapFromSource(fallback->index()));
+settings_page *SettingsManager::create_panel_page(const panelpages::Page &info){
+    QString err;
+    auto *plugin = pluginloader::load<panel_page_interface>(info.file, QLatin1String(FOREST_PANEL_PAGE_IID), &err);
+    settings_page *page = plugin ? plugin->create_page(info.context) : nullptr;
+    if (!page) {
+        qWarning() << "No settings page for" << info.id() << "from" << info.file << err;
+        return nullptr;
+    }
+    panel_pages[info.id()] = page;
+    add_page(page);
+    return page;
+}
+
+void SettingsManager::remove_panel_page(const QString &id){
+    settings_page *page = panel_pages.take(id);
+    page_hash.remove(page->id());
+    row_frames.remove(page->id());
+    if (QStandardItem *item = path_items.take(page->path()))
+        item->parent()->removeRow(item->row());
+    delete stack_hash.take(page->id());
+    delete page; // and its binder, dropping pending edits
+}
+
+void SettingsManager::sync_panel_pages(){
+    QSettings settings("Forest", "Panel");
+    const QList<panelpages::Page> wanted = panelpages::pages(panelconfig::readPanels(settings), panel_modules);
+
+    settings_page *shown = page_hash.value(shown_index.data(PageIdRole).toUuid());
+    const bool shown_is_current = shown && proxy->mapToSource(tree->currentIndex()) == shown_index;
+    const QString shown_path = shown ? shown->path() : QString();
+
+    QSet<QString> ids;
+    foreach (const panelpages::Page &info, wanted) ids.insert(info.id());
+    // Applets before panels, whose items own theirs.
+    QStringList removed;
+    foreach (const QString &id, panel_pages.keys()) {
+        if (ids.contains(id)) continue;
+        if (panel_pages[id]->path().count('/') > 1) removed.prepend(id);
+        else removed.append(id);
+    }
+
+    // Applets that moved to another panel leave their old one before it goes.
+    foreach (const panelpages::Page &info, wanted) {
+        settings_page *page = panel_pages.value(info.id());
+        if (!page || page->path() == info.info.path) continue;
+        if (QStandardItem *item = path_items.take(page->path()))
+            item->parent()->removeRow(item->row());
+        page->set_path(info.info.path);
+    }
+    foreach (const QString &id, removed) {
+        if (panel_pages[id] == shown) shown = nullptr;
+        remove_panel_page(id);
+    }
+
+    QSet<QStandardItem*> parents;
+    foreach (const panelpages::Page &info, wanted) {
+        settings_page *page = panel_pages.value(info.id());
+        if (!page) page = create_panel_page(info);
+        if (!page) continue;
+        page->set_info(info.info);
+        QStandardItem *item = path_items.value(info.info.path);
+        if (!item) item = add_item(page);
+        else item->setText(page->name());
+        set_search_text(item, page);
+        parents.insert(item->parent());
+    }
+    foreach (QStandardItem *parent, parents)
+        sort_pages(parent);
+
+    // Moving a row invalidates its indexes.
+    if (shown) {
+        shown_index = path_items[shown->path()]->index();
+        if (shown_is_current) tree->setCurrentIndex(proxy->mapFromSource(shown_index));
+    }
+    else if (!shown_path.isEmpty()) {
+        search_field->clear();
+        open_path(path_items.contains(shown_path.section('/', 0, -2)) ? shown_path.section('/', 0, -2) : QString());
     }
 }
 
@@ -451,8 +536,6 @@ void SettingsManager::set_search_text(QStandardItem *item, settings_page *page){
 void SettingsManager::open_path(QString path){
     while (path.endsWith('/')) path.chop(1);
     QStandardItem *item = path_items.value(path);
-    if (item && item->data(PageHiddenRole).toBool())
-        item = nullptr;
     if (!item && !path.isEmpty())
         qWarning() << "Unknown settings page:" << path;
     if (!item)

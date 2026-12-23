@@ -10,6 +10,8 @@
 #include "taskbarconfig.h"
 
 #include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QStandardPaths>
 #include <QProcess>
 #include <QDebug>
@@ -329,6 +331,37 @@ static void migrate_group_list_to_array(QSettings &settings, const QString &grou
     settings.endArray();
 }
 
+// Panel.conf's flat `plugins` array, from earlier 0.16.0 development versions.
+static QList<panelconfig::PluginEntry> read_flat_plugins(QSettings &settings){
+    QList<panelconfig::PluginEntry> entries;
+    QSet<QString> used_ids;
+    const int count = settings.beginReadArray(QStringLiteral("plugins"));
+    for (int i = 0; i < count; ++i) {
+        settings.setArrayIndex(i);
+        const QString name = settings.value(QStringLiteral("name")).toString().trimmed();
+        if (name.isEmpty())
+            continue;
+        QString id = settings.value(QStringLiteral("id")).toString().trimmed();
+        if (!panelconfig::isValidAppletName(id) || used_ids.contains(id))
+            id = panelconfig::makeInstanceId(name, used_ids);
+        used_ids.insert(id);
+        entries.append({name, id});
+    }
+    settings.endArray();
+    return entries;
+}
+
+static void write_flat_plugins(QSettings &settings, const QList<panelconfig::PluginEntry> &entries){
+    settings.remove(QStringLiteral("plugins"));
+    settings.beginWriteArray(QStringLiteral("plugins"), entries.size());
+    for (int i = 0; i < entries.size(); ++i) {
+        settings.setArrayIndex(i);
+        settings.setValue(QStringLiteral("name"), entries.at(i).name);
+        settings.setValue(QStringLiteral("id"), entries.at(i).id);
+    }
+    settings.endArray();
+}
+
 static void migrate_panel_plugins_to_names(QSettings &panel_settings){
     const int count = panel_settings.beginReadArray(QStringLiteral("plugins"));
     bool hasLegacyPath = false;
@@ -371,7 +404,7 @@ static void migrate_panel_plugins_to_names(QSettings &panel_settings){
     }
     panel_settings.endArray();
 
-    panelconfig::writePlugins(panel_settings, entries);
+    write_flat_plugins(panel_settings, entries);
     panel_settings.sync();
 }
 
@@ -406,7 +439,7 @@ static void replace_windowlist_with_taskbar(QSettings &panel_settings){
     bool has_windowlist = false;
     bool has_taskbar = false;
     QSet<QString> used_ids;
-    const QList<panelconfig::PluginEntry> entries = panelconfig::readPlugins(panel_settings);
+    const QList<panelconfig::PluginEntry> entries = read_flat_plugins(panel_settings);
     for (const panelconfig::PluginEntry &entry : entries) {
         has_windowlist |= entry.name == old_name;
         has_taskbar |= entry.name == new_name;
@@ -439,7 +472,65 @@ static void replace_windowlist_with_taskbar(QSettings &panel_settings){
             has_taskbar = true;
         }
     }
-    panelconfig::writePlugins(panel_settings, updated);
+    write_flat_plugins(panel_settings, updated);
+}
+
+// The flat settings and `plugins` become the group of a first panel, and applets that can be
+// added several times get a settings file per instance instead of one per type.
+static void migrate_to_panel_groups(QSettings &panel_settings){
+    if (!panel_settings.contains(QStringLiteral("plugins/size")))
+        return;
+
+    // Applet -> its old settings file.
+    const QHash<QString, QString> multiple = {
+        {"clock", "Clock"}, {"cpumonitor", "CPU Monitor"}, {"memorymonitor", "Memory Monitor"},
+        {"gpumonitor", "GPU Monitor"}, {"vrammonitor", "VRAM Monitor"}, {"sensors", "Temperature Monitor"},
+        {"quicklaunch", "Quicklaunch"}, {"deskswitch", {}}, {"separator", {}},
+    };
+
+    QList<panelconfig::PluginEntry> applets;
+    QSet<QString> seen;
+    QSet<QString> old_files;
+    for (const panelconfig::PluginEntry &entry : read_flat_plugins(panel_settings)) {
+        if (seen.contains(entry.name) && !multiple.contains(entry.name))
+            continue;
+        seen.insert(entry.name);
+        applets.append(entry);
+
+        const QString old_name = multiple.value(entry.name);
+        const QString old_file = old_name.isEmpty() ? QString() : QSettings("Forest", old_name).fileName();
+        if (!QFile::exists(old_file))
+            continue;
+        const QString new_file = panelconfig::instanceFile(entry.id);
+        QDir().mkpath(QFileInfo(new_file).absolutePath());
+        QFile::remove(new_file);
+        if (!QFile::copy(old_file, new_file)) {
+            qWarning() << "Failed to copy" << old_file << "to" << new_file;
+            return;
+        }
+        old_files.insert(old_file);
+        if (entry.name == QLatin1String("sensors")) {
+            QSettings sensors("Forest", panelconfig::instanceSettings(entry.id));
+            if (sensors.contains("hiddenbars")) {
+                sensors.setValue("hiddensensors", sensors.value("hiddenbars"));
+                sensors.remove("hiddenbars");
+            }
+        }
+    }
+
+    const QString panel_id = QLatin1String(panelconfig::default_panel_id);
+    for (const char *key : {panelconfig::position, panelconfig::autohide, panelconfig::autohide_delay}) {
+        if (panel_settings.contains(key))
+            panel_settings.setValue(panel_id + "/" + key, panel_settings.value(key));
+        panel_settings.remove(key);
+    }
+    panel_settings.remove(QStringLiteral("plugins"));
+    panelconfig::writeApplets(panel_settings, panel_id, applets);
+    panel_settings.sync();
+    if (panel_settings.status() != QSettings::NoError)
+        return;
+    for (const QString &file : std::as_const(old_files))
+        QFile::remove(file);
 }
 
 void SettingsUpgradeManager::upgrade_0_16_0(){
@@ -477,4 +568,7 @@ void SettingsUpgradeManager::upgrade_0_16_0(){
             quicklaunch_settings.endArray();
         }
     }
+    quicklaunch_settings.sync();
+
+    migrate_to_panel_groups(panel_settings);
 }

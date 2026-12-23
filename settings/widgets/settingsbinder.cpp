@@ -4,6 +4,7 @@
 #include "colorbutton.h"
 #include "forestbus.h"
 #include "colorconfig.h"
+#include "panelconfig.h"
 #include "settingsrow.h"
 
 #include <QAbstractButton>
@@ -36,11 +37,12 @@ SettingsBinder::SettingsBinder(const QString &organization, const QString &appli
     connect(qApp, &QCoreApplication::aboutToQuit, this, &SettingsBinder::flush);
 }
 
-SettingsBinder *SettingsBinder::for_applet(const QString &application, const QString &applet_path,
-                                           QObject *parent, const QString &group){
-    auto *binder = new SettingsBinder(QStringLiteral("Forest"), application, group, parent);
-    binder->set_callback([applet_path]{
-        forestbus::callAsync(forestbus::panel, QStringLiteral("reloadappletsettings"), {applet_path});
+SettingsBinder *SettingsBinder::for_applet(const QString &applet_id, QObject *parent, const QString &application){
+    auto *binder = new SettingsBinder(QStringLiteral("Forest"),
+                                      application.isEmpty() ? panelconfig::instanceSettings(applet_id) : application,
+                                      QString(), parent);
+    binder->set_callback([applet_id]{
+        forestbus::callAsync(forestbus::panel, QStringLiteral("reloadapplet"), {applet_id});
     });
     return binder;
 }

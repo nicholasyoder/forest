@@ -2,12 +2,16 @@
 
 #include "panelsettings.h"
 
+#include <QApplication>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDBusPendingCallWatcher>
 #include <QDir>
+#include <QFile>
 #include <QHelpEvent>
 #include <QJsonObject>
 #include <QMenu>
+#include <QMessageBox>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPushButton>
@@ -22,6 +26,7 @@
 
 #include "forestbus.h"
 #include "panelconfig.h"
+#include "panelpages.h"
 #include "panelpluginterface.h"
 #include "pluginloader.h"
 #include "settingsbinder.h"
@@ -30,8 +35,6 @@
 namespace {
 constexpr int kButtonGap = 2;
 }
-
-PanelSettings::PanelSettings() = default;
 
 AppletDelegate::AppletDelegate(QAbstractItemView *view)
     : QStyledItemDelegate(view), view(view)
@@ -51,7 +54,7 @@ AppletDelegate::AppletDelegate(QAbstractItemView *view)
 
 bool AppletDelegate::show_gear(const QModelIndex &index)
 {
-    return !index.data(SettingsPathRole).toString().isEmpty();
+    return index.data(HasSettingsRole).toBool();
 }
 
 QSize AppletDelegate::button_size() const
@@ -186,7 +189,7 @@ bool AppletDelegate::editorEvent(QEvent *event, QAbstractItemModel *model,
             click_action = Action::None;
             if (matched) {
                 if (hit == Action::Settings)
-                    emit gearClicked(index.data(SettingsPathRole).toString());
+                    emit gearClicked(index.data(InstanceIdRole).toString());
                 else if (hit == Action::Remove)
                     emit removeClicked(index.row());
                 return true;
@@ -216,17 +219,23 @@ bool AppletDelegate::helpEvent(QHelpEvent *event, QAbstractItemView *view,
     return QStyledItemDelegate::helpEvent(event, view, option, index);
 }
 
-QList<settings_page*> PanelSettings::pages()
+settings_page *PanelSettings::create_page(const panel_page_context &context)
 {
-    panel_page = new settings_page(QStringLiteral("desktop/panel"));
+    auto *page = new settings_page(context.path);
+    new PanelPage(page, context.panel_id);
+    return page;
+}
 
-    auto *binder = new SettingsBinder(QStringLiteral("Forest"), QStringLiteral("Panel"), QString(), this);
+PanelPage::PanelPage(settings_page *page, const QString &panel_id)
+    : QObject(page), page(page), panel_id(panel_id)
+{
+    auto *binder = new SettingsBinder(QStringLiteral("Forest"), QStringLiteral("Panel"), panel_id, this);
     binder->set_callback([] { forestbus::callAsync(forestbus::panel, QStringLiteral("reloadsettings")); });
-    connect(panel_page, &settings_category::opened, binder, &SettingsBinder::load);
-    connect(panel_page, &settings_category::opened, this, &PanelSettings::load_applets);
+    connect(page, &settings_page::opened, binder, &SettingsBinder::load);
+    connect(page, &settings_page::opened, this, &PanelPage::load_applets);
 
     auto *behavior_group = new settings_widget_group(QStringLiteral("Behavior"));
-    panel_page->add_child(behavior_group);
+    page->add_child(behavior_group);
 
     auto *position_select = new QComboBox();
     position_select->addItems({QStringLiteral("Top"), QStringLiteral("Bottom")});
@@ -247,33 +256,32 @@ QList<settings_page*> PanelSettings::pages()
     autohide_delay_input->setVisible(autohide_check->isChecked());
 
     auto *applets_group = new settings_widget_group(QStringLiteral("Applets"));
-    panel_page->add_child(applets_group);
+    page->add_child(applets_group);
 
     applet_list_w = new ListWidget;
     applet_list_w->setObjectName(QStringLiteral("appletList"));
     applet_list_w->setDragDropMode(QAbstractItemView::InternalMove);
     auto *delegate = new AppletDelegate(applet_list_w);
-    connect(delegate, &AppletDelegate::gearClicked, panel_page,
-            [this](const QString &path) { emit panel_page->open_requested(path); });
-    connect(delegate, &AppletDelegate::removeClicked, this, &PanelSettings::remove_applet);
+    connect(delegate, &AppletDelegate::gearClicked, page,
+            [page, panel_id](const QString &id) { emit page->open_requested(panelpages::appletPath(panel_id, id)); });
+    connect(delegate, &AppletDelegate::removeClicked, this, &PanelPage::confirm_remove);
     applet_list_w->setItemDelegate(delegate);
 
     reorder_listener = new ReorderListener(applet_list_w);
-    connect(reorder_listener, &ReorderListener::reordered, this, &PanelSettings::set_applets);
+    connect(reorder_listener, &ReorderListener::reordered, this, [this] { save_applets(); });
     applet_list_w->installEventFilter(reorder_listener);
     applets_group->add_child(new settings_widget(QString(), QString(), applet_list_w));
 
-    add_button = new QPushButton(QIcon::fromTheme(QStringLiteral("list-add")), tr("Add..."));
+    auto *add_button = new QPushButton(QIcon::fromTheme(QStringLiteral("list-add")), tr("Add..."));
     add_menu = new QMenu(add_button);
-    connect(add_menu, &QMenu::aboutToShow, this, &PanelSettings::populate_add_menu);
+    connect(add_menu, &QMenu::aboutToShow, this, &PanelPage::populate_add_menu);
     add_button->setMenu(add_menu);
     applets_group->add_child(new settings_widget(tr("Add applet"), QString(), add_button));
 
     load_applets();
-    return {panel_page};
 }
 
-void PanelSettings::scan_catalog()
+void PanelPage::scan_catalog()
 {
     catalog.clear();
     QDir panelDir(panelconfig::defaultAppletDir());
@@ -290,60 +298,69 @@ void PanelSettings::scan_catalog()
         if (displayName.isEmpty())
             continue;
         catalog.insert(appletName, {
-            appletName,
             displayName,
-            info->value(QStringLiteral("settings")).toString(),
+            info->value(QStringLiteral("settings")).toBool(),
+            info->value(QStringLiteral("multiple")).toBool(),
         });
     }
 }
 
-void PanelSettings::populate_add_menu()
+void PanelPage::populate_add_menu()
 {
     if (!add_menu)
         return;
     scan_catalog();
     add_menu->clear();
 
-    QList<AppletMeta> sorted = catalog.values();
-    std::sort(sorted.begin(), sorted.end(), [](const AppletMeta &a, const AppletMeta &b) {
-        return a.displayName.localeAwareCompare(b.displayName) < 0;
+    QSettings settings(QStringLiteral("Forest"), QStringLiteral("Panel"));
+    QSet<QString> used;
+    for (const panelconfig::PluginEntry &entry : panelconfig::allApplets(panelconfig::readPanels(settings)))
+        used.insert(entry.name);
+
+    QStringList names = catalog.keys();
+    std::sort(names.begin(), names.end(), [this](const QString &a, const QString &b) {
+        return catalog[a].displayName.localeAwareCompare(catalog[b].displayName) < 0;
     });
 
-    for (const AppletMeta &meta : sorted) {
-        const QString appletName = meta.name;
-        add_menu->addAction(meta.displayName, this, [this, appletName] { add_applet(appletName); });
+    for (const QString &name : std::as_const(names)) {
+        QAction *action = add_menu->addAction(catalog[name].displayName, this, [this, name] { add_applet(name); });
+        action->setEnabled(catalog[name].multiple || !used.contains(name));
     }
-    if (!sorted.isEmpty())
+    if (!names.isEmpty())
         add_menu->addSeparator();
     add_menu->addAction(tr("Separator"), this, [this] {
         add_applet(QLatin1String(panelconfig::separator_name));
     });
 }
 
-void PanelSettings::append_row(const QString &name, const QString &id)
+void PanelPage::append_row(const panelconfig::PluginEntry &entry)
 {
-    QString displayName;
-    QString settingsPath;
-    if (name == QLatin1String(panelconfig::separator_name)) {
-        displayName = tr("Separator");
-    } else if (catalog.contains(name)) {
-        const AppletMeta &meta = catalog.value(name);
-        displayName = meta.displayName;
-        settingsPath = meta.settingsPath;
-    } else {
-        // Keep unresolvable rows so saving doesn't silently drop them.
-        qWarning() << "Panel applet unavailable:" << name;
-        displayName = tr("%1 (unavailable)").arg(name);
-    }
-
-    auto *item = new QListWidgetItem(displayName);
-    item->setData(AppletDelegate::SettingsPathRole, settingsPath);
-    item->setData(AppletDelegate::AppletNameRole, name);
-    item->setData(AppletDelegate::InstanceIdRole, id);
+    auto *item = new QListWidgetItem;
+    item->setData(AppletDelegate::HasSettingsRole, catalog.value(entry.name).hasSettings);
+    item->setData(AppletDelegate::AppletNameRole, entry.name);
+    item->setData(AppletDelegate::InstanceIdRole, entry.id);
     applet_list_w->addItem(item);
 }
 
-void PanelSettings::load_applets()
+void PanelPage::update_titles()
+{
+    const QList<panelconfig::PluginEntry> applets = listed_applets();
+    for (int i = 0; i < applets.size(); ++i) {
+        const QString &name = applets.at(i).name;
+        QString title;
+        if (name == QLatin1String(panelconfig::separator_name)) {
+            title = tr("Separator");
+        } else {
+            // Unresolvable rows are kept so saving doesn't silently drop them.
+            title = panelpages::appletTitle(
+                catalog.contains(name) ? catalog.value(name).displayName : tr("%1 (unavailable)").arg(name),
+                applets, i);
+        }
+        applet_list_w->item(i)->setText(title);
+    }
+}
+
+void PanelPage::load_applets()
 {
     QSignalBlocker listBlocker(applet_list_w);
     QSignalBlocker reorderBlocker(reorder_listener);
@@ -351,55 +368,62 @@ void PanelSettings::load_applets()
     scan_catalog();
 
     QSettings settings(QStringLiteral("Forest"), QStringLiteral("Panel"));
-    for (const panelconfig::PluginEntry &entry : panelconfig::readPlugins(settings))
-        append_row(entry.name, entry.id);
-
-    sync_applet_visibility();
+    for (const panelconfig::PanelEntry &panel : panelconfig::readPanels(settings)) {
+        if (panel.id != panel_id)
+            continue;
+        for (const panelconfig::PluginEntry &entry : panel.applets)
+            append_row(entry);
+    }
+    update_titles();
 }
 
-void PanelSettings::add_applet(const QString &name)
+void PanelPage::add_applet(const QString &name)
 {
+    QSettings settings(QStringLiteral("Forest"), QStringLiteral("Panel"));
     QSet<QString> usedIds;
-    for (int i = 0; i < applet_list_w->count(); ++i)
-        usedIds.insert(applet_list_w->item(i)->data(AppletDelegate::InstanceIdRole).toString());
-
-    const QString id = panelconfig::makeInstanceId(name, usedIds);
+    for (const panelconfig::PluginEntry &entry : panelconfig::allApplets(panelconfig::readPanels(settings)))
+        usedIds.insert(entry.id);
     {
         QSignalBlocker reorderBlocker(reorder_listener);
-        append_row(name, id);
+        append_row({name, panelconfig::makeNewInstanceId(name, usedIds)});
     }
-    set_applets();
+    save_applets();
 }
 
-void PanelSettings::remove_applet(int row)
+void PanelPage::confirm_remove(int row)
 {
-    if (row < 0 || row >= applet_list_w->count())
+    const QListWidgetItem *item = applet_list_w->item(row);
+    if (!item)
         return;
-    {
-        QSignalBlocker reorderBlocker(reorder_listener);
-        delete applet_list_w->takeItem(row);
+    const QString id = item->data(AppletDelegate::InstanceIdRole).toString();
+    if (!QFile::exists(panelconfig::instanceFile(id))) {
+        remove_applet(id);
+        return;
     }
-    set_applets();
+    auto *box = new QMessageBox(QMessageBox::Question, tr("Remove Applet"),
+                                tr("Remove %1 and its settings?").arg(item->text()),
+                                QMessageBox::Cancel, applet_list_w->window());
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->setDefaultButton(box->addButton(tr("Remove"), QMessageBox::AcceptRole));
+    connect(box, &QDialog::accepted, this, [this, id] { remove_applet(id); });
+    box->open();
 }
 
-void PanelSettings::sync_applet_visibility()
+void PanelPage::remove_applet(const QString &id)
 {
-    if (!panel_page || !applet_list_w)
+    for (int row = 0; row < applet_list_w->count(); ++row) {
+        if (applet_list_w->item(row)->data(AppletDelegate::InstanceIdRole).toString() != id)
+            continue;
+        {
+            QSignalBlocker reorderBlocker(reorder_listener);
+            delete applet_list_w->takeItem(row);
+        }
+        save_applets(id);
         return;
-
-    QSet<QString> activeSettingsPaths;
-    for (int i = 0; i < applet_list_w->count(); ++i) {
-        const QString settingsPath = applet_list_w->item(i)->data(AppletDelegate::SettingsPathRole).toString();
-        if (!settingsPath.isEmpty())
-            activeSettingsPaths.insert(settingsPath);
-    }
-    for (auto it = catalog.cbegin(); it != catalog.cend(); ++it) {
-        if (!it->settingsPath.isEmpty())
-            panel_page->set_child_visible(it->settingsPath, activeSettingsPaths.contains(it->settingsPath));
     }
 }
 
-void PanelSettings::set_applets()
+QList<panelconfig::PluginEntry> PanelPage::listed_applets() const
 {
     QList<panelconfig::PluginEntry> entries;
     entries.reserve(applet_list_w->count());
@@ -410,14 +434,35 @@ void PanelSettings::set_applets()
             item->data(AppletDelegate::InstanceIdRole).toString(),
         });
     }
+    return entries;
+}
 
+void PanelPage::save_applets(const QString &removed_id)
+{
+    update_titles();
     QSettings settings(QStringLiteral("Forest"), QStringLiteral("Panel"));
-    panelconfig::writePlugins(settings, entries);
+    panelconfig::writeApplets(settings, panel_id, listed_applets());
     settings.sync();
-    sync_applet_visibility();
 
     const bool ok = settings.status() == QSettings::NoError;
     settingsrow::flash(settingsrow::row_of(applet_list_w), "saved", ok ? "true" : "error", ok ? 1000 : 3000);
+    if (!ok)
+        return;
 
-    forestbus::callAsync(forestbus::panel, QStringLiteral("reloadplugins"));
+    // Drops the removed applet's page along with its pending edits.
+    emit page->panels_changed();
+
+    const QDBusPendingCall call = forestbus::callAsync(forestbus::panel, QStringLiteral("reloadplugins"));
+    if (removed_id.isEmpty())
+        return;
+    // Not before the panel answers, or the live applet could write the file back.
+    if (call.isFinished()) { // no session bus; a watcher would never fire
+        QFile::remove(panelconfig::instanceFile(removed_id));
+        return;
+    }
+    auto *watcher = new QDBusPendingCallWatcher(call, qApp);
+    connect(watcher, &QDBusPendingCallWatcher::finished, watcher, [watcher, removed_id] {
+        QFile::remove(panelconfig::instanceFile(removed_id));
+        watcher->deleteLater();
+    });
 }

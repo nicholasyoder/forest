@@ -1,4 +1,4 @@
 {
     "name": "Mounts Manager",
-    "settings": "desktop/panel/devices"
+    "settings": true
 }

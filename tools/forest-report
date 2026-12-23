@@ -335,6 +335,11 @@ def build_bundle(
         (cfg_home / "Biome" / "Biome.conf", "config/Biome.conf"),
         (cfg_home / "biome" / "Biome.conf", "config/biome-Biome.conf"),
     ]
+    applet_conf_dir = cfg_home / "Forest" / "panel"
+    if applet_conf_dir.is_dir():
+        for p in sorted(applet_conf_dir.glob("*.conf")):
+            if p.is_file():
+                config_candidates.append((p, f"config/panel/{p.name}"))
     biome_conf_d = etc_dir / "biome" / "conf.d"
     if biome_conf_d.is_dir():
         for p in sorted(biome_conf_d.iterdir()):

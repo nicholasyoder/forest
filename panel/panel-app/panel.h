@@ -48,10 +48,9 @@ public:
     //end pluginterface
 
 public slots:
-    Q_SCRIPTABLE void reloadsettings(){settings->sync(); loadsettings();}
+    Q_SCRIPTABLE void reloadsettings();
     Q_SCRIPTABLE void reloadplugins();
-    // settings_path is the applet's "settings" metadata, e.g. "desktop/panel/clock".
-    Q_SCRIPTABLE void reloadappletsettings(const QString &settings_path);
+    Q_SCRIPTABLE void reloadapplet(const QString &id);
 
 protected:
     void mouseReleaseEvent(QMouseEvent *event) override;
@@ -65,7 +64,7 @@ private:
         QString name;
         QString id;
         QString displayName;
-        QString settingsPath;
+        bool hasSettings = false;
         bool stretch = false;
         PanelApplet *applet = nullptr;
         QWidget *widget = nullptr;
@@ -79,6 +78,7 @@ private:
     void showContextMenu(QWidget *clicked);
 
     int numofstretchplugs = 0;
+    QString panel_id;
     QSettings *settings = new QSettings("Forest", "Panel", this);
     QBoxLayout *wlayout = nullptr;
     QList<LoadedApplet> loaded_applets;

@@ -4,6 +4,7 @@
 
 #include "library/fstyleloader/fstyleloader.h"
 #include "panel/panel-plugins/taskbar/taskbarconfig.h"
+#include "panelpages.h"
 #include "settingsmanager.h"
 
 #include <QApplication>
@@ -42,9 +43,13 @@ void testPage()
         taskbarconfig::writePins(settings, pins);
         settings.setValue(taskbarconfig::previewsize, 300);
     }
+    {
+        QSettings settings("Forest", "Panel");
+        panelconfig::writeApplets(settings, "panel-1", {{"taskbar", "taskbar-1"}});
+    }
     SettingsManager window;
     window.load_settings_ui();
-    window.open_path(taskbarconfig::path);
+    window.open_path(panelpages::appletPath("panel-1", "taskbar-1"));
     window.resize(900, 500);
     window.show();
     processFor(50);

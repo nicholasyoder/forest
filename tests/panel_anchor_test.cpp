@@ -8,7 +8,14 @@
 #include "library/pluginutills/pluginloader.h"
 #include "library/pluginutills/settings_plugin_interface.h"
 
+#include <QDropEvent>
+#include <QMimeData>
+#include <QSettings>
+#include <QUrl>
+#include <memory>
 #include <QApplication>
+#include <QFrame>
+#include <forest-theme/foresttheme.h>
 #include <QDir>
 #include <QFile>
 #include <QMenu>
@@ -128,8 +135,8 @@ void testMultiInstanceFactoryAndIidChecks()
         clockSo, QLatin1String(FOREST_PANEL_APPLET_FACTORY_IID), &err);
     EXPECT(clockMeta.has_value(), "clock applet metadata readable with factory IID");
     EXPECT(clockMeta->value(QStringLiteral("name")).toString() == "Clock", "clock metadata name");
-    EXPECT(clockMeta->value(QStringLiteral("settings")).toString() == "desktop/panel/clock",
-           "clock metadata settings path");
+    EXPECT(clockMeta->value(QStringLiteral("settings")).toBool() && clockMeta->value(QStringLiteral("multiple")).toBool(),
+           "clock metadata: settings, multiple");
 
     // Cross-interface IID mismatch must be rejected without loading.
     err.clear();
@@ -140,8 +147,8 @@ void testMultiInstanceFactoryAndIidChecks()
     EXPECT(!pluginloader::readMetadata(panelSettingsSo, QLatin1String(FOREST_PANEL_APPLET_FACTORY_IID), &err).has_value()
                && err.contains(QStringLiteral("IID mismatch")),
            "panel-settings rejected under panel applet IID");
-    EXPECT(pluginloader::readMetadata(panelSettingsSo, QLatin1String(FOREST_SETTINGS_PLUGIN_IID)).has_value(),
-           "panel-settings accepted under settings IID");
+    EXPECT(pluginloader::readMetadata(panelSettingsSo, QLatin1String(FOREST_PANEL_PAGE_IID)).has_value(),
+           "panel-settings accepted under panel page IID");
 
     // Create two independent applet instances from the same factory singleton.
     QJsonObject loadedMeta;
@@ -170,14 +177,59 @@ void testMultiInstanceFactoryAndIidChecks()
     delete a2;
 }
 
+void testQuicklaunchInstances()
+{
+    PanelAppletFactory *factory = pluginloader::load<PanelAppletFactory>(
+        QStringLiteral(TEST_QUICKLAUNCH_APPLET_PATH), QLatin1String(FOREST_PANEL_APPLET_FACTORY_IID));
+    EXPECT(factory != nullptr, "quicklaunch factory loaded");
+    if (!factory)
+        return;
+    const QString themes = QStringLiteral(TEST_THEMES_DIR);
+    qApp->setStyleSheet(foresttheme::stylesheet(themes, foresttheme::chain(themes, "Round-Dark"), {"forest", "shared"}));
+    QFrame host;
+    host.setObjectName("panel");
+    std::unique_ptr<PanelApplet> a(factory->create({"quicklaunch-1", Qt::TopEdge, Qt::Horizontal}, &host));
+    std::unique_ptr<PanelApplet> b(factory->create({"quicklaunch-2", Qt::TopEdge, Qt::Horizontal}, &host));
+    const auto buttons = [](PanelApplet *applet) {
+        // By name: the module has its own copy of panelbutton's meta-object.
+        return applet->widget()->findChildren<QWidget *>("panelButton", Qt::FindDirectChildrenOnly);
+    };
+    host.ensurePolished();
+    a->widget()->ensurePolished();
+    for (QWidget *button : buttons(a.get()))
+        button->ensurePolished();
+    EXPECT(buttons(a.get()).size() == 1 && !buttons(a.get()).first()->isEnabled()
+               && a->widget()->sizeHint().width() > 0, "empty one shows a placeholder");
+
+    QMimeData mime;
+    mime.setUrls({QUrl::fromLocalFile("/x/one.desktop"), QUrl::fromLocalFile("/x/two.desktop")});
+    QDropEvent drop(QPointF(1, 1), Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
+    static_cast<QObject *>(a->widget())->event(&drop); // QApplication only delivers it during a real drag
+    EXPECT(buttons(a.get()).size() == 2 && buttons(a.get()).first()->isEnabled(), "dropped launchers replace it");
+    EXPECT(buttons(b.get()).size() == 1 && !QFile::exists(panelconfig::instanceFile("quicklaunch-2")), "the other one is unaffected");
+    QSettings settings("Forest", panelconfig::instanceSettings("quicklaunch-1"));
+    EXPECT(settings.value("launchers/size").toInt() == 2, "saved in its own file");
+
+    for (int left = 1; left >= 0; --left) {
+        QMenu menu;
+        a->populateContextMenu(&menu, buttons(a.get()).first());
+        menu.actions().last()->trigger();
+        EXPECT(buttons(a.get()).size() == qMax(left, 1), "launcher removed");
+    }
+    EXPECT(!buttons(a.get()).first()->isEnabled(), "placeholder back after the last one");
+}
+
 } // namespace
 
 int main(int argc, char **argv)
 {
+    QTemporaryDir config;
+    qputenv("XDG_CONFIG_HOME", config.path().toUtf8());
     QApplication app(argc, argv);
     testPanelAnchorEdges();
     testPanelConfigHelpers();
     testPluginLoaderRejectsNonPlugin();
     testMultiInstanceFactoryAndIidChecks();
+    testQuicklaunchInstances();
     return foresttest::finish("panel_anchor_test");
 }

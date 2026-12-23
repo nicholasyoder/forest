@@ -25,7 +25,6 @@ public slots:
     void show(XdgDesktopFile deskfile, const QString &pinId, QWidget *anchor, QPoint pos);
 
 private slots:
-    void add2Quicklaunch();
     void togglePin();
     void showOnDesktop();
     void runAsRoot();

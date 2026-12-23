@@ -8,12 +8,11 @@
 #include <QCheckBox>
 #include <QPushButton>
 
-QList<settings_page *> ClipboardSettings::pages() {
-    auto *page = new settings_page(QLatin1String(clipboardconfig::applet_settings_path));
+settings_page *ClipboardSettings::create_page(const panel_page_context &context) {
+    auto *page = new settings_page(context.path);
 
-    auto *binder = SettingsBinder::for_applet(QLatin1String(clipboardconfig::settings_app),
-                                              QLatin1String(clipboardconfig::applet_settings_path),
-                                              this);
+    auto *binder = SettingsBinder::for_applet(context.applet_id, page,
+                                              QLatin1String(clipboardconfig::settings_app));
     connect(page, &settings_page::opened, binder, &SettingsBinder::load);
 
     auto *panelGroup = new settings_widget_group(tr("Panel"));
@@ -37,5 +36,5 @@ QList<settings_page *> ClipboardSettings::pages() {
         openHistoryBtn));
 
     binder->load();
-    return {page};
+    return page;
 }

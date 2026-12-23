@@ -12,6 +12,7 @@
 #include <QTreeView>
 #include <functional>
 
+#include "panelpages.h"
 #include "settings_plugin_interface.h"
 
 class SearchFilterModel;
@@ -44,11 +45,17 @@ private slots:
     void collapse_others(const QModelIndex &index);
     void update_widgets(QUuid parent_id, QList<settings_item*> items);
     void search_changed(const QString &text);
-    void set_page_visible(const QString &path, bool visible);
+    // Matches the pages of panels and their applets to Panel.conf.
+    void sync_panel_pages();
 
 private:
     void load_plugins();
     void build_tree();
+    void add_page(settings_page *page);
+    QStandardItem *add_item(settings_page *page);
+    void sort_pages(QStandardItem *parent);
+    settings_page *create_panel_page(const panelpages::Page &info);
+    void remove_panel_page(const QString &id);
     void set_search_text(QStandardItem *item, settings_page *page);
     void open_page(settings_page *page);
     void highlight_match(const QModelIndex &page_index);
@@ -63,7 +70,9 @@ private:
     QLineEdit *search_field = nullptr;
     QStackedLayout *stacked_layout = nullptr;
 
-    QList<settings_page*> pages;
+    QList<settings_page*> pages; // from settings plugins, in no order
+    QHash<QString, panelpages::Module> panel_modules;
+    QHash<QString, settings_page*> panel_pages; // by panelpages::Page::id()
     QHash<QUuid, settings_page*> page_hash;
     QHash<QString, QStandardItem*> path_items; // category IDs and page paths
     QHash<QUuid, QWidget*> stack_hash; // pages; layout indices shift when one is replaced

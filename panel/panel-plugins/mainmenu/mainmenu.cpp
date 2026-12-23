@@ -4,8 +4,7 @@
 #include "fileops.h"
 #include "foreigntoplevelhandle.h"
 #include "forestbus.h"
-#include "panelconfig.h"
-#include "settings_plugin_interface.h"
+#include "panelpages.h"
 #include "topleveltracker.h"
 #include "xdgactivation.h"
 
@@ -59,27 +58,12 @@ AppEntry powerApp(){
     return app;
 }
 
-// Every settings page except those of applets that aren't on the panel, which
-// Forest Settings hides too.
+// The same pages as in Forest Settings.
 QList<settings_page_info> availableSettingsPages(){
+    const QString dir = QStringLiteral(FOREST_LIB_DIR "/settings");
     QSettings panelSettings("Forest", "Panel");
-    QSet<QString> active;
-    for (const panelconfig::PluginEntry &entry : panelconfig::readPlugins(panelSettings))
-        active.insert(entry.name);
-
-    QSet<QString> hidden;
-    const QDir appletDir(panelconfig::defaultAppletDir());
-    for (const QString &file : appletDir.entryList({"lib*.so"}, QDir::Files)) {
-        if (active.contains(panelconfig::appletNameFromLibraryFile(file)))
-            continue;
-        if (const auto info = pluginloader::readMetadata(appletDir.filePath(file), QLatin1String(FOREST_PANEL_APPLET_FACTORY_IID)))
-            hidden.insert(info->value("settings").toString());
-    }
-
-    QList<settings_page_info> pages = settingspages::scan(QStringLiteral(FOREST_LIB_DIR "/settings"),
-                                                          QLatin1String(FOREST_SETTINGS_PLUGIN_IID));
-    pages.removeIf([&hidden](const settings_page_info &page){ return hidden.contains(page.path); });
-    return pages;
+    return settingspages::scan(dir, QLatin1String(FOREST_SETTINGS_PLUGIN_IID))
+        + panelpages::searchPages(panelpages::pages(panelconfig::readPanels(panelSettings), panelpages::scanModules(dir)));
 }
 
 } // namespace

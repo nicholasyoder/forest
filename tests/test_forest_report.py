@@ -78,6 +78,8 @@ def test_bundle_allowlist_and_caps(mod) -> None:
             "uri=smb://bob:topsecret@fileserver/share\nuuid=aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee\n",
             encoding="utf-8",
         )
+        (cfg / "Forest" / "panel").mkdir()
+        (cfg / "Forest" / "panel" / "clock-1.conf").write_text("[General]\n12hour=false\n", encoding="utf-8")
         # Non-allowlisted secret file in $HOME and ~/.config/Forest must NOT be collected.
         (home / ".ssh").mkdir(parents=True)
         (home / ".ssh" / "id_ed25519").write_text("PRIVATE-KEY-DATA", encoding="utf-8")
@@ -115,6 +117,7 @@ def test_bundle_allowlist_and_caps(mod) -> None:
             assert "report.md" in names
             assert "config/Forest.conf" in names
             assert "config/Mounts.conf" in names
+            assert "config/panel/clock-1.conf" in names
             assert "config/biome-conf.d/50-forest.conf" in names
             assert "logs/forest.log" in names
             assert "system/os-release.txt" in names

@@ -25,9 +25,10 @@ public:
 
     SettingsBinder(const QString &organization, const QString &application,
                    const QString &group = QString(), QObject *parent = nullptr);
-    // Panel applet binder: saves to QSettings("Forest", application) and reloads the applet.
-    static SettingsBinder *for_applet(const QString &application, const QString &applet_path,
-                                      QObject *parent = nullptr, const QString &group = QString());
+    // For a panel applet instance: reloads it after saving. Saves to its own file, or to
+    // QSettings("Forest", application) for single-instance applets.
+    static SettingsBinder *for_applet(const QString &applet_id, QObject *parent,
+                                      const QString &application = QString());
 
     void bind(QWidget *widget, const QString &key, const QVariant &default_value,
               const Converter &converter = Converter());

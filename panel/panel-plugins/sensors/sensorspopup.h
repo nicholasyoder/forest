@@ -18,6 +18,7 @@ struct SensorDescriptor {
     QString id;
     QString chip;
     QString label;
+    bool operator==(const SensorDescriptor &other) const { return id == other.id; }
 };
 
 class SensorsPopup : public QWidget

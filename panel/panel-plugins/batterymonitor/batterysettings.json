@@ -1,10 +1,6 @@
 {
-    "pages": [
-        {
-            "path": "desktop/panel/batterymonitor",
-            "name": "Battery Monitor",
-            "icon": "battery",
-            "keywords": ["battery", "power", "charge", "low", "critical", "suspend", "hibernate", "mouse", "keyboard", "peripheral", "upower", "panel"]
-        }
-    ]
+    "applet": "batterymonitor",
+    "name": "Battery Monitor",
+    "icon": "battery",
+    "keywords": ["battery", "power", "charge", "low", "critical", "suspend", "hibernate", "mouse", "keyboard", "peripheral", "upower", "panel"]
 }

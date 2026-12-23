@@ -18,4 +18,3 @@ forest_add_applet_settings(vrammonitor
     LIBS
         gpumetrics
 )
-target_include_directories(vrammonitor-settings PRIVATE ${CMAKE_SOURCE_DIR}/panel/panel-library)

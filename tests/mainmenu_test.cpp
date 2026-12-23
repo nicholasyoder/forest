@@ -334,7 +334,7 @@ void testApplet(const QString &root)
     };
     EXPECT(rowMenu(results, 0) && !pinAction(results, 0), "no pinning without a taskbar");
     QSettings panelSettings("Forest", "Panel");
-    panelconfig::writePlugins(panelSettings, {{"taskbar", "taskbar-1"}});
+    panelconfig::writeApplets(panelSettings, "panel-1", {{"taskbar", "taskbar-1"}});
     QAction *pin = pinAction(results, 0);
     EXPECT(pin && pin->text() == "Pin to taskbar", "pin offered");
     if (pin) {

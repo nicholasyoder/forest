@@ -1,10 +1,6 @@
 {
-    "pages": [
-        {
-            "path": "desktop/panel/clock",
-            "name": "Clock",
-            "icon": "preferences-system-time",
-            "keywords": ["time", "format", "12-hour", "24-hour", "am", "pm", "seconds"]
-        }
-    ]
+    "applet": "clock",
+    "name": "Clock",
+    "icon": "preferences-system-time",
+    "keywords": ["time", "format", "12-hour", "24-hour", "am", "pm", "seconds"]
 }

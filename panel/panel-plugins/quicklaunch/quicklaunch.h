@@ -12,15 +12,11 @@
 #include "launcher.h"
 #include "panelpluginterface.h"
 
-class QuicklaunchFactory;
-
 class quicklaunch : public QWidget, public PanelApplet {
     Q_OBJECT
 
 public:
-    explicit quicklaunch(QuicklaunchFactory *factory, const PanelAppletContext &context,
-                         QWidget *parent = nullptr);
-    ~quicklaunch() override;
+    explicit quicklaunch(const PanelAppletContext &context, QWidget *parent = nullptr);
 
     QWidget *widget() override { return this; }
     void onPanelEdgeChanged(Qt::Edge edge, Qt::Orientation orientation) override;
@@ -38,36 +34,25 @@ protected:
 
 private:
     void loadlaunchers();
+    void updateplaceholder();
     launcher *launcherForWidget(QWidget *target) const;
     void removelauncher(launcher *target);
 
-    QPointer<QuicklaunchFactory> m_factory;
     QList<launcher*> launcherlist;
     QBoxLayout *basehlayout = nullptr;
+    QWidget *placeholder = nullptr;
     QSettings *settings = nullptr;
 };
 
 class QuicklaunchFactory : public QObject, public PanelAppletFactory {
     Q_OBJECT
-    Q_CLASSINFO("D-Bus Interface", "org.forest.panel.quicklaunch")
     Q_PLUGIN_METADATA(IID FOREST_PANEL_APPLET_FACTORY_IID FILE "quicklaunch.json")
     Q_INTERFACES(PanelAppletFactory)
 
 public:
-    ~QuicklaunchFactory() override;
-
-    PanelApplet *create(const PanelAppletContext &context, QWidget *parent = nullptr) override;
-    void unregisterInstance(quicklaunch *instance);
-    void notifyLaunchersChanged(quicklaunch *origin = nullptr);
-
-public slots:
-    Q_SCRIPTABLE void addlauncher(QString desktopfilepath);
-
-private:
-    void syncDbusRegistration();
-
-    QList<QPointer<quicklaunch>> m_instances;
-    bool m_dbusRegistered = false;
+    PanelApplet *create(const PanelAppletContext &context, QWidget *parent = nullptr) override {
+        return new quicklaunch(context, parent);
+    }
 };
 
 #endif // QUICKLAUNCH_H

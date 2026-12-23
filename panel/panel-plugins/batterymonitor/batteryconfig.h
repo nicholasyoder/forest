@@ -5,7 +5,6 @@
 
 namespace batteryconfig {
 
-inline constexpr const char *path = "desktop/panel/batterymonitor";
 
 inline constexpr const char *show_peripherals = "batterymonitor/show_peripherals";
 inline constexpr bool show_peripherals_default = false;

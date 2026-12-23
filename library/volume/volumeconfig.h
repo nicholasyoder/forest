@@ -7,7 +7,6 @@
 // shared by VolumeService, the volume panel applet, and its settings page.
 namespace volumeconfig {
 
-inline constexpr char path[] = "desktop/panel/volume"; // must match volume.json's "settings"
 inline constexpr char settings_app[] = "Volume Manager";
 
 inline constexpr char step[] = "step";

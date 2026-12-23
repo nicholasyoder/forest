@@ -2,19 +2,41 @@
 
 #include "quicklaunch.h"
 #include "quicklaunchconfig.h"
-#include "forestbus.h"
+#include "panelconfig.h"
 #include "xdgactivation.h"
 
-#include <QDBusConnection>
-#include <QDBusError>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QMenu>
 #include <QMimeData>
 #include <QUrl>
 
-quicklaunch::quicklaunch(QuicklaunchFactory *factory, const PanelAppletContext &context, QWidget *parent)
-    : QWidget(parent), m_factory(factory)
+namespace {
+
+// Something to see and drop on while there are no launchers. Disabled, so it ignores clicks.
+class Placeholder : public panelbutton
+{
+public:
+    Placeholder() : panelbutton(Icon)
+    {
+        setIcon(QStringLiteral("list-add"));
+        setEnabled(false);
+    }
+
+protected:
+    void paintEvent(QPaintEvent *) override
+    {
+        QPainter painter(this);
+        paintButton(&painter, QIcon());
+        painter.setOpacity(0.5);
+        paintPanelIcon(&painter, icon(), iconSize(), contentsRect());
+    }
+};
+
+} // namespace
+
+quicklaunch::quicklaunch(const PanelAppletContext &context, QWidget *parent)
+    : QWidget(parent)
 {
     XdgActivation::instance(); // binds asynchronously; must be ready by the first launch
 
@@ -24,14 +46,8 @@ quicklaunch::quicklaunch(QuicklaunchFactory *factory, const PanelAppletContext &
     basehlayout->setSpacing(0);
     setAcceptDrops(true);
 
-    settings = new QSettings(QStringLiteral("Forest"), QStringLiteral("Quicklaunch"), this);
+    settings = new QSettings(QStringLiteral("Forest"), panelconfig::instanceSettings(context.instanceId), this);
     loadlaunchers();
-}
-
-quicklaunch::~quicklaunch()
-{
-    if (m_factory)
-        m_factory->unregisterInstance(this);
 }
 
 void quicklaunch::onPanelEdgeChanged(Qt::Edge, Qt::Orientation orientation)
@@ -97,14 +113,13 @@ void quicklaunch::dropEvent(QDropEvent *event)
 
         event->acceptProposedAction();
         reloadlaunchers();
-        if (m_factory)
-            m_factory->notifyLaunchersChanged(this);
     }
 }
 
 void quicklaunch::reloadlaunchers()
 {
     launcherlist.clear();
+    placeholder = nullptr; // deleted with the rest
 
     QLayoutItem *child;
     while ((child = basehlayout->takeAt(0)) != nullptr) {
@@ -146,8 +161,6 @@ void quicklaunch::savelaunchermove()
     }
     quicklaunchconfig::writeLaunchers(*settings, paths);
     settings->sync();
-    if (m_factory)
-        m_factory->notifyLaunchersChanged(this);
 }
 
 void quicklaunch::loadlaunchers()
@@ -162,6 +175,15 @@ void quicklaunch::loadlaunchers()
         launcherlist.append(launch);
         c++;
     }
+    updateplaceholder();
+}
+
+void quicklaunch::updateplaceholder()
+{
+    if (!launcherlist.isEmpty() || placeholder)
+        return;
+    placeholder = new Placeholder;
+    basehlayout->addWidget(placeholder);
 }
 
 void quicklaunch::removelauncher(launcher *target)
@@ -174,63 +196,5 @@ void quicklaunch::removelauncher(launcher *target)
     target->close();
     delete target;
     savelaunchermove();
-}
-
-QuicklaunchFactory::~QuicklaunchFactory()
-{
-    if (m_dbusRegistered) {
-        QDBusConnection::sessionBus().unregisterObject(QLatin1String(forestbus::quicklaunch.path));
-        m_dbusRegistered = false;
-    }
-}
-
-PanelApplet *QuicklaunchFactory::create(const PanelAppletContext &context, QWidget *parent)
-{
-    auto *applet = new quicklaunch(this, context, parent);
-    m_instances.append(applet);
-    syncDbusRegistration();
-    return applet;
-}
-
-void QuicklaunchFactory::unregisterInstance(quicklaunch *instance)
-{
-    m_instances.removeAll(instance);
-    m_instances.removeAll(nullptr);
-    syncDbusRegistration();
-}
-
-void QuicklaunchFactory::notifyLaunchersChanged(quicklaunch *origin)
-{
-    for (const QPointer<quicklaunch> &inst : std::as_const(m_instances)) {
-        if (inst && inst != origin)
-            inst->reloadlaunchers();
-    }
-}
-
-void QuicklaunchFactory::addlauncher(QString desktopfilepath)
-{
-    QSettings settings(QStringLiteral("Forest"), QStringLiteral("Quicklaunch"));
-    settings.sync();
-    QStringList paths = quicklaunchconfig::readLaunchers(settings);
-    paths.append(desktopfilepath);
-    quicklaunchconfig::writeLaunchers(settings, paths);
-    settings.sync();
-    notifyLaunchersChanged(nullptr);
-}
-
-void QuicklaunchFactory::syncDbusRegistration()
-{
-    const bool needObject = !m_instances.isEmpty();
-    if (needObject && !m_dbusRegistered) {
-        if (QDBusConnection::sessionBus().registerObject(
-                QLatin1String(forestbus::quicklaunch.path), this, QDBusConnection::ExportScriptableSlots)) {
-            m_dbusRegistered = true;
-        } else {
-            qCritical() << "Failed to register" << forestbus::quicklaunch.path
-                        << "on DBus:" << QDBusConnection::sessionBus().lastError().message();
-        }
-    } else if (!needObject && m_dbusRegistered) {
-        QDBusConnection::sessionBus().unregisterObject(QLatin1String(forestbus::quicklaunch.path));
-        m_dbusRegistered = false;
-    }
+    updateplaceholder();
 }

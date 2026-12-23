@@ -10,10 +10,10 @@
 #include <QSpinBox>
 #include <QStandardItemModel>
 
-QList<settings_page *> TaskbarSettings::pages()
+settings_page *TaskbarSettings::create_page(const panel_page_context &context)
 {
-    auto *page = new settings_page(taskbarconfig::path);
-    SettingsBinder *binder = SettingsBinder::for_applet("Taskbar", taskbarconfig::path, this);
+    auto *page = new settings_page(context.path);
+    SettingsBinder *binder = SettingsBinder::for_applet(context.applet_id, page, "Taskbar");
     connect(page, &settings_page::opened, binder, &SettingsBinder::load);
 
     auto *buttons = new settings_widget_group(tr("Buttons"));
@@ -85,5 +85,5 @@ QList<settings_page *> TaskbarSettings::pages()
                                                 previewSize));
     page->add_child(previewGroup);
 
-    return {page};
+    return page;
 }

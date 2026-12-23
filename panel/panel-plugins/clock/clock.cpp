@@ -2,11 +2,12 @@
 
 #include "clock.h"
 #include "clockconfig.h"
+#include "panelconfig.h"
 
 #include <QSettings>
 #include <QVBoxLayout>
 
-clockplug::clockplug(QWidget *parent) : panelbutton(Text, parent)
+clockplug::clockplug(const QString &instanceId, QWidget *parent) : panelbutton(Text, parent), instanceId(instanceId)
 {
     setText(QStringLiteral("12:00"));
 
@@ -31,7 +32,7 @@ clockplug::~clockplug()
 
 void clockplug::loadsettings()
 {
-    QSettings settings(QStringLiteral("Forest"), QStringLiteral("Clock"));
+    QSettings settings(QStringLiteral("Forest"), panelconfig::instanceSettings(instanceId));
     settings.sync();
     twelvehour = settings.value(clockconfig::twelvehour, clockconfig::twelvehour_default).toBool();
     showseconds = settings.value(clockconfig::showseconds, clockconfig::showseconds_default).toBool();

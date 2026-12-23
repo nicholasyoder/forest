@@ -38,4 +38,5 @@ endfunction()
 # Adds the <applet>-settings module, installed beside the other settings plugins.
 function(forest_add_applet_settings applet)
     forest_add_settings_plugin(${applet}-settings ${ARGN})
+    target_link_libraries(${applet}-settings PRIVATE panelconfig)
 endfunction()

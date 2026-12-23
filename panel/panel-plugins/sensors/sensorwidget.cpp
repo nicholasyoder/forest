@@ -2,8 +2,8 @@
 
 #include "sensorwidget.h"
 #include "colorconfig.h"
+#include "panelconfig.h"
 #include "sensorsconfig.h"
-#include "sensorspopup.h"
 
 #include <QPainter>
 #include <QSettings>
@@ -41,7 +41,7 @@ private:
 };
 
 SensorWidget::SensorWidget(const PanelAppletContext &context, QWidget *parent)
-    : panelbutton(Custom, parent)
+    : panelbutton(Custom, parent), instanceId(context.instanceId)
 {
     mSensors = new Sensors;
     mDetectedChips = mSensors->getDetectedChips();
@@ -60,19 +60,6 @@ SensorWidget::SensorWidget(const PanelAppletContext &context, QWidget *parent)
     applyBarOrientation(context.orientation);
 
     popupContent = new SensorsPopup;
-    QList<SensorDescriptor> descriptors;
-    for (const Chip &chip : mDetectedChips) {
-        for (const Feature &feature : chip.getFeatures()) {
-            if (feature.getType() != SENSORS_FEATURE_TEMP)
-                continue;
-            descriptors.append({
-                sensorsconfig::sensor_id(chip, feature),
-                QString::fromStdString(chip.getName()),
-                QString::fromStdString(feature.getLabel())
-            });
-        }
-    }
-    popupContent->setSensors(descriptors);
 
     auto *vlayout = new QVBoxLayout;
     vlayout->setContentsMargins(0, 0, 0, 0);
@@ -119,7 +106,7 @@ void SensorWidget::loadSettings()
     namespace cfg = sensorsconfig;
     timer->stop();
 
-    QSettings settings(QStringLiteral("Forest"), QStringLiteral("Temperature Monitor"));
+    QSettings settings(QStringLiteral("Forest"), panelconfig::instanceSettings(instanceId));
     settings.sync();
     mTimeUpdat = qMax(1, settings.value(cfg::updateinterval, cfg::updateinterval_default).toInt()) * 1000;
     mFahrenheit = settings.value(cfg::fahrenheit, cfg::fahrenheit_default).toBool();
@@ -127,7 +114,7 @@ void SensorWidget::loadSettings()
     displaytype = settings.value(cfg::display, cfg::display_text).toString();
     warningtemp = settings.value(cfg::warningtemp, cfg::warningtemp_default).toInt();
     criticaltemp = settings.value(cfg::criticaltemp, cfg::criticaltemp_default).toInt();
-    hiddenbars = settings.value(cfg::hiddenbars).toStringList();
+    hiddensensors = settings.value(cfg::hiddensensors).toStringList();
 
     barwidth = settings.value(cfg::barwidth, cfg::barwidth_default).toInt();
     barspacing = settings.value(cfg::barspacing, cfg::barspacing_default).toInt();
@@ -135,6 +122,7 @@ void SensorWidget::loadSettings()
     maxtemp = qMax(1, settings.value(cfg::maxtemp, cfg::maxtemp_default).toInt());
     backcolor = colorconfig::read(settings, cfg::backcolor, cfg::backcolor_default);
 
+    updatePopupSensors();
     if (popupContent)
         popupContent->configure(backcolor, maxtemp, warningtemp, criticaltemp, mFahrenheit, mTimeUpdat);
 
@@ -153,6 +141,24 @@ void SensorWidget::loadSettings()
     updateSensor();
 
     timer->start(mTimeUpdat);
+}
+
+void SensorWidget::updatePopupSensors()
+{
+    QList<SensorDescriptor> shown;
+    for (const Chip &chip : mDetectedChips) {
+        for (const Feature &feature : chip.getFeatures()) {
+            const QString id = sensorsconfig::sensor_id(chip, feature);
+            if (feature.getType() == SENSORS_FEATURE_TEMP && !hiddensensors.contains(id))
+                shown.append({id, QString::fromStdString(chip.getName()), QString::fromStdString(feature.getLabel())});
+        }
+    }
+    if (shown == popupsensors)
+        return; // rebuilding drops the graphs' history
+    popupsensors = shown;
+    popupContent->setSensors(shown);
+    if (popupbox->isVisible())
+        popupbox->adjustSize();
 }
 
 QString SensorWidget::formatTemp(double celsius)
@@ -187,16 +193,21 @@ void SensorWidget::updateSensor()
             index++;
             anysensor = true;
             const QString id = sensorsconfig::sensor_id(mDetectedChips[i], features[j]);
+            const bool showbars = displaytype == sensorsconfig::display_bars;
+            const bool hidden = hiddensensors.contains(id);
+            // First sensor until the chosen one turns up.
+            const bool intext = !showbars && (index == 0 || (!shownfound && id == shownsensor));
+            if (hidden && !intext)
+                continue; // not worth reading
             const double curTemp = features[j].getValue(SENSORS_SUBFEATURE_TEMP_INPUT);
 
-            if (popupContent)
+            if (popupContent && !hidden)
                 popupContent->addReading(id, curTemp);
 
-            if (displaytype == sensorsconfig::display_bars && !hiddenbars.contains(id))
+            if (showbars)
                 temps.append(int(curTemp));
 
-            // First sensor until the chosen one turns up.
-            if (index == 0 || (!shownfound && id == shownsensor)) {
+            if (intext) {
                 shownfound = (id == shownsensor);
                 iconTemp = curTemp;
             }

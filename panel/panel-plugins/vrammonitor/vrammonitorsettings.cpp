@@ -9,6 +9,7 @@
 #include "colorbutton.h"
 #include "gpumetrics.h"
 #include "graphmonitorsettings.h"
+#include "panelconfig.h"
 #include "settingsbinder.h"
 #include "vrammonitorconfig.h"
 
@@ -16,7 +17,7 @@ using namespace vrammonitorconfig;
 
 namespace {
 
-void populateGpuCombo(QComboBox *combo)
+void populateGpuCombo(QComboBox *combo, const QString &appletId)
 {
     QSignalBlocker blocker(combo);
     combo->clear();
@@ -24,7 +25,7 @@ void populateGpuCombo(QComboBox *combo)
 
     const QList<gpumetrics::GpuDevice> gpus = gpumetrics::enumerateDevices();
     bool foundSaved = false;
-    const QString saved = QSettings(QStringLiteral("Forest"), QLatin1String(settings_app))
+    const QString saved = QSettings(QStringLiteral("Forest"), panelconfig::instanceSettings(appletId))
                               .value(QLatin1String(device))
                               .toString()
                               .trimmed();
@@ -40,20 +41,20 @@ void populateGpuCombo(QComboBox *combo)
 
 } // namespace
 
-QList<settings_page *> VramMonitorSettings::pages()
+settings_page *VramMonitorSettings::create_page(const panel_page_context &context)
 {
-    settings_page *page = new settings_page(path);
+    settings_page *page = new settings_page(context.path);
 
-    SettingsBinder *binder = SettingsBinder::for_applet(settings_app, path, this);
+    SettingsBinder *binder = SettingsBinder::for_applet(context.applet_id, page);
 
     settings_widget_group *device_group = new settings_widget_group("Device");
     QComboBox *gpu_combo = new QComboBox;
-    populateGpuCombo(gpu_combo);
+    populateGpuCombo(gpu_combo, context.applet_id);
     binder->bind(gpu_combo, device, QString(), SettingsBinder::item_data(gpu_combo));
     device_group->add_child(new settings_widget("GPU", "", gpu_combo));
 
-    connect(page, &settings_page::opened, binder, [gpu_combo, binder] {
-        populateGpuCombo(gpu_combo);
+    connect(page, &settings_page::opened, binder, [gpu_combo, binder, id = context.applet_id] {
+        populateGpuCombo(gpu_combo, id);
         binder->load();
     });
 
@@ -69,5 +70,5 @@ QList<settings_page *> VramMonitorSettings::pages()
     page->add_child(device_group);
     page->add_child(colors);
     page->add_child(graphmonitorsettings::make_behavior_group(binder));
-    return {page};
+    return page;
 }

@@ -15,5 +15,5 @@ set_target_properties(settings-widgets PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_include_directories(settings-widgets PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(settings-widgets
     PUBLIC Qt6::Core Qt6::Gui Qt6::Widgets wallpaper pluginutills
-    PRIVATE colorconfig forestbus ForestTheme::ForestTheme
+    PRIVATE colorconfig forestbus panelconfig ForestTheme::ForestTheme
 )

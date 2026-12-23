@@ -22,7 +22,7 @@ class GraphMonitor : public panelbutton, public PanelApplet
     Q_OBJECT
 
 public:
-    explicit GraphMonitor(const QString &settingsApp, QWidget *parent = nullptr);
+    explicit GraphMonitor(const QString &instanceId, QWidget *parent = nullptr);
     ~GraphMonitor() override;
 
     // Call once after construction so virtual hooks dispatch to the subclass.
@@ -51,7 +51,7 @@ private slots:
     void tick();
 
 private:
-    QString settingsApp;
+    QString instanceId;
     QSettings *settings = nullptr;
     graphwidget *gwidget = nullptr;
     popup *m_popup = nullptr;

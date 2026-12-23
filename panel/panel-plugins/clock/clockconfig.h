@@ -3,10 +3,10 @@
 #ifndef CLOCKCONFIG_H
 #define CLOCKCONFIG_H
 
-// QSettings("Forest", "Clock") keys and defaults, shared by the applet and its settings page.
+// Keys and defaults of an instance's settings (panelconfig::instanceSettings()), shared by the applet
+// and its settings page.
 namespace clockconfig {
 
-constexpr char path[] = "desktop/panel/clock"; // must match clock.json's "settings"
 constexpr char twelvehour[] = "12hour";
 constexpr bool twelvehour_default = true;
 constexpr char showseconds[] = "showseconds";

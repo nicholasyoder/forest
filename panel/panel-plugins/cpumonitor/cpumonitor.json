@@ -1,4 +1,5 @@
 {
     "name": "CPU Monitor",
-    "settings": "desktop/panel/cpumonitor"
+    "settings": true,
+    "multiple": true
 }

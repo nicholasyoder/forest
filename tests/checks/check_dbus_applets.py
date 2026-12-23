@@ -16,9 +16,11 @@ SETTINGS_META_RE = re.compile(r'Q_PLUGIN_METADATA\(\s*IID\s+FOREST_SETTINGS_PLUG
 ALLOWED_PLUGIN_IIDS = {
     "FOREST_APP_PLUGIN_IID",
     "FOREST_SETTINGS_PLUGIN_IID",
+    "FOREST_PANEL_PAGE_IID",
     "FOREST_PANEL_APPLET_FACTORY_IID",
     "QPlatformThemeFactoryInterface_iid",
 }
+PANEL_PAGE_META_RE = re.compile(r'Q_PLUGIN_METADATA\(\s*IID\s+FOREST_PANEL_PAGE_IID\s+FILE\s+"([^"]+)"\s*\)')
 SETTINGS_PAGE_RE = re.compile(
     r"new\s+settings_page\s*\(\s*((?:QLatin1String|QStringLiteral)\s*\([^)]+\)|[^,)]+)"
 )
@@ -116,32 +118,51 @@ def collect_settings_pages(repo: Path) -> set[str]:
 
 
 def check_panel_applets(repo: Path, errors: list[str]) -> None:
-    pages = collect_settings_pages(repo)
-    if not pages:
-        errors.append("Failed to discover any registered settings_page paths")
-        return
-
-    json_files = sorted((repo / "panel" / "panel-plugins").glob("*/*.json"))
-    if not json_files:
-        errors.append("No panel plugin .json metadata files found")
-        return
-
-    for jf in json_files:
+    """An applet with "settings" needs a page module naming it, with the same title, and vice versa."""
+    modules: dict[str, tuple[Path, dict]] = {}
+    for header in sorted((repo / "panel").rglob("*.h")):
+        m = PANEL_PAGE_META_RE.search(header.read_text(encoding="utf-8", errors="replace"))
+        if not m:
+            continue
+        jf = header.parent / m.group(1)
         try:
             data = json.loads(jf.read_text(encoding="utf-8"))
-        except json.JSONDecodeError as exc:
-            errors.append(f"{jf.relative_to(repo)}: invalid JSON: {exc}")
+        except (OSError, ValueError) as exc:
+            errors.append(f"{jf.relative_to(repo)}: unreadable settings metadata: {exc!r}")
             continue
-        if isinstance(data, dict) and "pages" in data:
-            continue  # a settings plugin; see check_settings_metadata()
-        if not isinstance(data, dict) or not isinstance(data.get("name"), str) or not data["name"].strip():
+        applet = data.get("applet", "")
+        if not data.get("name") or not data.get("icon"):
+            errors.append(f"{jf.relative_to(repo)}: needs a name and an icon")
+        if applet in modules:
+            errors.append(f"{jf.relative_to(repo)}: second page module for {applet or 'the panel'!r}")
+        modules[applet] = (jf, data)
+    if "" not in modules:
+        errors.append("No page module for the panel itself")
+    modules.pop("", None)
+
+    applet_dirs = sorted(d for d in (repo / "panel" / "panel-plugins").iterdir() if d.is_dir())
+    if not applet_dirs:
+        errors.append("No panel applets found")
+    for directory in applet_dirs:
+        applet = directory.name
+        jf = directory / f"{applet}.json"
+        try:
+            data = json.loads(jf.read_text(encoding="utf-8"))
+        except (OSError, ValueError) as exc:
+            errors.append(f"{jf.relative_to(repo)}: unreadable applet metadata: {exc!r}")
+            continue
+        if not isinstance(data.get("name"), str) or not data["name"].strip():
             errors.append(f"{jf.relative_to(repo)}: missing or empty 'name'")
-        settings_path = data.get("settings")
-        if settings_path is not None:
-            if not isinstance(settings_path, str) or settings_path not in pages:
-                errors.append(
-                    f"{jf.relative_to(repo)}: settings path {settings_path!r} matches no registered settings_page"
-                )
+        for key in ("settings", "multiple", "stretch"):
+            if not isinstance(data.get(key, False), bool):
+                errors.append(f"{jf.relative_to(repo)}: {key!r} must be true or false")
+        module = modules.pop(applet, None)
+        if bool(data.get("settings")) != (module is not None):
+            errors.append(f"{jf.relative_to(repo)}: 'settings' doesn't match whether a page module names {applet!r}")
+        elif module and module[1].get("name") != data.get("name"):
+            errors.append(f"{module[0].relative_to(repo)}: name differs from {jf.name}'s")
+    for applet, (jf, _) in modules.items():
+        errors.append(f"{jf.relative_to(repo)}: no applet is called {applet!r}")
 
 
 def check_settings_metadata(repo: Path, errors: list[str]) -> None:
