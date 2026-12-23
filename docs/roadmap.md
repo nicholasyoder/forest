@@ -51,6 +51,9 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 ## Later (unscheduled)
 
 - **Directory menu.** Panel plugin browsing a folder as cascading `QMenu`s.
+- **Panels on other screens (needs design).** Choose a screen per panel instead
+  of always the primary one. Probably has to be stored per display profile;
+  decide what happens to a panel whose screen is disconnected.
 - **Do Not Disturb & screen-sharing indicator.** Composable
   `userDnd || autoDndWhileSharing` toggle in notifications, plus a panel
   indicator detecting portal screen sharing (Firefox/Discord/OBS) via PipeWire
