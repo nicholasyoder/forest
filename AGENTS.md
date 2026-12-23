@@ -148,6 +148,7 @@ All in `library/` (except `panel-library`). They're linked into each plugin modu
 - **`appindex`** — `AppIndex`: installed apps keyed by desktop file ID (XDG precedence, debounced watching) and window `app_id` → desktop ID/icon matching; applets use the host-owned instance, never their own. `AppUsage`: launch frecency by desktop ID in `$XDG_STATE_HOME/forest/app-usage` (one instance per process, owned by the `mainmenu` factory)
 - **`outputs`** — wlr-output-management client (`OutputManager`), display profiles (`DisplayProfiles`, `Displays.conf`) and layout fixups; see `docs/development-notes.md` → Display settings
 - **`hotkeyconfig`** — parse/format of `[hotkeys]` `DBUS:` actions, plus the Hotkeys page's built-in actions
+- **`idlepower`** — `IdleTimers` (ext-idle-notify) and `DisplayPower` (wlr-output-power-management), used by `forest-locker` and `forest-greeter`
 - **`layeroverlay`** — solid-colour layer-shell overlays (startup black, locker/logout dim) without a `QWindow`
 - **`sessionlock`** — ext-session-lock-v1 shell integration (lockscreen)
 - **`loginui`** — greeter/lockscreen widgets (`PasswordForm`, `ScreenSet`, wallpaper, avatar)
