@@ -9,10 +9,14 @@ launcher::launcher(int num, QString desktopfilepath) : panelbutton(Icon) {
     lnum = num;
     dfilepath = std::move(desktopfilepath);
 
+    updateIcon();
+    connect(this, &launcher::leftclicked, this, &launcher::runcommand);
+}
+
+void launcher::updateIcon(){
     XdgDesktopFile deskfile;
     deskfile.load(dfilepath);
     setIcon(deskfile.icon(QIcon::fromTheme("application-x-executable")));
-    connect(this, &launcher::leftclicked, this, &launcher::runcommand);
 }
 
 void launcher::runcommand(){

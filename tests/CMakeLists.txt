@@ -158,7 +158,8 @@ add_executable(panel_test
     ${PANEL_APP_DIR}/panel.cpp
     ${PANEL_APP_DIR}/panel.h
 )
-target_include_directories(panel_test PRIVATE ${CMAKE_SOURCE_DIR} ${PANEL_APP_DIR})
+target_include_directories(panel_test PRIVATE ${CMAKE_SOURCE_DIR} ${PANEL_APP_DIR}
+    ${CMAKE_SOURCE_DIR}/panel/panel-plugins/quicklaunch)
 target_compile_options(panel_test PRIVATE -UFOREST_LIB_DIR "-DFOREST_LIB_DIR=\"${PANEL_LIB_DIR}\"")
 target_link_libraries(panel_test PRIVATE Qt6::Widgets Qt6::DBus forestbus panel-library screentracker toplevels
     appindex LayerShellQt::Interface activation pluginutills)
@@ -168,6 +169,11 @@ foreach(applet clock quicklaunch systray)
     add_custom_command(TARGET panel_test POST_BUILD COMMAND ${CMAKE_COMMAND} -E create_symlink
         $<TARGET_FILE:${applet}> ${PANEL_LIB_DIR}/panel/lib${applet}.so)
 endforeach()
+add_dependencies(panel_test forestplatformtheme)
+add_custom_command(TARGET panel_test POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${PANEL_LIB_DIR}/platformthemes
+    COMMAND ${CMAKE_COMMAND} -E create_symlink
+        $<TARGET_FILE:forestplatformtheme> ${PANEL_LIB_DIR}/platformthemes/libforestplatformtheme.so)
 add_test(NAME unit.panel COMMAND panel_test)
 set_tests_properties(unit.panel PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
 

@@ -11,6 +11,7 @@
 
 #include "appindex.h"
 #include "forestbus.h"
+#include "iconwatcher.h"
 #include "panelanchor.h"
 #include "panelconfig.h"
 #include "panelpages.h"
@@ -33,6 +34,7 @@ void panel::setupPlug(){
     geometry_manager = new GeometryManager(this);
     toplevel_tracker = new ToplevelTracker(this);
     app_index = new AppIndex(this);
+    connect(new IconWatcher(this), &IconWatcher::changed, app_index, &AppIndex::changed);
     context_menu = new QMenu;
     XdgActivation::instance();
 
