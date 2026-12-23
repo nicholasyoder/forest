@@ -42,14 +42,14 @@ Desktop profiles ([design](ui-size-and-profiles.md#desktop-profiles)), in order:
   between saved ones, with undo. Includes upgrading older profiles.
 - **Ready-made profiles.** A few starting points using existing settings.
 
-## 0.18.0 — input settings, desktop widgets & hot corners
+## 0.18.0 — input settings, desktop widgets & hot corners (with Biome 0.10.0)
 
 - **Keyboard settings page.** Layouts, variants, XKB options (Caps/Compose),
   repeat rate/delay, and an interactive `libxkbcommon` keycap preview widget,
   backed by Biome's `[Keyboard]` live reload.
 - **Mouse & touchpad settings page.** Tap-to-click, tap-and-drag, click method,
   two-finger/edge and natural scrolling, disable-while-typing, pointer speed
-  and acceleration profile, backed by Biome's `[Touchpad]` (and future mouse)
+  and acceleration profile, and 3-finger swipe gestures on/off, backed by Biome's `[Touchpad]` (and future mouse)
   live reload.
 - **Systray overflow drawer.** Ordered visible-icon list + `^` overflow drawer
   popup, with `NeedsAttention` auto-promotion and per-item hide/show menu
