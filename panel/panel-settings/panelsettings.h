@@ -8,8 +8,6 @@
 #include <QStyledItemDelegate>
 #include <QToolButton>
 
-#include <functional>
-
 #include "listwidget.h"
 #include "panelconfig.h"
 #include "settings_plugin_interface.h"
@@ -49,7 +47,7 @@ private:
     QList<QListWidgetItem*> last_items;
 };
 
-// Paints right-aligned Settings (optional), Move (with several panels) and Remove buttons on each applet row.
+// Paints right-aligned Settings (optional), Move and Remove (both can be turned off) buttons on each applet or panel row.
 class AppletDelegate : public QStyledItemDelegate {
     Q_OBJECT
 public:
@@ -59,6 +57,7 @@ public:
 
     explicit AppletDelegate(QAbstractItemView *view);
     void set_can_move(bool can_move);
+    void set_can_remove(bool can_remove);
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override;
     void paint(QPainter *painter, const QStyleOptionViewItem &option, const QModelIndex &index) const override;
     bool editorEvent(QEvent *event, QAbstractItemModel *model, const QStyleOptionViewItem &option, const QModelIndex &index) override;
@@ -84,6 +83,7 @@ private:
     // Never shown: lets the app style (and QSS #appletSettingsButton) draw the action buttons.
     QToolButton *style_source = nullptr;
     bool can_move = false;
+    bool can_remove = true;
     QIcon gear_icon;
     QIcon move_icon;
     QIcon remove_icon;
@@ -117,31 +117,40 @@ private:
     void move_applet(const QString &id, const QString &to_panel);
     void confirm_remove(int row);
     void remove_applet(const QString &id);
-    void add_panel();
-    void confirm_remove_panel();
-    void remove_panel();
-    // Runs accepted once the user agrees.
-    void ask(const QString &title, const QString &text, std::function<void()> accepted);
     void append_row(const panelconfig::PluginEntry &entry);
     void update_titles();
     QList<panelconfig::PluginEntry> listed_applets() const;
     void save_applets(const QStringList &removed_ids = {});
-    // Applies changes made to Panel.conf, and flashes control's row. Deletes the settings of
-    // removed_ids once the panel has let go of them.
-    bool apply(QSettings &settings, QWidget *control, const QStringList &removed_ids = {});
 
     settings_page *page;
     QString panel_id;
     SettingsBinder *binder = nullptr;
     QComboBox *position_select = nullptr;
-    QPushButton *add_panel_button = nullptr;
-    QPushButton *remove_panel_button = nullptr;
     AppletDelegate *delegate = nullptr;
     ListWidget *applet_list_w = nullptr;
     ReorderListener *reorder_listener = nullptr;
     QMenu *add_menu = nullptr;
     QMenu *move_menu = nullptr;
     QHash<QString, AppletMeta> catalog; // by applet name
+};
+
+// The list of panels. Owned by its settings_page.
+class PanelListPage : public QObject
+{
+    Q_OBJECT
+public:
+    explicit PanelListPage(settings_page *page);
+
+private:
+    void load();
+    void add_panel();
+    void confirm_remove(int row);
+    void remove_panel(const QString &id);
+
+    settings_page *page;
+    ListWidget *list = nullptr;
+    AppletDelegate *delegate = nullptr;
+    QPushButton *add_button = nullptr;
 };
 
 class PanelSettings : public QObject, panel_page_interface

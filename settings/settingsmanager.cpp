@@ -463,10 +463,7 @@ void SettingsManager::remove_panel_page(const QString &id){
     if (QStandardItem *item = path_items.take(page->path()))
         item->parent()->removeRow(item->row());
     delete stack_hash.take(page->id());
-    if (page->path().count('/') > 1)
-        delete page; // and its binder, dropping pending edits
-    else
-        page->deleteLater(); // "Remove this panel" runs from the panel's own page
+    delete page; // and its binder, dropping pending edits
 }
 
 void SettingsManager::sync_panel_pages(){
@@ -508,9 +505,13 @@ void SettingsManager::sync_panel_pages(){
         page->set_info(info.info);
         QStandardItem *item = path_items.value(info.info.path);
         if (!item) item = add_item(page);
-        else item->setText(page->name());
+        else {
+            item->setText(page->name());
+            item->setIcon(QIcon::fromTheme(page->icon()));
+            item->setData(page->id(), PageIdRole); // the list of panels is the category itself
+        }
         set_search_text(item, page);
-        parents.insert(item->parent());
+        if (item->parent()) parents.insert(item->parent());
     }
     foreach (QStandardItem *parent, parents)
         sort_pages(parent);
@@ -518,15 +519,17 @@ void SettingsManager::sync_panel_pages(){
     // Moving a row invalidates its indexes.
     if (shown) {
         shown_index = path_items[shown->path()]->index();
-        if (shown_is_current) tree->setCurrentIndex(proxy->mapFromSource(shown_index));
+        if (shown_is_current) {
+            const QModelIndex index = proxy->mapFromSource(shown_index);
+            tree->setCurrentIndex(index);
+            if (proxy->hasChildren(index)) tree->expand(index);
+        }
     }
     else if (!shown_path.isEmpty()) {
         search_field->clear();
-        // An applet's panel, or the first one if that's gone too.
-        QString path = shown_path.section('/', 0, -2);
-        if (!path.contains('/') || !path_items.contains(path))
-            path = wanted.isEmpty() ? QString() : wanted.first().info.path;
-        open_path(path);
+        // An applet's panel, or the list of panels if that's gone too.
+        const QString path = shown_path.section('/', 0, -2);
+        open_path(path_items.contains(path) ? path : panelpages::root);
     }
 }
 

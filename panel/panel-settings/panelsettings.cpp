@@ -34,7 +34,51 @@
 
 namespace {
 constexpr int kButtonGap = 2;
+
+// Runs accepted once the user agrees, unless context is gone by then.
+void ask(QWidget *parent, const QString &title, const QString &text, QObject *context, std::function<void()> accepted)
+{
+    auto *box = new QMessageBox(QMessageBox::Question, title, text, QMessageBox::Cancel, parent->window());
+    box->setAttribute(Qt::WA_DeleteOnClose);
+    box->setDefaultButton(box->addButton(QObject::tr("Remove"), QMessageBox::AcceptRole));
+    QObject::connect(box, &QDialog::accepted, context, std::move(accepted));
+    box->open();
 }
+
+// Applies changes made to Panel.conf, and flashes control's row. Deletes the settings of
+// removed_ids once the panel has let go of them.
+bool apply(settings_page *page, QSettings &settings, QWidget *control, const QStringList &removed_ids = {})
+{
+    settings.sync();
+    const bool ok = settings.status() == QSettings::NoError;
+    settingsrow::flash(settingsrow::row_of(control), "saved", ok ? "true" : "error", ok ? 1000 : 3000);
+    if (!ok)
+        return false;
+
+    // Drops the removed applets' pages along with their pending edits.
+    emit page->panels_changed();
+
+    const QDBusPendingCall call = forestbus::callAsync(forestbus::panel, QStringLiteral("reload"));
+    if (removed_ids.isEmpty())
+        return true;
+    const auto delete_settings = [removed_ids] {
+        for (const QString &id : removed_ids)
+            QFile::remove(panelconfig::instanceFile(id));
+    };
+    // Not before the panel answers, or the live applet could write the file back.
+    if (call.isFinished()) { // no session bus; a watcher would never fire
+        delete_settings();
+        return true;
+    }
+    auto *watcher = new QDBusPendingCallWatcher(call, qApp);
+    QObject::connect(watcher, &QDBusPendingCallWatcher::finished, watcher, [watcher, delete_settings] {
+        delete_settings();
+        watcher->deleteLater();
+    });
+    return true;
+}
+
+} // namespace
 
 AppletDelegate::AppletDelegate(QAbstractItemView *view)
     : QStyledItemDelegate(view), view(view)
@@ -59,9 +103,17 @@ void AppletDelegate::set_can_move(bool can)
     view->viewport()->update();
 }
 
+void AppletDelegate::set_can_remove(bool can)
+{
+    can_remove = can;
+    view->viewport()->update();
+}
+
 QList<AppletDelegate::Action> AppletDelegate::actions(const QModelIndex &index) const
 {
-    QList<Action> list{Action::Remove};
+    QList<Action> list;
+    if (can_remove)
+        list.append(Action::Remove);
     if (can_move)
         list.append(Action::Move);
     if (index.data(HasSettingsRole).toBool())
@@ -234,7 +286,10 @@ bool AppletDelegate::helpEvent(QHelpEvent *event, QAbstractItemView *view,
 settings_page *PanelSettings::create_page(const panel_page_context &context)
 {
     auto *page = new settings_page(context.path);
-    new PanelPage(page, context.panel_id);
+    if (context.panel_id.isEmpty())
+        new PanelListPage(page);
+    else
+        new PanelPage(page, context.panel_id);
     return page;
 }
 
@@ -245,6 +300,7 @@ PanelPage::PanelPage(settings_page *page, const QString &panel_id)
     binder->set_callback([this] {
         forestbus::callAsync(forestbus::panel, QStringLiteral("reload"));
         update_panels();
+        emit this->page->panels_changed(); // they're named after their edges
     });
     connect(page, &settings_page::opened, binder, &SettingsBinder::load);
     connect(page, &settings_page::opened, this, &PanelPage::load_applets);
@@ -306,20 +362,6 @@ PanelPage::PanelPage(settings_page *page, const QString &panel_id)
     applets_group->add_child(new settings_widget(tr("Add applet"), QString(), add_button));
     move_menu = new QMenu(applet_list_w);
     move_menu->setObjectName(QStringLiteral("moveAppletMenu"));
-
-    auto *panels_group = new settings_widget_group(tr("Panels"));
-    page->add_child(panels_group);
-
-    add_panel_button = new QPushButton(QIcon::fromTheme(QStringLiteral("list-add")), tr("Add"));
-    add_panel_button->setObjectName(QStringLiteral("addPanel"));
-    connect(add_panel_button, &QPushButton::clicked, this, &PanelPage::add_panel);
-    panels_group->add_child(new settings_widget(tr("Add panel"), tr("Each screen edge can have one"), add_panel_button));
-
-    remove_panel_button = new QPushButton(QIcon::fromTheme(QStringLiteral("edit-delete")), tr("Remove..."));
-    remove_panel_button->setObjectName(QStringLiteral("removePanel"));
-    connect(remove_panel_button, &QPushButton::clicked, this, &PanelPage::confirm_remove_panel);
-    panels_group->add_child(new settings_widget(tr("Remove this panel"), tr("Also removes its applets and their settings"),
-                                                remove_panel_button));
 
     load_applets();
 }
@@ -426,8 +468,6 @@ void PanelPage::update_panels()
     QSettings settings(QStringLiteral("Forest"), QStringLiteral("Panel"));
     const QList<panelconfig::PanelEntry> panels = panelconfig::readPanels(settings);
     delegate->set_can_move(panels.size() > 1);
-    add_panel_button->setEnabled(panelconfig::freeEdge(panels).has_value());
-    remove_panel_button->setEnabled(panels.size() > 1);
 
     const QSignalBlocker blocker(position_select);
     int current = -1;
@@ -441,9 +481,9 @@ void PanelPage::update_panels()
     for (int i = 0; i < position_select->count(); ++i) {
         const auto edge = Qt::Edge(position_select->itemData(i).toInt());
         QString text = panelconfig::positionFromEdge(edge);
-        for (int p = 0; p < panels.size(); ++p) {
-            if (panels.at(p).id != panel_id && panels.at(p).edge == edge)
-                text = tr("%1 (swaps with %2)").arg(text, panelpages::panelTitle(tr("Panel"), p, panels.size()));
+        for (const panelconfig::PanelEntry &panel : panels) {
+            if (panel.id != panel_id && panel.edge == edge)
+                text = tr("%1 (swaps the panels)").arg(text);
         }
         position_select->setItemText(i, text);
     }
@@ -474,16 +514,8 @@ void PanelPage::confirm_remove(int row)
         remove_applet(id);
         return;
     }
-    ask(tr("Remove Applet"), tr("Remove %1 and its settings?").arg(item->text()), [this, id] { remove_applet(id); });
-}
-
-void PanelPage::ask(const QString &title, const QString &text, std::function<void()> accepted)
-{
-    auto *box = new QMessageBox(QMessageBox::Question, title, text, QMessageBox::Cancel, applet_list_w->window());
-    box->setAttribute(Qt::WA_DeleteOnClose);
-    box->setDefaultButton(box->addButton(tr("Remove"), QMessageBox::AcceptRole));
-    connect(box, &QDialog::accepted, this, std::move(accepted));
-    box->open();
+    ask(applet_list_w, tr("Remove Applet"), tr("Remove %1 and its settings?").arg(item->text()), this,
+        [this, id] { remove_applet(id); });
 }
 
 void PanelPage::remove_applet(const QString &id)
@@ -518,11 +550,10 @@ void PanelPage::show_move_menu(const QString &id, const QPoint &global_pos)
 {
     move_menu->clear();
     QSettings settings(QStringLiteral("Forest"), QStringLiteral("Panel"));
-    const QList<panelconfig::PanelEntry> panels = panelconfig::readPanels(settings);
-    for (int i = 0; i < panels.size(); ++i) {
-        const QString target = panels.at(i).id;
+    for (const panelconfig::PanelEntry &panel : panelpages::ordered(panelconfig::readPanels(settings))) {
+        const QString target = panel.id;
         if (target != panel_id)
-            move_menu->addAction(tr("Move to %1").arg(panelpages::panelTitle(tr("Panel"), i, panels.size())), this,
+            move_menu->addAction(tr("Move to %1").arg(panelpages::panelTitle(panel)), this,
                                  [this, id, target] { move_applet(id, target); });
     }
     if (!move_menu->isEmpty())
@@ -550,42 +581,7 @@ void PanelPage::move_applet(const QString &id, const QString &to_panel)
         delete applet_list_w->takeItem(row);
     }
     update_titles();
-    apply(settings, applet_list_w);
-}
-
-void PanelPage::add_panel()
-{
-    binder->flush(); // may change which edge is free
-    QSettings settings(QStringLiteral("Forest"), QStringLiteral("Panel"));
-    const QString id = panelconfig::addPanel(settings);
-    if (!id.isEmpty() && apply(settings, add_panel_button))
-        emit page->open_requested(panelpages::panelPath(id));
-}
-
-void PanelPage::confirm_remove_panel()
-{
-    QSettings settings(QStringLiteral("Forest"), QStringLiteral("Panel"));
-    const QList<panelconfig::PanelEntry> panels = panelconfig::readPanels(settings);
-    for (int i = 0; i < panels.size(); ++i) {
-        if (panels.at(i).id != panel_id)
-            continue;
-        ask(tr("Remove Panel"),
-            tr("Remove %1, its applets and their settings?").arg(panelpages::panelTitle(tr("Panel"), i, panels.size())),
-            [this] { remove_panel(); });
-    }
-}
-
-void PanelPage::remove_panel()
-{
-    binder->flush(); // or a pending edit could bring back the panel's group
-    QStringList removed_ids;
-    for (const panelconfig::PluginEntry &entry : listed_applets())
-        removed_ids.append(entry.id);
-    QSettings settings(QStringLiteral("Forest"), QStringLiteral("Panel"));
-    if (panelconfig::readPanels(settings).size() < 2)
-        return;
-    panelconfig::removePanel(settings, panel_id);
-    apply(settings, remove_panel_button, removed_ids); // deletes the page's widgets
+    apply(page, settings, applet_list_w);
 }
 
 void PanelPage::save_applets(const QStringList &removed_ids)
@@ -593,36 +589,81 @@ void PanelPage::save_applets(const QStringList &removed_ids)
     update_titles();
     QSettings settings(QStringLiteral("Forest"), QStringLiteral("Panel"));
     panelconfig::writeApplets(settings, panel_id, listed_applets());
-    apply(settings, applet_list_w, removed_ids);
+    apply(page, settings, applet_list_w, removed_ids);
 }
 
-bool PanelPage::apply(QSettings &settings, QWidget *control, const QStringList &removed_ids)
+PanelListPage::PanelListPage(settings_page *page) : QObject(page), page(page)
 {
-    settings.sync();
-    const bool ok = settings.status() == QSettings::NoError;
-    settingsrow::flash(settingsrow::row_of(control), "saved", ok ? "true" : "error", ok ? 1000 : 3000);
-    if (!ok)
-        return false;
+    connect(page, &settings_page::opened, this, &PanelListPage::load);
 
-    // Drops the removed applets' pages along with their pending edits.
-    emit page->panels_changed();
+    auto *group = new settings_widget_group;
+    page->add_child(group);
 
-    const QDBusPendingCall call = forestbus::callAsync(forestbus::panel, QStringLiteral("reload"));
-    if (removed_ids.isEmpty())
-        return true;
-    const auto delete_settings = [removed_ids] {
-        for (const QString &id : removed_ids)
-            QFile::remove(panelconfig::instanceFile(id));
-    };
-    // Not before the panel answers, or the live applet could write the file back.
-    if (call.isFinished()) { // no session bus; a watcher would never fire
-        delete_settings();
-        return true;
-    }
-    auto *watcher = new QDBusPendingCallWatcher(call, qApp);
-    connect(watcher, &QDBusPendingCallWatcher::finished, watcher, [watcher, delete_settings] {
-        delete_settings();
-        watcher->deleteLater();
+    list = new ListWidget;
+    list->setObjectName(QStringLiteral("panelList"));
+    delegate = new AppletDelegate(list);
+    list->setItemDelegate(delegate);
+    const auto open = [page](const QString &id) { emit page->open_requested(panelpages::panelPath(id)); };
+    connect(delegate, &AppletDelegate::gearClicked, page, open);
+    connect(list, &QListWidget::itemActivated, page, [open](const QListWidgetItem *item) {
+        open(item->data(AppletDelegate::InstanceIdRole).toString());
     });
-    return true;
+    connect(delegate, &AppletDelegate::removeClicked, this, &PanelListPage::confirm_remove);
+    group->add_child(new settings_widget(QString(), QString(), list));
+
+    add_button = new QPushButton(QIcon::fromTheme(QStringLiteral("list-add")), tr("Add"));
+    add_button->setObjectName(QStringLiteral("addPanel"));
+    connect(add_button, &QPushButton::clicked, this, &PanelListPage::add_panel);
+    group->add_child(new settings_widget(tr("Add panel"), tr("Each screen edge can have one"), add_button));
+
+    load();
+}
+
+void PanelListPage::load()
+{
+    QSettings settings(QStringLiteral("Forest"), QStringLiteral("Panel"));
+    const QList<panelconfig::PanelEntry> panels = panelpages::ordered(panelconfig::readPanels(settings));
+    list->clear();
+    for (const panelconfig::PanelEntry &panel : panels) {
+        auto *item = new QListWidgetItem(panelpages::panelTitle(panel));
+        item->setData(AppletDelegate::HasSettingsRole, true);
+        item->setData(AppletDelegate::InstanceIdRole, panel.id);
+        list->addItem(item);
+    }
+    delegate->set_can_remove(panels.size() > 1);
+    add_button->setEnabled(panelconfig::freeEdge(panels).has_value());
+}
+
+void PanelListPage::add_panel()
+{
+    QSettings settings(QStringLiteral("Forest"), QStringLiteral("Panel"));
+    const QString id = panelconfig::addPanel(settings);
+    if (!id.isEmpty() && apply(page, settings, add_button))
+        emit page->open_requested(panelpages::panelPath(id));
+}
+
+void PanelListPage::confirm_remove(int row)
+{
+    const QListWidgetItem *item = list->item(row);
+    if (!item)
+        return;
+    const QString id = item->data(AppletDelegate::InstanceIdRole).toString();
+    ask(list, tr("Remove Panel"), tr("Remove the %1, its applets and their settings?").arg(item->text().toLower()), this,
+        [this, id] { remove_panel(id); });
+}
+
+void PanelListPage::remove_panel(const QString &id)
+{
+    QSettings settings(QStringLiteral("Forest"), QStringLiteral("Panel"));
+    const QList<panelconfig::PanelEntry> panels = panelconfig::readPanels(settings);
+    if (panels.size() < 2)
+        return;
+    QStringList removed_ids;
+    for (const panelconfig::PanelEntry &panel : panels) {
+        for (const panelconfig::PluginEntry &entry : panel.id == id ? panel.applets : QList<panelconfig::PluginEntry>())
+            removed_ids.append(entry.id);
+    }
+    panelconfig::removePanel(settings, id);
+    apply(page, settings, list, removed_ids);
+    load();
 }

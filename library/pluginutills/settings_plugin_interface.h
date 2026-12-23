@@ -131,10 +131,10 @@ public:
     virtual QList<settings_page *> pages() = 0;
 };
 
-// A panel, or an applet on it, to make a settings page for.
+// A panel, or an applet on it, to make a settings page for. Neither for the list of panels.
 struct panel_page_context {
     QString path;
-    QString panel_id;
+    QString panel_id; // empty for the list of panels
     QString applet_id; // empty for the panel's own page
 };
 
