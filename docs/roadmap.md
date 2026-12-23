@@ -16,6 +16,10 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 
 - **Multiple panels (#53)** ([design notes](multi-panel-notes.md)). Each with its
   own edge, autohide and applets, one per screen edge, all on the primary screen.
+- **Panel length, alignment & stretchers**
+  ([design notes](multi-panel-notes.md#length-alignment-and-stretchers)). A
+  stretcher item instead of the taskbar always filling the panel, and panels
+  that can shrink to fit their contents, aligned to either end or the center.
 - **Vertical panels & panel tooltips**
   ([design notes](panel-overhaul-notes.md#multi-edge-panels-and-tooltips)).
   Left/right panels, vertical clock & indicator layout, and a shared
