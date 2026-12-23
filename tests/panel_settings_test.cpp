@@ -196,6 +196,107 @@ void testLiveTree()
     shoot(window, "sensors");
 }
 
+// The named control of the open page.
+template <typename T>
+T *shownControl(const QWidget &window, const QString &name)
+{
+    for (T *widget : window.findChildren<T *>(name))
+        if (widget->isVisible())
+            return widget;
+    return nullptr;
+}
+
+void testSeveralPanels()
+{
+    QSettings settings("Forest", "Panel");
+    settings.clear();
+    panelconfig::writeApplets(settings, "panel-1", {{"taskbar", "taskbar-1"}, {"clock", "clock-1"}});
+    settings.sync();
+    SettingsManager window;
+    window.load_settings_ui();
+    window.resize(1000, 800);
+    window.show();
+    window.open_path("desktop/panel-1");
+    processFor(50);
+
+    QTreeView *tree = window.findChild<QTreeView *>("settingsCategoryTree");
+    const auto pages = [&] { return subtree(tree->model()); };
+    const auto current = [&] { return tree->currentIndex().data().toString(); };
+    const auto button = [&](const QString &name) { return shownControl<QPushButton>(window, name); };
+    const auto positions = [&] {
+        QComboBox *combo = shownControl<QComboBox>(window, "panelPosition");
+        return QStringList{combo->currentText(), combo->itemText(0), combo->itemText(1)};
+    };
+    const auto list = [&] { return shownControl<QListWidget>(window, "appletList"); };
+    const auto edges = [&] {
+        settings.sync();
+        QStringList names;
+        for (const panelconfig::PanelEntry &panel : panelconfig::readPanels(settings))
+            names.append(settings.value(panel.id + "/position").toString());
+        return names;
+    };
+    if (!button("addPanel") || !button("removePanel") || !list()) {
+        EXPECT(false, "panel page");
+        return;
+    }
+    EXPECT(button("addPanel")->isEnabled() && !button("removePanel")->isEnabled(), "one panel can't be removed");
+    EXPECT(positions() == QStringList({"Bottom", "Top", "Bottom"}), "free edges");
+
+    button("addPanel")->click();
+    processFor(50);
+    EXPECT(pages() == QStringList({"Desktop & Panel", "  Panel 1", "    Taskbar", "    Clock", "  Panel 2"}), "panel added");
+    EXPECT(current() == "Panel 2" && list() && list()->count() == 0, "new panel opens");
+    EXPECT(!button("addPanel")->isEnabled() && button("removePanel")->isEnabled(), "no edge left");
+    EXPECT(positions() == QStringList({"Top", "Top", "Bottom (swaps with Panel 1)"}), "occupied edge");
+    shoot(window, "panel-2");
+
+    shownControl<QComboBox>(window, "panelPosition")->setCurrentIndex(1);
+    processFor(50);
+    EXPECT(edges() == QStringList({"Top", "Bottom"}), "swapped");
+    EXPECT(positions() == QStringList({"Bottom", "Top (swaps with Panel 1)", "Bottom"}), "relabelled");
+
+    // Moving an applet, whose page has an edit not saved yet.
+    window.open_path("desktop/panel-1/clock-1");
+    processFor(50);
+    QComboBox *format = nullptr;
+    for (QComboBox *combo : window.findChildren<QComboBox *>())
+        format = combo->isVisible() ? combo : format;
+    window.open_path("desktop/panel-1");
+    processFor(50);
+    shoot(window, "panel-1");
+    format->setCurrentIndex(0);
+    QMetaObject::invokeMethod(list()->itemDelegate(), "moveClicked", Q_ARG(QString, "clock-1"), Q_ARG(QPoint, QPoint(10, 10)));
+    QMenu *menu = nullptr;
+    for (QMenu *candidate : window.findChildren<QMenu *>("moveAppletMenu"))
+        menu = candidate->isVisible() ? candidate : menu;
+    EXPECT(menu && menu->actions().size() == 1 && menu->actions().first()->text() == "Move to Panel 2", "other panels offered");
+    if (!menu)
+        return;
+    menu->actions().first()->trigger();
+    menu->close();
+    processFor(50);
+    EXPECT(pages() == QStringList({"Desktop & Panel", "  Panel 1", "    Taskbar", "  Panel 2", "    Clock"}), "page moved");
+    EXPECT(savedIds() == QStringList({"taskbar-1", "clock-1"}) && list()->count() == 1 && current() == "Panel 1", "applet moved");
+    EXPECT(stored("clock-1", "12hour").toString() == "false", "settings and pending edit kept");
+
+    // Removing the panel from its own page.
+    window.open_path("desktop/panel-2");
+    processFor(50);
+    button("removePanel")->click();
+    QMessageBox *box = window.findChild<QMessageBox *>();
+    EXPECT(box && box->text().contains("Panel 2"), "asks first");
+    if (!box)
+        return;
+    box->accept();
+    processFor(600);
+    EXPECT(pages() == QStringList({"Desktop & Panel", "  Panel", "    Taskbar"}) && current() == "Panel", "panel removed");
+    EXPECT(savedIds() == QStringList{"taskbar-1"} && !QFile::exists(panelconfig::instanceFile("clock-1")), "applets and settings removed");
+    settings.sync();
+    EXPECT(!settings.childGroups().contains("panel-2"), "no leftovers");
+    EXPECT(button("addPanel")->isEnabled() && !button("removePanel")->isEnabled()
+           && positions() == QStringList({"Top", "Top", "Bottom"}), "remaining page up to date");
+}
+
 void testSearchPages()
 {
     const QHash<QString, panelpages::Module> modules{
@@ -227,5 +328,6 @@ int main(int argc, char **argv)
     applyRepoTheme("Round-Dark");
     testSearchPages();
     testLiveTree();
+    testSeveralPanels();
     return foresttest::finish("panel_settings_test");
 }

@@ -8,15 +8,11 @@
 #include <QList>
 #include <QMenu>
 #include <QSettings>
-#include <QtDBus>
 
-#include "app_plugin_interface.h"
-#include "panelpluginterface.h"
 #include "autohidemanager.h"
 #include "geometrymanager.h"
-
-class AppIndex;
-class ToplevelTracker;
+#include "panelconfig.h"
+#include "panelpluginterface.h"
 
 class panelQFrame : public QFrame
 {
@@ -32,25 +28,34 @@ protected:
     void resizeEvent(QResizeEvent*){emit resized();}
 };
 
-class panel : public QWidget, app_plugin_interface
+// An applet or separator to show, from Panel.conf and the applet's metadata.
+struct PanelItem {
+    QString name;
+    QString id;
+    QString displayName;
+    bool hasSettings = false;
+    bool stretch = false;
+    PanelAppletFactory *factory = nullptr; // null for separators
+};
+
+// One panel: its window, items and context menu. Owned by PanelHost.
+class Panel : public QWidget
 {
     Q_OBJECT
-    Q_CLASSINFO("D-Bus Interface", "org.forest.panel")
-    Q_PLUGIN_METADATA(IID FOREST_APP_PLUGIN_IID)
-    Q_INTERFACES(app_plugin_interface)
 
 public:
-    panel();
-    ~panel();
+    Panel(const QString &id, ToplevelTracker *toplevel_tracker, AppIndex *app_index);
+    ~Panel();
 
-    //begin pluginterface
-    void setupPlug() override;
-    //end pluginterface
+    const QString &id() const { return panel_id; }
+    Qt::Edge edge() const { return geometry_manager->edge(); }
 
-public slots:
-    Q_SCRIPTABLE void reloadsettings();
-    Q_SCRIPTABLE void reloadplugins();
-    Q_SCRIPTABLE void reloadapplet(const QString &id);
+    // settings is in the panel's group.
+    void apply_settings(const QSettings &settings, Qt::Edge edge);
+    void remove_all_except(const QList<PanelItem> &items);
+    // Creates the missing items and puts all in order. Call remove_all_except() first.
+    void set_items(const QList<PanelItem> &items);
+    void reload_applet(const QString &id);
 
 protected:
     void mouseReleaseEvent(QMouseEvent *event) override;
@@ -60,30 +65,22 @@ private slots:
     void update_panel_size();
 
 private:
-    struct LoadedApplet {
-        QString name;
-        QString id;
-        QString displayName;
-        bool hasSettings = false;
-        bool stretch = false;
-        PanelApplet *applet = nullptr;
+    struct LoadedItem {
+        PanelItem info;
+        PanelApplet *applet = nullptr; // null for separators
         QWidget *widget = nullptr;
     };
 
-    void loadsettings();
-    void loadplugins();
-    void clear_applets();
-    void addplugin(const QString &name, const QString &instanceId);
-    const LoadedApplet *appletForWidget(const QWidget *widget) const;
+    LoadedItem create_item(const PanelItem &info);
+    void destroy_item(const LoadedItem &item);
+    const LoadedItem *itemForWidget(const QWidget *widget) const;
     void showContextMenu(QWidget *clicked);
 
-    int numofstretchplugs = 0;
     QString panel_id;
-    QSettings *settings = new QSettings("Forest", "Panel", this);
-    QBoxLayout *wlayout = nullptr;
-    QList<LoadedApplet> loaded_applets;
     ToplevelTracker *toplevel_tracker = nullptr;
     AppIndex *app_index = nullptr;
+    QBoxLayout *wlayout = nullptr;
+    QList<LoadedItem> loaded_items;
     QMenu *context_menu = nullptr;
     AutoHideManager *autohide_manager = nullptr;
     GeometryManager *geometry_manager = nullptr;

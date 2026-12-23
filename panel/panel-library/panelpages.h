@@ -43,6 +43,12 @@ inline QString appletPath(const QString &panelId, const QString &appletId)
     return panelPath(panelId) + QLatin1Char('/') + appletId;
 }
 
+// "Panel 2" if there are several.
+inline QString panelTitle(const QString &name, int index, int count)
+{
+    return count > 1 ? name + QLatin1Char(' ') + QString::number(index + 1) : name;
+}
+
 // "Clock 2" if the panel has several clocks, otherwise "Clock".
 inline QString appletTitle(const QString &displayName, const QList<panelconfig::PluginEntry> &applets, int index)
 {
@@ -84,11 +90,11 @@ inline QList<Page> pages(const QList<panelconfig::PanelEntry> &panels, const QHa
     const Module panelModule = modules.value(QString());
     for (int p = 0; p < panels.size(); ++p) {
         const panelconfig::PanelEntry &panel = panels.at(p);
-        const QString number = panels.size() > 1 ? QLatin1Char(' ') + QString::number(p + 1) : QString();
+        const QString title = panelTitle(panelModule.info.name, p, panels.size());
         if (!panelModule.file.isEmpty()) {
             Page page{{panelPath(panel.id), panel.id, {}}, panelModule.info, panelModule.file, {}};
             page.info.path = page.context.path;
-            page.info.name += number;
+            page.info.name = title;
             list.append(page);
         }
         for (int i = 0; i < panel.applets.size(); ++i) {
@@ -97,7 +103,7 @@ inline QList<Page> pages(const QList<panelconfig::PanelEntry> &panels, const QHa
             if (module == modules.cend())
                 continue;
             Page page{{appletPath(panel.id, applet.id), panel.id, applet.id}, module->info, module->file,
-                      number.isEmpty() ? QString() : panelModule.info.name + number};
+                      panels.size() > 1 ? title : QString()};
             page.info.path = page.context.path;
             page.info.name = appletTitle(module->info.name, panel.applets, i);
             page.info.order = i;

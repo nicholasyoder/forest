@@ -157,6 +157,8 @@ add_executable(panel_test
     ${PANEL_APP_DIR}/geometrymanager.h
     ${PANEL_APP_DIR}/panel.cpp
     ${PANEL_APP_DIR}/panel.h
+    ${PANEL_APP_DIR}/panelhost.cpp
+    ${PANEL_APP_DIR}/panelhost.h
 )
 target_include_directories(panel_test PRIVATE ${CMAKE_SOURCE_DIR} ${PANEL_APP_DIR}
     ${CMAKE_SOURCE_DIR}/panel/panel-plugins/quicklaunch)

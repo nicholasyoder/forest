@@ -463,7 +463,10 @@ void SettingsManager::remove_panel_page(const QString &id){
     if (QStandardItem *item = path_items.take(page->path()))
         item->parent()->removeRow(item->row());
     delete stack_hash.take(page->id());
-    delete page; // and its binder, dropping pending edits
+    if (page->path().count('/') > 1)
+        delete page; // and its binder, dropping pending edits
+    else
+        page->deleteLater(); // "Remove this panel" runs from the panel's own page
 }
 
 void SettingsManager::sync_panel_pages(){
@@ -519,7 +522,11 @@ void SettingsManager::sync_panel_pages(){
     }
     else if (!shown_path.isEmpty()) {
         search_field->clear();
-        open_path(path_items.contains(shown_path.section('/', 0, -2)) ? shown_path.section('/', 0, -2) : QString());
+        // An applet's panel, or the first one if that's gone too.
+        QString path = shown_path.section('/', 0, -2);
+        if (!path.contains('/') || !path_items.contains(path))
+            path = wanted.isEmpty() ? QString() : wanted.first().info.path;
+        open_path(path);
     }
 }
 

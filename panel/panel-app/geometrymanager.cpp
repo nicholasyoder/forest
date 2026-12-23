@@ -59,9 +59,8 @@ void GeometryManager::handle_geometry_change() {
 }
 
 GeometryManager::~GeometryManager(){
-    delete shell; // cascades to panel_widget, its sole child
-    shell = nullptr;
-    panel_widget = nullptr;
+    panel_widget->setParent(nullptr); // the panel owns us, not the other way round
+    delete shell;
 }
 
 void GeometryManager::set_fixed_size(int size){
@@ -91,6 +90,8 @@ void GeometryManager::update_geometry(){
     if(fixed_panel_size == 0)
         fixed_panel_size = vertical ? panel_widget->sizeHint().width() : panel_widget->sizeHint().height();
 
+    fixed_panel_size = qMax(1, fixed_panel_size); // an empty panel's can be 0, a protocol error
+
     // Long axis comes from the compositor (anchored on both ends); setting it
     // here fights its configure in a resize loop.
     if (vertical) {
@@ -108,6 +109,7 @@ void GeometryManager::update_geometry(){
     layer_window->setExclusiveZone(reserve_screen_space ? fixed_panel_size : 0);
     shell->show();
     apply_collapsed();
+    shell->update(); // LayerShellQt's changes only apply with the next commit
 }
 
 void GeometryManager::set_collapsed(bool c){
