@@ -18,10 +18,16 @@ rather than turning this file into a spec. Small fixes don't need a doc.
   [design notes](panel-overhaul-notes.md#rollout)). After daily use of the
   `taskbar` applet: new default `Panel.conf`, settings upgrade from
   `windowlist`, then delete `windowlist`.
-- **Multiple panels (#53), vertical/multi-edge panels & panel tooltips**
+- **Per-instance applet settings**
+  ([design notes](multi-panel-notes.md)). Separate settings and settings pages
+  for each Clock, Sensors, Quicklaunch etc.; the more complicated applets become
+  single-instance. Comes before the taskbar switch-over and multiple panels.
+- **Multiple panels (#53)** ([design notes](multi-panel-notes.md)). Each with its
+  own edge, autohide and applets, one per screen edge, all on the primary screen.
+- **Vertical panels & panel tooltips**
   ([design notes](panel-overhaul-notes.md#multi-edge-panels-and-tooltips)).
-  Simultaneous panels on any edge, vertical clock & indicator layout, and a
-  shared `PanelTooltip` anchored via `xdg_positioner`.
+  Left/right panels, vertical clock & indicator layout, and a shared
+  `PanelTooltip` anchored via `xdg_positioner`.
 - **WM hotkeys in Hotkeys settings (needs design with Biome 0.8.0).** Make
   window-management hotkeys (snapping, maximize, close, window menu) visible
   and configurable in Forest's Hotkeys page without breaking decoupling.
@@ -54,6 +60,8 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 - **Panels on other screens (needs design).** Choose a screen per panel instead
   of always the primary one. Probably has to be stored per display profile;
   decide what happens to a panel whose screen is disconnected.
+- **Quicklaunch settings page.** Add, remove and reorder launchers there, instead
+  of only by dragging from the main menu. Needs per-instance applet settings.
 - **Do Not Disturb & screen-sharing indicator.** Composable
   `userDnd || autoDndWhileSharing` toggle in notifications, plus a panel
   indicator detecting portal screen sharing (Firefox/Discord/OBS) via PipeWire

@@ -104,7 +104,7 @@ margins itself.
   ID, then `StartupWMClass` (visible entries first, so a visible WM class match
   beats a `NoDisplay` ID), then last reverse-DNS segment, then command name.
   The last two only when a single app matches.
-- **Pins** live in `Taskbar.conf`, shared by every taskbar instance: a desktop
+- **Pins** live in `Taskbar.conf` (the taskbar is single-instance): a desktop
   ID for installed apps, an absolute path for any other `.desktop` file.
 - **`library/toplevels` additions:** `parent`, plus
   `output_enter`/`output_leave` for per-monitor filtering (with multiple
@@ -146,11 +146,9 @@ then delete `windowlist`.
 
 ## Multi-edge panels and tooltips
 
-- **Per-panel edge context:** Store each panel's `Qt::Edge`
-  (`Top`/`Bottom`/`Left`/`Right`), output, and orientation on the panel
-  toplevel window instead of reading a single global `Panel.conf` `position`
-  key. `panelAnchor(launcher, policy)` derives anchor/gravity directly from
-  `launcher->window()`, supporting simultaneous panels on any edge.
+- **Multiple panels** and their settings are in
+  [`multi-panel-notes.md`](multi-panel-notes.md). `panelAnchor(launcher, policy)`
+  already takes the edge from the launcher's own window.
 - **Vertical panels:** Enforce a minimum thickness floor (~56 px) so clocks
   and indicators remain legible; flip `GeometryManager` to
   `AnchorTop | AnchorBottom | AnchorLeft/Right`, `setFixedWidth(thickness)`,
