@@ -7,7 +7,7 @@ Changelog
   - Migrate hotkeys, autostart, quicklaunch, and plugin lists to standard `QSettings` arrays via a settings upgrade, fixing Autostart edits being lost on close or leaking rows and removing hand-numbered renumbering races
   - Let user `.desktop` files override or hide system apps in the main menu instead of listing them twice, pick up edits to app launchers live, and match more windows to their icons in the window list
   - Rewrite main menu search: tolerate typos and missing accents, match initials, keywords and commands, rank by how often and recently apps are used, and also find settings pages, open windows and calculator results
-  - Add a Taskbar panel applet combining pinned apps with open windows, as labelled buttons or grouped icons, with pins kept separate or combined with their windows, live previews, app badges and recent files (add it in Panel Settings; Window List stays the default)
+  - Replace the Window List panel applet with a new Taskbar combining pinned apps with open windows, as labelled buttons or grouped icons, with pins kept separate or combined with their windows, live previews, app badges and recent files; existing panels switch over automatically and keep their Quick Launch
   - Render Quick Launch icons sharply on scaled screens, matching the Taskbar
   - Replace the Forest logo PNGs with an SVG, so the main menu button and About page are sharp on scaled screens
   - Keep SSHFS mounts working across logout and login, and reconnect ones left dead by a killed `sshfs` instead of showing them as connected

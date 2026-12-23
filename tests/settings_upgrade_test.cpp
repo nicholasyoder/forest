@@ -6,6 +6,7 @@
 #include "hotkeyconfig.h"
 #include "panel/panel-library/panelconfig.h"
 #include "panel/panel-plugins/quicklaunch/quicklaunchconfig.h"
+#include "panel/panel-plugins/taskbar/taskbarconfig.h"
 #include "sessionconfig.h"
 
 #include <QCoreApplication>
@@ -372,6 +373,78 @@ int main(int argc, char **argv) {
         EXPECT(menuConf.value("menuicon").toString() == "/icon.png", "other main menu settings kept");
         menuConf.beginGroup("hitCounts");
         EXPECT(menuConf.allKeys().isEmpty(), "old launch counts removed");
+    }
+
+    // 8. windowlist becomes taskbar in place with its settings; quicklaunch is left alone.
+    {
+        QDir(cfgRoot.filePath("Forest")).removeRecursively();
+        const QString forestCfgDir = cfgRoot.filePath("Forest");
+        writeFile(forestCfgDir + "/Forest.conf", "[General]\nversion=0.15.0\ntheme=Round-Light\n");
+        writeFile(forestCfgDir + "/Panel.conf",
+            "[plugins]\n"
+            "plug-0000\\enabled=true\n"
+            "plug-0000\\path=/usr/lib64/forest/panel/libquicklaunch.so\n"
+            "plug-0001\\enabled=true\n"
+            "plug-0001\\path=/usr/lib64/forest/panel/libwindowlist.so\n"
+            "plug-0002\\enabled=true\n"
+            "plug-0002\\path=/usr/lib64/forest/panel/libclock.so\n"
+            "plug-0003\\enabled=true\n"
+            "plug-0003\\path=/usr/lib64/forest/panel/libwindowlist.so\n");
+        writeFile(forestCfgDir + "/Quicklaunch.conf", "[launchers]\nlaunch-0000=/a.desktop\n");
+        writeFile(forestCfgDir + "/Window List.conf",
+            "[General]\nshowthumbnails=false\npreviewsize=300\nmaxbuttonsize=220\n");
+
+        SettingsUpgradeManager mgr(nullptr, defaultsDir.path());
+        mgr.perform_upgrades();
+
+        QSettings panelConf("Forest", "Panel");
+        const QList<panelconfig::PluginEntry> plugins = panelconfig::readPlugins(panelConf);
+        EXPECT(plugins.size() == 3 && plugins[0].name == "quicklaunch"
+               && plugins[1].name == "taskbar" && plugins[1].id == "taskbar-1"
+               && plugins[2].name == "clock", "windowlist replaced in place by a single taskbar");
+        QSettings taskbar("Forest", "Taskbar");
+        EXPECT(!taskbar.value(taskbarconfig::showpreviews, true).toBool()
+               && taskbar.value(taskbarconfig::previewsize).toInt() == 300
+               && taskbar.value(taskbarconfig::maxbuttonsize).toInt() == 220, "windowlist settings carried over");
+        EXPECT(taskbarconfig::readPins(taskbar).isEmpty(), "no pins added next to quicklaunch");
+        QSettings qlConf("Forest", "Quicklaunch");
+        EXPECT(quicklaunchconfig::readLaunchers(qlConf) == QStringList{"/a.desktop"}, "quicklaunch launchers kept");
+    }
+
+    // 9. A taskbar that was already added keeps its place and settings.
+    {
+        QDir(cfgRoot.filePath("Forest")).removeRecursively();
+        const QString forestCfgDir = cfgRoot.filePath("Forest");
+        writeFile(forestCfgDir + "/Forest.conf", "[General]\nversion=0.15.0\ntheme=Circle-Dark-Custom\n");
+        writeFile(forestCfgDir + "/Panel.conf",
+            "[plugins]\n1\\id=windowlist-1\n1\\name=windowlist\n2\\id=clock-1\n2\\name=clock\n"
+            "3\\id=taskbar-1\n3\\name=taskbar\nsize=3\n");
+        writeFile(forestCfgDir + "/Taskbar.conf", "[General]\ngrouped=true\n");
+        writeFile(forestCfgDir + "/Window List.conf", "[General]\npreviewsize=400\n");
+
+        SettingsUpgradeManager mgr(nullptr, defaultsDir.path());
+        mgr.perform_upgrades();
+
+        QSettings panelConf("Forest", "Panel");
+        const QList<panelconfig::PluginEntry> plugins = panelconfig::readPlugins(panelConf);
+        EXPECT(plugins.size() == 2 && plugins[0].name == "clock" && plugins[1].id == "taskbar-1",
+               "windowlist dropped next to an existing taskbar");
+        QSettings taskbar("Forest", "Taskbar");
+        EXPECT(taskbar.value(taskbarconfig::grouped).toBool() && !taskbar.contains(taskbarconfig::previewsize),
+               "existing taskbar settings untouched");
+    }
+
+    // 10. The shipped panel defaults parse, with the default launchers pinned in the taskbar.
+    {
+        QSettings panelConf(FOREST_SOURCE_DIR "/etc/forest/Panel.conf", QSettings::IniFormat);
+        QStringList names;
+        for (const panelconfig::PluginEntry &entry : panelconfig::readPlugins(panelConf))
+            names.append(entry.name);
+        EXPECT(names.size() == panelConf.value("plugins/size").toInt() && names.count("taskbar") == 1
+               && !names.contains("quicklaunch"), "default panel uses the taskbar");
+        QSettings taskbar(FOREST_SOURCE_DIR "/etc/forest/Taskbar.conf", QSettings::IniFormat);
+        EXPECT(taskbarconfig::readPins(taskbar) == QStringList({"forest-settings.desktop", "qterminal.desktop"}),
+               "default pins");
     }
 
     return foresttest::finish("settings_upgrade");

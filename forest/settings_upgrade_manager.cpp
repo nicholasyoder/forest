@@ -7,6 +7,7 @@
 #include "forestbus.h"
 #include "hotkeyconfig.h"
 #include "panelconfig.h"
+#include "taskbarconfig.h"
 
 #include <QDir>
 #include <QStandardPaths>
@@ -398,6 +399,49 @@ static void migrate_menu_hit_counts(){
         menu_settings.remove(QString());
 }
 
+// The taskbar applet took over from windowlist. Any quicklaunch stays, with its launchers.
+static void replace_windowlist_with_taskbar(QSettings &panel_settings){
+    const QString old_name = QStringLiteral("windowlist");
+    const QString new_name = QStringLiteral("taskbar");
+    bool has_windowlist = false;
+    bool has_taskbar = false;
+    QSet<QString> used_ids;
+    const QList<panelconfig::PluginEntry> entries = panelconfig::readPlugins(panel_settings);
+    for (const panelconfig::PluginEntry &entry : entries) {
+        has_windowlist |= entry.name == old_name;
+        has_taskbar |= entry.name == new_name;
+        used_ids.insert(entry.id);
+    }
+    if (!has_windowlist)
+        return;
+
+    // A taskbar that's already there keeps its place and settings.
+    if (!has_taskbar) {
+        const QSettings old_settings("Forest", "Window List");
+        QSettings taskbar_settings("Forest", "Taskbar");
+        const std::pair<const char *, const char *> keys[] = {
+            {"showthumbnails", taskbarconfig::showpreviews},
+            {"previewsize", taskbarconfig::previewsize},
+            {"maxbuttonsize", taskbarconfig::maxbuttonsize},
+        };
+        for (const auto &[old_key, new_key] : keys) {
+            if (old_settings.contains(old_key) && !taskbar_settings.contains(new_key))
+                taskbar_settings.setValue(new_key, old_settings.value(old_key));
+        }
+    }
+
+    QList<panelconfig::PluginEntry> updated;
+    for (const panelconfig::PluginEntry &entry : entries) {
+        if (entry.name != old_name) {
+            updated.append(entry);
+        } else if (!has_taskbar) {
+            updated.append({new_name, panelconfig::makeInstanceId(new_name, used_ids)});
+            has_taskbar = true;
+        }
+    }
+    panelconfig::writePlugins(panel_settings, updated);
+}
+
 void SettingsUpgradeManager::upgrade_0_16_0(){
     migrate_menu_hit_counts();
 
@@ -408,6 +452,7 @@ void SettingsUpgradeManager::upgrade_0_16_0(){
     QSettings panel_settings("Forest", "Panel");
     migrate_group_list_to_array(panel_settings, QStringLiteral("plugins"));
     migrate_panel_plugins_to_names(panel_settings);
+    replace_windowlist_with_taskbar(panel_settings);
 
     QSettings session_settings("Forest", "Session");
     migrate_group_list_to_array(session_settings, QStringLiteral("Autostart"));

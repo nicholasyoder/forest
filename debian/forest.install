@@ -13,6 +13,7 @@ usr/lib/*/qt6/plugins/platformthemes/libforestplatformtheme.so
 etc/forest/Forest.conf
 etc/forest/Panel.conf
 etc/forest/Quicklaunch.conf
+etc/forest/Taskbar.conf
 etc/pam.d/forest-locker
 etc/biome/conf.d/50-forest.conf
 etc/xdg/xdg-desktop-portal-wlr/Forest

@@ -14,14 +14,10 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 
 ## 0.16.0 — panel overhaul, WM hotkeys & service tests (with Biome 0.8.0)
 
-- **Combined taskbar: switch-over** (#55,
-  [design notes](panel-overhaul-notes.md#rollout)). After daily use of the
-  `taskbar` applet: new default `Panel.conf`, settings upgrade from
-  `windowlist`, then delete `windowlist`.
 - **Per-instance applet settings**
   ([design notes](multi-panel-notes.md)). Separate settings and settings pages
   for each Clock, Sensors, Quicklaunch etc.; the more complicated applets become
-  single-instance. Comes before the taskbar switch-over and multiple panels.
+  single-instance. Comes before multiple panels.
 - **Multiple panels (#53)** ([design notes](multi-panel-notes.md)). Each with its
   own edge, autohide and applets, one per screen edge, all on the primary screen.
 - **Vertical panels & panel tooltips**
@@ -109,7 +105,7 @@ rather than turning this file into a spec. Small fixes don't need a doc.
   Forest's displays service handles logind `LidClosed`). Wait for a laptop
   target.
 - **Workspaces beyond Biome's model (decoupling).** Handle per-output
-  `ext-workspace` groups in `deskswitch`/`windowlist`, and replace the
+  `ext-workspace` groups in `deskswitch`/`taskbar`, and replace the
   Biome-only `org.biome.Workspaces` bridge if a standard toplevel↔workspace
   protocol lands.
 - **Hotkey-opened popups on other compositors.** Portable fallback (e.g.
