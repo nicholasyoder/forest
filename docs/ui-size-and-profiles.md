@@ -1,6 +1,7 @@
 # UI Size and Desktop Profiles (design)
 
-Pre-implementation notes for two related features:
+Pre-implementation notes for two related features (order of work is in the
+[roadmap](roadmap.md)):
 
 - **UI size:** one size control, global and per panel, that scales a theme's
   icons, padding, corner radii and so on together.
@@ -88,7 +89,7 @@ The 50px width the themes give vertical panels today goes away.
 
 ### Sizes set in C++
 
-The stylesheet can't reach these, and they decide the order of work:
+The stylesheet can't reach these:
 
 - **On the panel:** few. Graph and sensor bar widths (user settings, in px at
   100%), `maxbuttonsize`, `minimumLength` in `taskbarapplet.cpp`, tray icon and
@@ -187,11 +188,3 @@ A few setups in the spirit of other desktops (centred taskbar, top bar and dock,
 bar and left dock), made only from settings that exist. They are starting points, not
 copies: don't add features just to match one. Name them descriptively rather than
 after trademarks. Ideas that would bring them closer are separate roadmap items.
-
-## Order of work
-
-1. Scaling in `foresttheme` with per-panel size and text size, and panel thickness
-   from contents. Add the new functions and unitless values to
-   `check_themes_qss.py`, and unit tests.
-2. Global UI size: popup and other sizes out of C++, then Biome.
-3. Profiles: save, switch and undo, then a few ready-made ones.

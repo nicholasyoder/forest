@@ -23,15 +23,27 @@ rather than turning this file into a spec. Small fixes don't need a doc.
   `PrivateBus`, `forest-settings` offscreen plugin smoke test, and a two-repo
   `release-prep.py` helper for `docs/release-checklist.md`.
 
-## 0.17.0 — UI size & desktop profiles
+## 0.17.0 — UI size & desktop profiles (with Biome 0.9.0)
 
-- **UI size** ([design](ui-size-and-profiles.md#ui-size)). One size setting that
-  scales icons, padding, corners and text together, with the theme's CSS as the
-  baseline. Global, with an optional size per panel and a separate text size.
-  Per-panel first, then popups, menus, notifications and Biome's decorations.
-- **Desktop profiles** ([design](ui-size-and-profiles.md#desktop-profiles)). Save
-  the current look and panel layout and switch between saved ones, with undo, plus
-  a few ready-made ones.
+UI size ([design](ui-size-and-profiles.md#ui-size)): one setting that scales icons,
+padding, corners and text together, with the theme's CSS as the baseline. In order:
+
+- **Theme scaling.** Size and text size parameters in `foresttheme`, with `fixed()`,
+  `scaled()` and `max()` for themes, unit tests and theme checks. No visible change.
+- **Panel thickness from contents.** Same baseline thickness for vertical and
+  horizontal panels, growing when an applet needs more room.
+- **Size per panel.** Size and text size on each panel's settings page, applied live,
+  including the sizes applets set in C++.
+- **Popup sizes to the theme.** Move sizes hard-coded in the panel popups to QSS or a
+  shared helper. No visible change; can be done a few popups at a time.
+- **Global UI size.** Size and text size on the Appearance pages, for panels, popups,
+  menus, notifications, Forest's other windows and Biome's decorations.
+
+Desktop profiles ([design](ui-size-and-profiles.md#desktop-profiles)), in order:
+
+- **Save and switch profiles.** Save the current look and panel layout, and switch
+  between saved ones, with undo. Includes upgrading older profiles.
+- **Ready-made profiles.** A few starting points using existing settings.
 
 ## 0.18.0 — input settings, desktop widgets & hot corners
 
