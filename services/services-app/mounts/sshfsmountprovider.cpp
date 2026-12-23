@@ -2,19 +2,24 @@
 
 #include "sshfsmountprovider.h"
 
+#include <QCryptographicHash>
 #include <QDebug>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QSocketNotifier>
 #include <QStandardPaths>
+#include <QTimer>
 
 #include <cerrno>
 #include <fcntl.h>
 #include <unistd.h>
 
 namespace {
+
+constexpr int kProbeTimeoutMs = 3000;
 
 QByteArray readAllFromFd(int fd) {
     if (fd < 0)
@@ -108,6 +113,23 @@ QString cleanProcessError(const QByteArray &rawOutput, const QString &fallback) 
     return lines.isEmpty() ? fallback : lines.join(QLatin1Char('\n'));
 }
 
+QString findFusermount() {
+    const QString fusermount = QStandardPaths::findExecutable(QStringLiteral("fusermount3"));
+    return fusermount.isEmpty() ? QStandardPaths::findExecutable(QStringLiteral("fusermount")) : fusermount;
+}
+
+// Keyed by mount point, so a leftover unit's cleanup can never hit another unit's mount.
+QString unitNameFor(const QString &target) {
+    const QByteArray hash = QCryptographicHash::hash(target.toUtf8(), QCryptographicHash::Sha256);
+    return QStringLiteral("forest-sshfs-%1.service").arg(QString::fromLatin1(hash.toHex().left(16)));
+}
+
+QString quoteUnitArg(QString arg) {
+    arg.replace(QLatin1Char('\\'), QLatin1String("\\\\"));
+    arg.replace(QLatin1Char('"'), QLatin1String("\\\""));
+    return QLatin1Char('"') + arg + QLatin1Char('"');
+}
+
 struct ParsedMountInfoLine {
     QString mountPoint;
     QString fsType;
@@ -150,6 +172,7 @@ SshfsMountProvider::SshfsMountProvider(QObject *parent) : MountProvider(parent) 
     }
 
     refreshMountInfo(true);
+    probeMounts();
 
     // /proc/self/mountinfo signals POLLPRI on mount table changes; reading from offset 0 clears it.
     m_mountInfoNotifier = new QSocketNotifier(m_mountInfoFd, QSocketNotifier::Exception, this);
@@ -168,6 +191,12 @@ SshfsMountProvider::~SshfsMountProvider() {
         }
     }
     m_runningProcs.clear();
+    for (QProcess *probe : std::as_const(m_probes)) {
+        probe->disconnect(this);
+        probe->kill();
+        probe->waitForFinished(1000);
+    }
+    m_probes.clear();
     m_opLocks.clear();
 
     if (m_mountInfoNotifier) {
@@ -215,6 +244,50 @@ QList<mounts::MountItem> SshfsMountProvider::items() const {
 
 void SshfsMountProvider::onMountInfoActivated() {
     refreshMountInfo(false);
+    probeMounts();
+}
+
+// Finds mounts whose sshfs process died. Runs out of process since a stalled server blocks statfs().
+void SshfsMountProvider::probeMounts() {
+    for (const ActiveMount &am : std::as_const(m_activeMounts)) {
+        const QString path = am.mountPoint;
+        if (QProcess *old = m_probes.take(path)) {
+            old->disconnect(this);
+            connect(old, &QProcess::finished, old, &QObject::deleteLater);
+            old->kill();
+        }
+
+        auto *probe = new QProcess(this);
+        QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
+        env.insert(QStringLiteral("LC_ALL"), QStringLiteral("C"));
+        probe->setProcessEnvironment(env);
+        m_probes.insert(path, probe);
+
+        connect(probe, &QProcess::errorOccurred, this, [this, path, probe](QProcess::ProcessError err) {
+            if (err != QProcess::FailedToStart)
+                return;
+            m_probes.remove(path);
+            probe->deleteLater();
+        });
+        connect(probe, &QProcess::finished, this, [this, path, probe] {
+            m_probes.remove(path);
+            probe->deleteLater();
+            setDead(path, probe->readAllStandardError().contains(strerror(ENOTCONN)));
+        });
+        QTimer::singleShot(kProbeTimeoutMs, probe, &QProcess::kill);
+        // -f (statfs) always asks the daemon; plain stat can answer from the kernel's cache.
+        probe->start(QStringLiteral("stat"), {QStringLiteral("-f"), QStringLiteral("--"), path});
+    }
+}
+
+void SshfsMountProvider::setDead(const QString &mountPoint, bool dead) {
+    if (m_deadMountPoints.contains(mountPoint) == dead)
+        return;
+    if (dead)
+        m_deadMountPoints.insert(mountPoint);
+    else
+        m_deadMountPoints.remove(mountPoint);
+    rebuild();
 }
 
 bool SshfsMountProvider::refreshMountInfo(bool forceRebuild) {
@@ -276,6 +349,7 @@ bool SshfsMountProvider::refreshMountInfo(bool forceRebuild) {
     m_allMountPoints = std::move(nextAllPoints);
     const bool changed = (nextActive != m_activeMounts);
     m_activeMounts = std::move(nextActive);
+    m_deadMountPoints.removeIf([&indexByPoint](const QString &p) { return !indexByPoint.contains(p); });
 
     if (changed || forceRebuild)
         rebuild();
@@ -319,7 +393,8 @@ void SshfsMountProvider::rebuild() {
         item.mountAtLogin = saved.mountAtLogin;
         item.busy = m_busyIds.contains(id);
 
-        if (matched) {
+        const bool dead = matched && matched->canUnmount && m_deadMountPoints.contains(matched->mountPoint);
+        if (matched && !dead) {
             item.mounted = true;
             item.mountPath = matched->mountPoint;
             item.canMount = false;
@@ -395,10 +470,34 @@ void SshfsMountProvider::setBusy(const QString &id, bool busy) {
 
 void SshfsMountProvider::finishOp(const QString &id, const QString &op, bool ok, const QString &error) {
     m_busyIds.remove(id);
-    m_runningProcs.remove(id);
     m_opLocks.erase(id);
     refreshMountInfo(true);
     emit operationFinished(id, op, ok, error);
+}
+
+void SshfsMountProvider::runStep(const QString &id, const QString &program, const QStringList &args,
+                                 std::function<void(bool ok, const QString &error)> done) {
+    auto *proc = new QProcess(this);
+    proc->setStandardInputFile(QProcess::nullDevice());
+    proc->setProcessChannelMode(QProcess::MergedChannels);
+    m_runningProcs.insert(id, proc);
+
+    const QString name = QFileInfo(program).fileName();
+    connect(proc, &QProcess::errorOccurred, this, [this, id, proc, name, done](QProcess::ProcessError err) {
+        if (err != QProcess::FailedToStart)
+            return;
+        m_runningProcs.remove(id);
+        proc->deleteLater();
+        done(false, tr("Could not start %1: %2").arg(name, proc->errorString()));
+    });
+    connect(proc, &QProcess::finished, this, [this, id, proc, name, done](int exitCode, QProcess::ExitStatus status) {
+        m_runningProcs.remove(id);
+        proc->deleteLater();
+        const bool ok = (status == QProcess::NormalExit && exitCode == 0);
+        done(ok, ok ? QString()
+                    : cleanProcessError(proc->readAll(), tr("%1 exited with code %2.").arg(name).arg(exitCode)));
+    });
+    proc->start(program, args);
 }
 
 void SshfsMountProvider::mount(const QString &id) {
@@ -406,113 +505,146 @@ void SshfsMountProvider::mount(const QString &id) {
     if (it == m_entries.constEnd() || !it->hasSaved || it->item.mounted || m_busyIds.contains(id))
         return;
 
-    const mounts::SavedSshfs saved = it->saved;
-    const QString sshfsBin = QStandardPaths::findExecutable(QStringLiteral("sshfs"));
-    if (sshfsBin.isEmpty()) {
-        emit operationFinished(
-            id, QStringLiteral("mount"), false,
-            tr("sshfs is not installed. Install the fuse-sshfs package to mount SSHFS shares."));
-        return;
-    }
-
     refreshMountInfo(false);
-    if (const auto refreshed = m_entries.constFind(id);
-        refreshed != m_entries.constEnd() && refreshed->item.mounted) {
+    const auto refreshed = m_entries.constFind(id);
+    if (refreshed == m_entries.constEnd())
+        return;
+    if (refreshed->item.mounted) {
         emit operationFinished(id, QStringLiteral("mount"), true, QString());
         return;
     }
+
+    const mounts::SavedSshfs saved = refreshed->saved;
+    setBusy(id, true);
+
+    // A leftover unit (ssh lingering after an unmount, or an abandoned attempt) would block the new one.
+    const QString unit = unitNameFor(canonicalMountTarget(saved.mountPoint));
+    runStep(id, QStringLiteral("systemctl"), {QStringLiteral("--user"), QStringLiteral("stop"), unit},
+            [this, id, saved](bool, const QString &) { clearDeadMount(id, saved); });
+}
+
+void SshfsMountProvider::clearDeadMount(const QString &id, const mounts::SavedSshfs &saved) {
+    refreshMountInfo(false);
     const QString cleanTarget = QDir::cleanPath(saved.mountPoint);
     const QString canonTarget = canonicalMountTarget(cleanTarget);
-    if (m_allMountPoints.contains(cleanTarget) || m_allMountPoints.contains(canonTarget)) {
-        emit operationFinished(
-            id, QStringLiteral("mount"), false,
-            tr("Another filesystem is already mounted at %1.").arg(cleanTarget));
+    const QString deadPoint = m_deadMountPoints.contains(cleanTarget) ? cleanTarget : canonTarget;
+    const QString fusermount = findFusermount();
+    if (!m_deadMountPoints.contains(deadPoint) || fusermount.isEmpty()) {
+        startSshfs(id, saved);
+        return;
+    }
+
+    runStep(id, fusermount, {QStringLiteral("-uz"), QStringLiteral("--"), deadPoint},
+            [this, id, saved](bool ok, const QString &error) {
+        if (!ok) {
+            finishOp(id, QStringLiteral("mount"), false, error);
+            return;
+        }
+        refreshMountInfo(false);
+        startSshfs(id, saved);
+    });
+}
+
+void SshfsMountProvider::startSshfs(const QString &id, const mounts::SavedSshfs &saved) {
+    const QString sshfsBin = QStandardPaths::findExecutable(QStringLiteral("sshfs"));
+    if (sshfsBin.isEmpty()) {
+        finishOp(id, QStringLiteral("mount"), false,
+                 tr("sshfs is not installed. Install the fuse-sshfs package to mount SSHFS shares."));
+        return;
+    }
+    const QString fusermount = findFusermount();
+    if (fusermount.isEmpty()) {
+        finishOp(id, QStringLiteral("mount"), false, tr("fusermount3 is not installed."));
+        return;
+    }
+
+    const QString cleanTarget = QDir::cleanPath(saved.mountPoint);
+    if (m_allMountPoints.contains(cleanTarget) || m_allMountPoints.contains(canonicalMountTarget(cleanTarget))) {
+        finishOp(id, QStringLiteral("mount"), false,
+                 tr("Another filesystem is already mounted at %1.").arg(cleanTarget));
         return;
     }
 
     const QFileInfo mpInfo(cleanTarget);
     if (!mpInfo.exists()) {
         if (mpInfo.isSymLink()) {
-            emit operationFinished(
-                id, QStringLiteral("mount"), false,
-                tr("Mount point %1 is a broken symbolic link.").arg(cleanTarget));
+            finishOp(id, QStringLiteral("mount"), false,
+                     tr("Mount point %1 is a broken symbolic link.").arg(cleanTarget));
             return;
         }
         if (!QDir().mkpath(cleanTarget)) {
-            emit operationFinished(
-                id, QStringLiteral("mount"), false,
-                tr("Could not create mount point %1.").arg(cleanTarget));
+            finishOp(id, QStringLiteral("mount"), false,
+                     tr("Could not create mount point %1.").arg(cleanTarget));
             return;
         }
     } else if (!mpInfo.isDir()) {
-        emit operationFinished(
-            id, QStringLiteral("mount"), false,
-            tr("Mount point %1 is not a directory.").arg(cleanTarget));
+        finishOp(id, QStringLiteral("mount"), false,
+                     tr("Mount point %1 is not a directory.").arg(cleanTarget));
         return;
     } else {
         const QString resolved = mpInfo.canonicalFilePath();
         const QString home = QDir::cleanPath(QDir::homePath());
         if (!resolved.isEmpty() && (mounts::isProtectedMountPoint(resolved) || resolved == home)) {
-            emit operationFinished(
-                id, QStringLiteral("mount"), false,
-                tr("Mount point %1 resolves to a protected directory.").arg(cleanTarget));
+            finishOp(id, QStringLiteral("mount"), false,
+                     tr("Mount point %1 resolves to a protected directory.").arg(cleanTarget));
             return;
         }
         if (!QDir(cleanTarget).isEmpty(QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot)) {
-            emit operationFinished(
-                id, QStringLiteral("mount"), false,
-                tr("Mount point %1 is not empty.").arg(cleanTarget));
+            finishOp(id, QStringLiteral("mount"), false,
+                     tr("Mount point %1 is not empty.").arg(cleanTarget));
             return;
         }
     }
 
-    QStringList args;
+    // Run outside the login session: logout kills everything in it, including sshfs's own
+    // unmount helper, which leaves a dead mount behind.
+    const QString canonTarget = canonicalMountTarget(cleanTarget);
+    const QString unit = unitNameFor(canonTarget);
+    const QString remote = mounts::formatSshfsRemote(saved.user, saved.host, saved.remotePath);
+
+    // Errors go through a file: systemd-run --pipe would block until unmount. Fixed name, since
+    // ExecStopPost recreates it.
+    const QString logPath = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation)
+        + QLatin1Char('/') + unit + QStringLiteral(".log");
+    QFile::remove(logPath);
+
+    QStringList args = {
+        QStringLiteral("--user"), QStringLiteral("--collect"), QStringLiteral("--quiet"),
+        QStringLiteral("--expand-environment=no"),
+        QStringLiteral("--service-type=forking"),
+        QStringLiteral("--unit=") + unit,
+        QStringLiteral("--description=SSHFS mount of ") + remote,
+        QStringLiteral("--property=TimeoutStartSec=infinity"), // may be waiting on a password prompt
+        QStringLiteral("--property=StandardOutput=append:") + logPath,
+        QStringLiteral("--property=StandardError=append:") + logPath,
+        // ':' disables $VAR expansion in the path
+        QStringLiteral("--property=ExecStopPost=-:%1 -uzq -- %2").arg(fusermount, quoteUnitArg(canonTarget)),
+    };
+    for (const char *var : {"PATH", "LANG", "DISPLAY", "WAYLAND_DISPLAY", "SSH_AUTH_SOCK",
+                            "XDG_CURRENT_DESKTOP", "QT_QPA_PLATFORMTHEME"}) {
+        if (!qEnvironmentVariableIsEmpty(var))
+            args << QStringLiteral("--setenv=") + QLatin1String(var);
+    }
+    const QString askpass = findAskpassExecutable();
+    if (!askpass.isEmpty()) {
+        args << QStringLiteral("--setenv=SSH_ASKPASS=") + askpass
+             << QStringLiteral("--setenv=SSH_ASKPASS_REQUIRE=force");
+    }
+
+    args << QStringLiteral("--") << sshfsBin;
     if (saved.port > 0)
         args << QStringLiteral("-p") << QString::number(saved.port);
     args << QStringLiteral("-o")
          << QStringLiteral("reconnect,ServerAliveInterval=15,ServerAliveCountMax=3,ConnectTimeout=15");
-
-    QProcessEnvironment env = QProcessEnvironment::systemEnvironment();
-    const QString askpass = findAskpassExecutable();
-    if (!askpass.isEmpty()) {
-        env.insert(QStringLiteral("SSH_ASKPASS"), askpass);
-        env.insert(QStringLiteral("SSH_ASKPASS_REQUIRE"), QStringLiteral("force"));
-    } else {
+    if (askpass.isEmpty())
         args << QStringLiteral("-o") << QStringLiteral("BatchMode=yes");
-    }
+    args << QStringLiteral("--") << remote << cleanTarget;
 
-    args << QStringLiteral("--")
-         << mounts::formatSshfsRemote(saved.user, saved.host, saved.remotePath)
-         << cleanTarget;
-
-    auto *proc = new QProcess(this);
-    proc->setProgram(sshfsBin);
-    proc->setArguments(args);
-    proc->setProcessEnvironment(env);
-    proc->setStandardInputFile(QProcess::nullDevice());
-    proc->setProcessChannelMode(QProcess::MergedChannels);
-
-    m_runningProcs.insert(id, proc);
-    setBusy(id, true);
-
-    connect(proc, &QProcess::errorOccurred, this, [this, id, proc](QProcess::ProcessError err) {
-        if (err != QProcess::FailedToStart)
-            return;
-        const QString msg = tr("Could not start sshfs: %1").arg(proc->errorString());
-        proc->deleteLater();
-        finishOp(id, QStringLiteral("mount"), false, msg);
+    runStep(id, QStringLiteral("systemd-run"), args, [this, id, logPath](bool ok, const QString &error) {
+        QFile log(logPath);
+        const QByteArray output = !ok && log.open(QIODevice::ReadOnly) ? log.readAll() : QByteArray();
+        finishOp(id, QStringLiteral("mount"), ok, ok ? QString() : cleanProcessError(output, error));
     });
-
-    connect(proc, &QProcess::finished, this, [this, id, proc](int exitCode, QProcess::ExitStatus status) {
-        const QByteArray output = proc->readAll();
-        proc->deleteLater();
-        const bool ok = (status == QProcess::NormalExit && exitCode == 0);
-        const QString err = ok ? QString()
-                               : cleanProcessError(output, tr("sshfs exited with code %1.").arg(exitCode));
-        finishOp(id, QStringLiteral("mount"), ok, err);
-    });
-
-    proc->start();
 }
 
 void SshfsMountProvider::unmount(const QString &id) {
@@ -531,9 +663,7 @@ void SshfsMountProvider::unmount(const QString &id) {
         return;
     }
 
-    QString fusermount = QStandardPaths::findExecutable(QStringLiteral("fusermount3"));
-    if (fusermount.isEmpty())
-        fusermount = QStandardPaths::findExecutable(QStringLiteral("fusermount"));
+    const QString fusermount = findFusermount();
     if (fusermount.isEmpty()) {
         emit operationFinished(
             id, QStringLiteral("unmount"), false,
@@ -541,34 +671,18 @@ void SshfsMountProvider::unmount(const QString &id) {
         return;
     }
 
-    auto *proc = new QProcess(this);
-    proc->setProgram(fusermount);
-    proc->setArguments({QStringLiteral("-u"), mountPath});
-    proc->setStandardInputFile(QProcess::nullDevice());
-    proc->setProcessChannelMode(QProcess::MergedChannels);
-
     m_opLocks[id] = std::move(lock);
-    m_runningProcs.insert(id, proc);
     setBusy(id, true);
-
-    connect(proc, &QProcess::errorOccurred, this, [this, id, proc](QProcess::ProcessError err) {
-        if (err != QProcess::FailedToStart)
+    runStep(id, fusermount, {QStringLiteral("-u"), mountPath}, [this, id, mountPath](bool ok, const QString &error) {
+        if (!ok) {
+            finishOp(id, QStringLiteral("unmount"), false, error);
             return;
-        const QString msg = tr("Could not start fusermount3: %1").arg(proc->errorString());
-        proc->deleteLater();
-        finishOp(id, QStringLiteral("unmount"), false, msg);
+        }
+        // Finish the unit now, so its cleanup can't later hit something new mounted here.
+        runStep(id, QStringLiteral("systemctl"),
+                {QStringLiteral("--user"), QStringLiteral("stop"), unitNameFor(mountPath)},
+                [this, id](bool, const QString &) { finishOp(id, QStringLiteral("unmount"), true, QString()); });
     });
-
-    connect(proc, &QProcess::finished, this, [this, id, proc](int exitCode, QProcess::ExitStatus status) {
-        const QByteArray output = proc->readAll();
-        proc->deleteLater();
-        const bool ok = (status == QProcess::NormalExit && exitCode == 0);
-        const QString err = ok ? QString()
-                               : cleanProcessError(output, tr("fusermount3 exited with code %1.").arg(exitCode));
-        finishOp(id, QStringLiteral("unmount"), ok, err);
-    });
-
-    proc->start();
 }
 
 void SshfsMountProvider::eject(const QString &id) {

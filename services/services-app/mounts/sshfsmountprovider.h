@@ -13,6 +13,7 @@
 #include <QString>
 #include <QStringList>
 
+#include <functional>
 #include <map>
 
 class QProcess;
@@ -58,13 +59,21 @@ private:
     void onMountInfoActivated();
     bool refreshMountInfo(bool forceRebuild);
     void rebuild();
+    void probeMounts();
+    void setDead(const QString &mountPoint, bool dead);
     void setBusy(const QString &id, bool busy);
+    void runStep(const QString &id, const QString &program, const QStringList &args,
+                 std::function<void(bool ok, const QString &error)> done);
+    void clearDeadMount(const QString &id, const mounts::SavedSshfs &saved);
+    void startSshfs(const QString &id, const mounts::SavedSshfs &saved);
     void finishOp(const QString &id, const QString &op, bool ok, const QString &error);
 
     int m_mountInfoFd = -1;
     QSocketNotifier *m_mountInfoNotifier = nullptr;
     QList<ActiveMount> m_activeMounts;
     QSet<QString> m_allMountPoints;
+    QSet<QString> m_deadMountPoints; // still mounted, but the sshfs process is gone
+    QHash<QString, QProcess *> m_probes;
     QList<mounts::SavedSshfs> m_savedMounts;
     QHash<QString, Entry> m_entries;
     QStringList m_order;
