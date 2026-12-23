@@ -25,6 +25,7 @@
 #include <algorithm>
 
 #include "forestbus.h"
+#include "panelanchor.h"
 #include "panelconfig.h"
 #include "panelpages.h"
 #include "panelpluginterface.h"
@@ -327,7 +328,7 @@ PanelPage::PanelPage(settings_page *page, const QString &panel_id)
     length_select = new QComboBox();
     length_select->setObjectName(QStringLiteral("panelLength"));
     length_select->setSizeAdjustPolicy(QComboBox::AdjustToContents);
-    length_select->addItem(tr("Full width"), QLatin1String(panelconfig::length_full));
+    length_select->addItem(tr("Full width") /* or height, see update_panels() */, QLatin1String(panelconfig::length_full));
     length_select->addItem(tr("Fit contents"), QLatin1String(panelconfig::length_contents));
     binder->bind(length_select, panelconfig::length, panelconfig::length_default, SettingsBinder::item_data(length_select));
     connect(length_select, &QComboBox::currentIndexChanged, this, &PanelPage::update_alignment);
@@ -525,6 +526,10 @@ void PanelPage::update_panels()
         position_select->setItemText(i, text);
     }
     position_select->setCurrentIndex(current);
+    const bool vertical = shown && panelOrientation(Qt::Edge(position_select->currentData().toInt())) == Qt::Vertical;
+    length_select->setItemText(0, vertical ? tr("Full height") : tr("Full width"));
+    alignment_select->setItemText(0, vertical ? tr("Top") : tr("Left"));
+    alignment_select->setItemText(2, vertical ? tr("Bottom") : tr("Right"));
     position_select->setEnabled(shown); // a panel without an edge has nothing to swap
 }
 

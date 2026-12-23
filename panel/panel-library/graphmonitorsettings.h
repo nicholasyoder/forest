@@ -38,7 +38,7 @@ inline settings_widget_group *make_behavior_group(SettingsBinder *binder)
     width_box->setRange(10, 500);
     width_box->setSuffix(" px");
     binder->bind(width_box, cfg::width, cfg::width_default);
-    behavior->add_child(new settings_widget("Width", "", width_box));
+    behavior->add_child(new settings_widget("Length", "Along the panel", width_box));
 
     auto *command_edit = new QLineEdit;
     command_edit->setPlaceholderText("e.g. lxtask");

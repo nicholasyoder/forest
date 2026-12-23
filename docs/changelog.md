@@ -6,6 +6,7 @@ Changelog
   - Support multiple instances of panel applets (including separators) with an Add/Remove applet picker in Panel Settings, applet names in `Panel.conf`, host-owned panel context menus, and per-panel popup anchoring
   - Give each Clock, Quick Launch, Sensor Monitor and CPU, memory, GPU and VRAM monitor its own settings and settings page, and allow only one of each other applet except the Desktop Switcher; launchers are now added to Quick Launch only by dragging
   - Support several panels, each with its own screen edge, autohide and applets, listed in a new Panels settings category; applets can be moved between them, and changing one no longer restarts the others
+  - Allow panels on the left and right screen edges, with a stacked clock and date, and show panel tooltips next to the panel, including for launchers, pinned apps and the clock's date
   - Let panels shrink to fit their contents, aligned left, center or right, and add a stretcher item that takes the free space, which the taskbar no longer does
   - Migrate hotkeys, autostart, quicklaunch, and plugin lists to standard `QSettings` arrays via a settings upgrade, fixing Autostart edits being lost on close or leaking rows and removing hand-numbered renumbering races
   - Let user `.desktop` files override or hide system apps in the main menu instead of listing them twice, pick up edits to app launchers live, and match more windows to their icons in the window list

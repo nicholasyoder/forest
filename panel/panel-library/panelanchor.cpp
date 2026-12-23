@@ -84,6 +84,11 @@ Qt::Edge panelEdge(const QWidget *widget)
     }
 }
 
+bool isPanelWidget(const QWidget *widget)
+{
+    return widget->window()->property(kPanelEdgeProperty).isValid();
+}
+
 PanelAnchor panelAnchor(QWidget *launcher, PositionpPolicy policy)
 {
     QWidget *toplevel = launcher->window();

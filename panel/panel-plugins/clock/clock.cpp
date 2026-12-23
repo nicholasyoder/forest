@@ -4,10 +4,12 @@
 #include "clockconfig.h"
 #include "panelconfig.h"
 
+#include <QLocale>
 #include <QSettings>
 #include <QVBoxLayout>
 
-clockplug::clockplug(const QString &instanceId, QWidget *parent) : panelbutton(Text, parent), instanceId(instanceId)
+clockplug::clockplug(const PanelAppletContext &context, QWidget *parent)
+    : panelbutton(Text, parent), instanceId(context.instanceId), orientation(context.orientation)
 {
     setText(QStringLiteral("12:00"));
 
@@ -36,18 +38,27 @@ void clockplug::loadsettings()
     settings.sync();
     twelvehour = settings.value(clockconfig::twelvehour, clockconfig::twelvehour_default).toBool();
     showseconds = settings.value(clockconfig::showseconds, clockconfig::showseconds_default).toBool();
+    const bool vertical = orientation == Qt::Vertical; // one part per line
     time_format = QStringLiteral("h:mm");
     if (showseconds)
-        time_format += QStringLiteral(":ss");
+        time_format += vertical ? QStringLiteral("\nss") : QStringLiteral(":ss");
     if (twelvehour)
-        time_format += QStringLiteral(" AP");
+        time_format += vertical ? QStringLiteral("\nAP") : QStringLiteral(" AP");
+    if (vertical)
+        time_format += QStringLiteral("\ndd/MM");
     updatetime();
+}
+
+void clockplug::onPanelEdgeChanged(Qt::Edge, Qt::Orientation newOrientation)
+{
+    orientation = newOrientation;
+    loadsettings();
 }
 
 void clockplug::updatetime()
 {
     QDateTime now = QDateTime::currentDateTime();
-    setText(now.time().toString(time_format));
+    setText(now.toString(time_format));
 
     // Fire on the next second/minute boundary instead of polling at 1 Hz.
     const QTime t = now.time();
@@ -58,5 +69,6 @@ void clockplug::updatetime()
     if (date != currentDate) {
         currentDate = date;
         cwidget->setSelectedDate(date);
+        setToolTip(QLocale().toString(date, QLocale::LongFormat));
     }
 }

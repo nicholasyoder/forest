@@ -17,11 +17,16 @@ constexpr char kWatcherService[] = "org.kde.StatusNotifierWatcher";
 constexpr char kWatcherPath[] = "/StatusNotifierWatcher";
 constexpr char kWatcherInterface[] = "org.kde.StatusNotifierWatcher";
 
+QBoxLayout::Direction direction(Qt::Orientation orientation)
+{
+    return orientation == Qt::Vertical ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight;
+}
+
 } // namespace
 
-systray::systray(QWidget *parent) : QWidget(parent)
+systray::systray(Qt::Orientation orientation, QWidget *parent) : QWidget(parent)
 {
-    mainLayout = new QHBoxLayout(this);
+    mainLayout = new QBoxLayout(direction(orientation), this);
     mainLayout->setContentsMargins(QMargins(0,0,0,0));
     mainLayout->setSpacing(0);
 
@@ -34,6 +39,11 @@ systray::systray(QWidget *parent) : QWidget(parent)
 }
 
 systray::~systray() = default;
+
+void systray::onPanelEdgeChanged(Qt::Edge, Qt::Orientation orientation)
+{
+    mainLayout->setDirection(direction(orientation));
+}
 
 void systray::registerHost()
 {

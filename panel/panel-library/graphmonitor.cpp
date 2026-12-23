@@ -12,6 +12,7 @@
 
 #include "graphmonitorconfig.h"
 #include "colorconfig.h"
+#include "panelanchor.h"
 #include "panelconfig.h"
 #include "popup.h"
 #include "xdgactivation.h"
@@ -73,6 +74,23 @@ void GraphMonitor::reloadSettings()
     loadSettings();
 }
 
+void GraphMonitor::onPanelEdgeChanged(Qt::Edge, Qt::Orientation orientation)
+{
+    applyLength(orientation);
+}
+
+void GraphMonitor::applyLength(Qt::Orientation orientation)
+{
+    namespace cfg = graphmonitorconfig;
+    const int length = qMax(1, settings->value(cfg::width, cfg::width_default).toInt());
+    gwidget->setMinimumSize(0, 0);
+    gwidget->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+    if (orientation == Qt::Vertical)
+        gwidget->setFixedHeight(length);
+    else
+        gwidget->setFixedWidth(length);
+}
+
 bool GraphMonitor::isPopupVisible() const
 {
     return m_popup && m_popup->isVisible();
@@ -93,7 +111,7 @@ void GraphMonitor::loadSettings()
                                        cfg::backgroundcolor_default, cfg::backgroundopacity);
     const QList<QColor> seriesColors = loadSeriesSettings(*settings);
     gwidget->setupgraphs(seriesColors, backColor);
-    gwidget->setFixedWidth(qMax(1, settings->value(cfg::width, cfg::width_default).toInt()));
+    applyLength(panelOrientation(panelEdge(this)));
     clickedCommand = settings->value(cfg::command).toString().trimmed();
 
     if (commandButton) {

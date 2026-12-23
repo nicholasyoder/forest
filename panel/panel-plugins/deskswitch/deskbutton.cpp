@@ -53,7 +53,7 @@ void deskbutton::layoutWindows()
     const QList<int> &shown = offsets[qBound(0, numDeskWindows, 3)];
 
     const QRect area = contentsRect();
-    const int size = area.width() / 2;
+    const int size = qMin(area.width(), area.height()) / 2;
     QRect box(0, 0, size, size);
     box.moveCenter(area.center());
 

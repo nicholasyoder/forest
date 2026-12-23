@@ -30,6 +30,7 @@ public:
 
     QWidget *widget() override { return this; }
     void reloadSettings() override;
+    void onPanelEdgeChanged(Qt::Edge edge, Qt::Orientation orientation) override;
 
 protected:
     // Read subclass settings and return one color per series to plot.
@@ -51,6 +52,8 @@ private slots:
     void tick();
 
 private:
+    void applyLength(Qt::Orientation orientation);
+
     QString instanceId;
     QSettings *settings = nullptr;
     graphwidget *gwidget = nullptr;

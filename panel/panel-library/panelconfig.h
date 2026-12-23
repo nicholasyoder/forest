@@ -36,9 +36,9 @@ constexpr char length_contents[] = "contents"; // as long as its applets
 constexpr const char *length_default = length_full;
 // Of the applets in a full panel without a stretcher, or of the whole panel if it fits its contents.
 constexpr char alignment[] = "alignment";
-constexpr char alignment_start[] = "start";
+constexpr char alignment_start[] = "start"; // left or top
 constexpr char alignment_center[] = "center";
-constexpr char alignment_end[] = "end";
+constexpr char alignment_end[] = "end";     // right or bottom
 constexpr const char *alignment_default = alignment_center;
 
 // Items built into the panel, any number of each.
@@ -162,8 +162,8 @@ inline QString positionFromEdge(Qt::Edge edge)
     }
 }
 
-// The edges a panel can be put on.
-constexpr Qt::Edge edges[] = {Qt::TopEdge, Qt::BottomEdge};
+// The edges a panel can be put on; new ones take the first free one.
+constexpr Qt::Edge edges[] = {Qt::TopEdge, Qt::BottomEdge, Qt::LeftEdge, Qt::RightEdge};
 
 inline std::optional<Qt::Edge> freeEdge(const QList<PanelEntry> &list)
 {

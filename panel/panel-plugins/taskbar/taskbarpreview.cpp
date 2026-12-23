@@ -220,7 +220,7 @@ void TaskbarPreview::setEnabled(bool enabled)
 
 void TaskbarPreview::enter(TaskbarButton *button)
 {
-    if (button->windows().size() < (m_enabled ? 1 : 2) || (isOpen() && button == m_button))
+    if (!opensFor(button->windows().size()) || (isOpen() && button == m_button))
         return;
     m_button = button;
     if (isOpen())

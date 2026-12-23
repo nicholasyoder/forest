@@ -5,6 +5,14 @@
     padding: 3px;
 }
 
+/* Wide enough to read a clock or graph on. The 9999px undo a max-height or max-width. */
+#panel[orientation="vertical"] {
+    min-width: 50px;
+    max-width: 50px;
+    min-height: 0px;
+    max-height: 9999px;
+}
+
 #panelSeparator {
     min-width: 1px;
     max-width: 1px;
@@ -16,9 +24,9 @@
         stop:1 rgba(0,0,0, 0%));
 }
 
-#panelSeparator[panel="vertical"] {
+#panel[orientation="vertical"] #panelSeparator {
     min-width: 0px;
-    max-width: 16777215px;
+    max-width: 9999px;
     min-height: 1px;
     max-height: 1px;
     margin: 4px 2px;
@@ -45,6 +53,11 @@
     qproperty-iconSize: 22px 22px;
 }
 
+#panel[orientation="vertical"] #panelButton[buttontype="Icon"] {
+    min-width: 0px;
+    min-height: 28px;
+}
+
 #panelButton[buttontype="Text"] {
     text-align: center;
     padding-left: 3px;
@@ -58,6 +71,11 @@
     padding-right: 3px;
     margin-right: 3px;
     qproperty-iconSize: 22px 22px;
+}
+
+#panel[orientation="vertical"] #panelButton[buttontype="Text"] {
+    padding: 3px 0px;
+    min-width: 0px;
 }
 
 /* Hover and pressed are properties here, so they can be used for the child widgets too.
@@ -153,7 +171,7 @@
     min-width: 3px;
     max-width: 3px;
     min-height: 0px;
-    max-height: 16777215px;
+    max-height: 9999px;
     margin: 4px 0px 4px 3px;
 }
 #taskbarButton[edge="right"] #taskbarProgress {
@@ -198,6 +216,13 @@
     border: 1px solid palette(placeholder-text);
 }
 
+#panel[orientation="vertical"] #panelDeskButton {
+    min-width: 0px;
+    max-width: 9999px;
+    min-height: 24px;
+    max-height: 24px;
+}
+
 #panelDeskWindow {
     border: 1px solid palette(placeholder-text);
     background: palette(mid);
@@ -206,6 +231,14 @@
 #panelDeskButton[active="true"],
 #panelDeskButton[active="true"] #panelDeskWindow {
     border-color: palette(highlight);
+}
+
+#panelTooltip {
+    background: palette(window);
+    color: palette(text);
+    border: 1px solid palette(mid);
+    margin: 5px;
+    padding: 3px 7px;
 }
 
 #panelPopup {

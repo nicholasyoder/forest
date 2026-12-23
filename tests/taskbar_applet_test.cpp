@@ -1203,7 +1203,7 @@ void testSeparatePins()
            "then the last pin needs one");
     f.configure(taskbarconfig::separator, true);
     f.applet->onPanelEdgeChanged(Qt::LeftEdge, Qt::Vertical);
-    EXPECT(separator->isVisible() && prop(separator, "panel") == "vertical", "vertical panel");
+    EXPECT(separator->isVisible(), "vertical panel");
     f.applet->onPanelEdgeChanged(Qt::BottomEdge, Qt::Horizontal);
     f.configure(taskbarconfig::openpins, taskbarconfig::openpins_slide);
     EXPECT(separator->isHidden(), "only for separate pins");

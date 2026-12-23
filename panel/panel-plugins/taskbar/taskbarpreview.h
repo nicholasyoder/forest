@@ -96,6 +96,8 @@ public:
 
     // Off: no images, and only opens for several windows.
     void setEnabled(bool enabled);
+    // Whether hovering a button with this many windows opens it.
+    bool opensFor(int windows) const { return windows >= (m_enabled ? 1 : 2); }
     // Maximum width; the height is limited to 5/8 of it.
     void setImageWidth(int width) { m_imageWidth = width; }
 

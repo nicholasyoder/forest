@@ -6,6 +6,7 @@ target_link_libraries(panelconfig INTERFACE pluginutills)
 add_library(panel-library STATIC
     panelbutton.cpp
     panelanchor.cpp
+    styleproperties.cpp
     graphwidget.cpp
     graphmonitor.cpp
     panelpluginterface.h
@@ -15,6 +16,7 @@ add_library(panel-library STATIC
     panelpages.h
     panelbutton.h
     panelseparator.h
+    styleproperties.h
     graphwidget.h
     graphmonitor.h
     graphmonitorconfig.h

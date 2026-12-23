@@ -13,6 +13,7 @@
 #include "panelconfig.h"
 #include "panelpages.h"
 #include "panelseparator.h"
+#include "styleproperties.h"
 #include "xdgactivation.h"
 
 Panel::Panel(const QString &id, ToplevelTracker *toplevel_tracker, AppIndex *app_index)
@@ -34,6 +35,7 @@ Panel::Panel(const QString &id, ToplevelTracker *toplevel_tracker, AppIndex *app
     pframe->setObjectName("panel");
     pframe->setLayout(wlayout);
     vlayout->addWidget(pframe);
+    apply_orientation();
     connect(pframe, &panelQFrame::resized, this, &Panel::update_panel_size);
 }
 
@@ -44,6 +46,11 @@ Panel::~Panel(){
     delete context_menu;
     disconnect(pframe, nullptr, this, nullptr);
     delete geometry_manager;
+}
+
+QSize Panel::minimumSizeHint() const {
+    const QSize size = QWidget::minimumSizeHint();
+    return is_vertical() ? QSize(size.width(), 0) : QSize(0, size.height());
 }
 
 void Panel::showsettings(){
@@ -70,14 +77,17 @@ void Panel::apply_settings(const QSettings &settings, Qt::Edge edge){
     fit_contents = settings.value(panelconfig::length, panelconfig::length_default).toString()
         == QLatin1String(panelconfig::length_contents);
     const QString align = settings.value(panelconfig::alignment, panelconfig::alignment_default).toString();
-    alignment = align == QLatin1String(panelconfig::alignment_start) ? Qt::AlignLeft
-        : align == QLatin1String(panelconfig::alignment_end) ? Qt::AlignRight : Qt::AlignHCenter;
-    vlayout->setAlignment(pframe, fit_contents ? alignment : Qt::Alignment());
-    update_alignment();
-    update_extent();
+    alignment = align == QLatin1String(panelconfig::alignment_start) ? Align::Start
+        : align == QLatin1String(panelconfig::alignment_end) ? Align::End : Align::Center;
 
     const bool edgeChanged = (edge != geometry_manager->edge());
+    const bool orientationChanged = panelOrientation(edge) != panelOrientation(geometry_manager->edge());
     geometry_manager->set_panel_edge(edge);
+    if (orientationChanged)
+        apply_orientation();
+    vlayout->setAlignment(pframe, fit_contents ? frame_alignment() : Qt::Alignment());
+    update_alignment();
+    update_extent();
     geometry_manager->update_geometry();
 
     if (edgeChanged) {
@@ -86,6 +96,22 @@ void Panel::apply_settings(const QSettings &settings, Qt::Edge edge){
                 item.applet->onPanelEdgeChanged(edge, panelOrientation(edge));
         }
     }
+}
+
+void Panel::apply_orientation(){
+    const bool vertical = is_vertical();
+    wlayout->setDirection(vertical ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    setStyleProperties(pframe, {{"orientation", vertical ? QStringLiteral("vertical") : QStringLiteral("horizontal")}});
+    geometry_manager->set_fixed_size(0); // the theme's thickness differs
+}
+
+Qt::Alignment Panel::frame_alignment() const {
+    switch (alignment) {
+    case Align::Start:  return is_vertical() ? Qt::AlignTop : Qt::AlignLeft;
+    case Align::End:    return is_vertical() ? Qt::AlignBottom : Qt::AlignRight;
+    case Align::Center: break;
+    }
+    return is_vertical() ? Qt::AlignVCenter : Qt::AlignHCenter;
 }
 
 void Panel::remove_all_except(const QList<PanelItem> &items){
@@ -152,12 +178,12 @@ void Panel::update_alignment(){
     const bool stretched = std::any_of(loaded_items.cbegin(), loaded_items.cend(), [](const LoadedItem &item) {
         return item.info.name == QLatin1String(panelconfig::stretcher_name);
     });
-    wlayout->setStretch(0, !stretched && alignment != Qt::AlignLeft);
-    wlayout->setStretch(wlayout->count() - 1, !stretched && alignment != Qt::AlignRight);
+    wlayout->setStretch(0, !stretched && alignment != Align::Start);
+    wlayout->setStretch(wlayout->count() - 1, !stretched && alignment != Align::End);
 }
 
 void Panel::update_extent(){
-    geometry_manager->set_extent(fit_contents ? pframe->width() : 0, alignment);
+    geometry_manager->set_extent(!fit_contents ? 0 : is_vertical() ? pframe->height() : pframe->width(), frame_alignment());
 }
 
 Panel::LoadedItem Panel::create_item(const PanelItem &info){
@@ -268,9 +294,10 @@ void Panel::showContextMenu(QWidget *clicked){
 
 void Panel::update_panel_size() {
     update_extent();
-    if (pframe->height() == geometry_manager->fixed_size())
+    const int thickness = is_vertical() ? pframe->width() : pframe->height();
+    if (thickness == geometry_manager->fixed_size())
         return;
     // Hacky way to make the panel size change when the theme changes
-    geometry_manager->set_fixed_size(pframe->height());
+    geometry_manager->set_fixed_size(thickness);
     geometry_manager->update_geometry();
 }

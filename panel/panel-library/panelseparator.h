@@ -5,14 +5,13 @@
 
 #include <QFrame>
 
-// All looks come from QSS. Set the property panel="vertical" on vertical panels.
+// All looks come from QSS, including its direction.
 class PanelSeparator : public QFrame
 {
 public:
     explicit PanelSeparator(QWidget *parent = nullptr) : QFrame(parent)
     {
         setObjectName("panelSeparator");
-        setProperty("panel", "horizontal");
     }
 };
 

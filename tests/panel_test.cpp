@@ -3,18 +3,23 @@
 #include "test.h"
 
 #include "panelhost.h"
+#include "panelanchor.h"
 #include "panelbutton.h"
 #include "panelconfig.h"
 #include "quicklaunchconfig.h"
+#include <forest-theme/foresttheme.h>
 
 #include <QApplication>
 #include <QDir>
 #include <QElapsedTimer>
+#include <QHelpEvent>
 #include <QImage>
+#include <QLabel>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QThread>
+#include <QToolTip>
 #include <QWindow>
 
 namespace {
@@ -165,11 +170,16 @@ void testReload()
 
     // Hand-edited: two on one edge, and more panels than edges.
     settings.setValue("panel-2/position", "Top");
-    settings.setValue("panel-3/position", "Top");
-    settings.setValue("panels", QStringList{"panel-1", "panel-2", "panel-3"});
+    QStringList ids{"panel-1", "panel-2"};
+    for (const char *id : {"panel-3", "panel-4", "panel-5"}) {
+        settings.setValue(QString(id) + "/position", "Top");
+        ids.append(id);
+    }
+    settings.setValue("panels", ids);
     settings.sync();
     host.reload();
-    EXPECT(edges() == Edges({Qt::TopEdge, Qt::BottomEdge}), "later panel moved to the free edge, or skipped");
+    EXPECT(edges() == Edges({Qt::TopEdge, Qt::BottomEdge, Qt::LeftEdge, Qt::RightEdge}),
+           "later panels moved to a free edge, or skipped");
 
     settings.setValue("panels", "panel-2");
     settings.sync();
@@ -260,6 +270,213 @@ void testLayout(const QTemporaryDir &home)
     qApp->setStyleSheet({});
 }
 
+void testVertical()
+{
+    QSettings settings("Forest", "Panel");
+    PanelHost host;
+    const auto process = [] {
+        for (int i = 0; i < 5; ++i)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    };
+    const auto apply = [&](const QList<panelconfig::PluginEntry> &applets, const char *position, const char *length, const char *alignment) {
+        writePanel(applets);
+        settings.setValue("panel-1/position", position);
+        settings.setValue("panel-1/length", length);
+        settings.setValue("panel-1/alignment", alignment);
+        settings.sync();
+        host.reload();
+        QWidget *shell = host.panels().first()->window();
+        if (panelOrientation(host.panels().first()->edge()) == Qt::Vertical) // as the compositor would
+            shell->resize(shell->width(), 600);
+        else
+            shell->resize(800, shell->height());
+        process();
+    };
+    const auto shell = [&] { return host.panels().first()->window(); };
+    const auto frame = [&] { return host.panels().first()->findChild<QFrame *>("panel"); };
+    const auto item = [&](int i) { return widgets(host.panels().first()).at(i)->geometry(); };
+    const auto text = [&](int i) { return static_cast<panelbutton *>(widgets(host.panels().first()).at(i))->text(); };
+    const auto mask = [&] { return shell()->windowHandle()->mask().boundingRect(); };
+    const auto near = [](int a, int b) { return qAbs(a - b) <= 1; };
+
+    qApp->setStyleSheet("#panel { min-height: 30; max-height: 30; }"
+                        "#panel[orientation=\"vertical\"] { min-height: 0; max-height: 16777215; min-width: 56; max-width: 56; }");
+    const QList<panelconfig::PluginEntry> clock{{"clock", "clock-1"}};
+    writePanel(clock);
+    host.setupPlug();
+    shell()->move(100, 100);
+    apply(clock, "Bottom", "full", "start");
+    const QPointer<QWidget> widget = widgets(host.panels().first()).first();
+    EXPECT(shell()->height() == 30 && !text(0).contains('\n'), "horizontal at first");
+
+    apply(clock, "Left", "full", "start");
+    EXPECT(widget && widget == widgets(host.panels().first()).first(), "same applet after moving");
+    EXPECT(shell()->width() == 56 && frame()->size() == QSize(56, 600), "vertical size from the theme");
+    EXPECT(text(0).count('\n') == 2 && text(0).endsWith(QDate::currentDate().toString("dd/MM")), "stacked clock");
+    const int height = item(0).height();
+    EXPECT(item(0).top() == 0 && item(0).width() == 56 && height > 20 && height < 200, "top");
+    apply(clock, "Left", "full", "center");
+    EXPECT(near(item(0).center().y(), 300) && item(0).height() == height, "center");
+    apply(clock, "Right", "full", "end");
+    EXPECT(item(0).bottom() == 599 && item(0).height() == height, "bottom");
+
+    apply(clock, "Right", "contents", "end");
+    EXPECT(frame()->geometry() == QRect(0, 600 - height, 56, height) && mask() == frame()->geometry(), "fits, bottom");
+    apply(clock, "Right", "contents", "center");
+    EXPECT(near(mask().center().y(), 300) && mask().size() == QSize(56, height), "fits, center");
+    apply(clock, "Left", "contents", "start");
+    EXPECT(mask() == QRect(0, 0, 56, height), "fits, top");
+
+    const QList<panelconfig::PluginEntry> stretched{
+        {"clock", "clock-1"}, {"separator", "separator-1"}, {"stretcher", "stretcher-1"}, {"clock", "clock-2"}};
+    apply(stretched, "Left", "full", "center");
+    EXPECT(item(0).top() == 0 && item(3).bottom() == 599 && item(2).height() > 200, "stretcher takes the height");
+
+    // Only the taskbar gives way; its pins are left over from testLayout().
+    apply({{"clock", "clock-1"}, {"taskbar", "taskbar-1"}, {"clock", "clock-2"}}, "Left", "full", "start");
+    EXPECT(shell()->height() == 600 && item(0).height() == height && item(2).height() == height
+           && item(1).height() == 600 - 2 * height, "taskbar shrunk");
+
+    settings.setValue("panel-1/autohide", true);
+    settings.setValue("panel-1/autohide_delay", 0);
+    apply(clock, "Right", "contents", "start");
+    QElapsedTimer timer;
+    timer.start();
+    while (frame()->isVisible() && timer.elapsed() < 3000)
+        QCoreApplication::processEvents(QEventLoop::AllEvents | QEventLoop::WaitForMoreEvents, 20);
+    EXPECT(mask() == QRect(55, 0, 1, 600), "hover strip");
+    // Turned while hidden.
+    apply(clock, "Bottom", "full", "start");
+    settings.setValue("panel-1/autohide", false);
+    apply(clock, "Bottom", "full", "start");
+    EXPECT(shell()->height() == 30 && frame()->size() == QSize(800, 30) && item(0).height() == 30
+           && !text(0).contains('\n'), "horizontal again");
+    settings.clear();
+    qApp->setStyleSheet({});
+}
+
+// With the real themes, whose rules for one orientation mustn't affect the other.
+void testThemes()
+{
+    const QString dir = QStringLiteral(TEST_THEMES_DIR);
+    QSettings settings("Forest", "Panel");
+    for (const char *theme : {"Round-Dark", "Circle-Light"}) {
+        qApp->setStyleSheet(foresttheme::stylesheet(dir, foresttheme::chain(dir, theme), {"forest", "shared"}));
+        writePanel({{"clock", "clock-1"}, {"separator", "separator-1"}, {"quicklaunch", "quicklaunch-1"}});
+        PanelHost host;
+        host.setupPlug();
+        QWidget *shell = host.panels().first()->window();
+        const auto sizes = [&](const char *position) {
+            settings.setValue("panel-1/position", position);
+            settings.sync();
+            host.reload();
+            if (panelOrientation(host.panels().first()->edge()) == Qt::Vertical)
+                shell->resize(shell->width(), 600);
+            else
+                shell->resize(800, shell->height());
+            for (int i = 0; i < 5; ++i)
+                QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+            QList<QSize> list{host.panels().first()->findChild<QFrame *>("panel")->size()};
+            for (const QWidget *widget : widgets(host.panels().first()))
+                list.append(widget->size());
+            // Not in the panel's own list: what the theme does to a workspace button.
+            QFrame button(host.panels().first()->findChild<QFrame *>("panel"));
+            button.setObjectName("panelDeskButton");
+            button.setProperty("active", true);
+            button.ensurePolished();
+            list.append(button.minimumSize());
+            list.append(button.maximumSize());
+            return list;
+        };
+        const QList<QSize> bottom = sizes("Bottom");
+        const QList<QSize> left = sizes("Left");
+        EXPECT(left.at(0) == QSize(56, 600) && left.at(1).width() > 40 && left.at(2).height() < 12
+               && left.at(3).width() == left.at(1).width(), theme);
+        EXPECT(bottom.at(5).width() < 30 && left.at(5).width() > 100 && left.at(5).height() < 40, "workspace button");
+        EXPECT(sizes("Top") == bottom, "nothing left over from the vertical one");
+        settings.clear();
+    }
+    qApp->setStyleSheet({});
+}
+
+void testTooltip()
+{
+    writePanel({{"quicklaunch", "quicklaunch-1"}, {"clock", "clock-1"}, {"clock", "clock-2"}});
+    PanelHost host;
+    host.setupPlug();
+    host.panels().first()->window()->move(100, 100); // away from the pointer
+    QCoreApplication::processEvents();
+    const QList<QWidget *> items = widgets(host.panels().first());
+    QWidget *a = items.at(1);
+    QWidget *b = items.at(2);
+    const auto label = []() -> QLabel * {
+        for (QWidget *widget : QApplication::topLevelWidgets()) {
+            if (QLabel *found = widget->isVisible() ? widget->findChild<QLabel *>("panelTooltip") : nullptr)
+                return found;
+        }
+        return nullptr;
+    };
+    const auto enter = [](QWidget *widget) {
+        QEnterEvent event(QPointF(1, 1), QPointF(1, 1), QPointF(1, 1));
+        QCoreApplication::sendEvent(widget, &event);
+    };
+    const auto leave = [](QWidget *widget) {
+        QEvent event(QEvent::Leave);
+        QCoreApplication::sendEvent(widget, &event);
+    };
+    const auto wait = [](int ms) {
+        QElapsedTimer timer;
+        timer.start();
+        while (timer.elapsed() < ms)
+            QCoreApplication::processEvents(QEventLoop::AllEvents | QEventLoop::WaitForMoreEvents, 10);
+    };
+    a->setToolTip("first");
+    b->setToolTip("second");
+
+    enter(a);
+    EXPECT(!label(), "delayed");
+    wait(550);
+    EXPECT(label() && label()->text() == "first", "shown after the delay");
+    if (!label())
+        return;
+    QWindow *window = label()->window()->windowHandle();
+    EXPECT(window->transientParent() == a->window()->windowHandle()
+           && window->property("_q_waylandPopupAnchorRect").toRect() == panelAnchor(a, CenteredOnWidget).rect
+           && window->flags().testFlag(Qt::WindowTransparentForInput), "anchored to the panel");
+    a->setToolTip("first, but longer");
+    EXPECT(label() && label()->text() == "first, but longer"
+           && label()->window()->width() >= label()->sizeHint().width(), "follows its text");
+    leave(a);
+    EXPECT(!label(), "hidden at once");
+    enter(b);
+    EXPECT(label() && label()->text() == "second", "moves to the next one at once");
+
+    QMouseEvent press(QEvent::MouseButtonPress, QPointF(1, 1), QPointF(1, 1), Qt::RightButton, Qt::RightButton, Qt::NoModifier);
+    QCoreApplication::sendEvent(b, &press);
+    b->setToolTip("changed");
+    wait(550);
+    EXPECT(!label(), "gone after a press");
+    leave(b);
+    wait(350);
+    enter(a);
+    EXPECT(!label(), "delayed again");
+    a->setToolTip({});
+    wait(550);
+    EXPECT(!label(), "nothing without text");
+
+    QHelpEvent help(QEvent::ToolTip, {}, {});
+    b->setToolTip("second");
+    QCoreApplication::sendEvent(b, &help);
+    EXPECT(!QToolTip::isVisible(), "no Qt tooltip");
+
+    enter(b);
+    wait(550);
+    EXPECT(label(), "shown");
+    writePanel({{"clock", "clock-1"}});
+    host.reload();
+    EXPECT(!label(), "gone with its applet");
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -285,6 +502,9 @@ int main(int argc, char **argv)
 
     testReload();
     testLayout(home);
+    testVertical();
+    testThemes();
+    testTooltip();
     testNewIcons(home);
     return foresttest::finish("panel_test");
 }

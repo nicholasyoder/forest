@@ -3,7 +3,7 @@
 #ifndef DESKSWITCH_H
 #define DESKSWITCH_H
 
-#include <QHBoxLayout>
+#include <QBoxLayout>
 
 #include "deskbutton.h"
 #include "panelbutton.h"
@@ -19,6 +19,7 @@ public:
     ~deskswitch() override = default;
 
     QWidget *widget() override { return this; }
+    void onPanelEdgeChanged(Qt::Edge edge, Qt::Orientation orientation) override;
 
 signals:
     void activate(int desk);
@@ -29,7 +30,7 @@ private slots:
     void onWorkspacesChanged();
 
 private:
-    QHBoxLayout *basehlayout = nullptr;
+    QBoxLayout *baselayout = nullptr;
     QList<deskbutton*> dbuttons;
     WorkspaceTracker *workspaces = nullptr; // host-owned
 };
