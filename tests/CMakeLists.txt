@@ -31,13 +31,45 @@ target_include_directories(hotkeyconfig_test PRIVATE ${CMAKE_SOURCE_DIR})
 target_link_libraries(hotkeyconfig_test PRIVATE hotkeyconfig forestbus PkgConfig::XKBCOMMON Qt6::Core Qt6::Gui)
 add_test(NAME unit.hotkeyconfig COMMAND hotkeyconfig_test)
 
-# Owns a bus name, so it needs a private session bus.
+# These own bus names, so they need a private session bus.
 find_program(DBUS_RUN_SESSION dbus-run-session)
 if(DBUS_RUN_SESSION)
+    set(PRIVATE_BUS ${DBUS_RUN_SESSION} --config-file=${CMAKE_CURRENT_SOURCE_DIR}/private-session.conf --)
+
     add_executable(compositorkeys_test compositorkeys_test.cpp)
     target_include_directories(compositorkeys_test PRIVATE ${CMAKE_SOURCE_DIR})
     target_link_libraries(compositorkeys_test PRIVATE hotkeyconfig Qt6::Core Qt6::DBus)
-    add_test(NAME unit.compositorkeys COMMAND ${DBUS_RUN_SESSION} -- $<TARGET_FILE:compositorkeys_test>)
+    add_test(NAME unit.compositorkeys COMMAND ${PRIVATE_BUS} $<TARGET_FILE:compositorkeys_test>)
+
+    set(SYSTRAY_DIR ${CMAKE_SOURCE_DIR}/panel/panel-plugins/systray)
+    set(WATCHER_DIR ${CMAKE_SOURCE_DIR}/services/services-app/systemtray)
+    add_executable(systray_test
+        systray_test.cpp
+        dbus_fakes.h
+        ${SYSTRAY_DIR}/systray.cpp
+        ${SYSTRAY_DIR}/systray.h
+        ${SYSTRAY_DIR}/trayicon.cpp
+        ${SYSTRAY_DIR}/trayicon.h
+        ${WATCHER_DIR}/statusnotifierwatcher.cpp
+        ${WATCHER_DIR}/statusnotifierwatcher.h
+    )
+    target_include_directories(systray_test PRIVATE ${CMAKE_SOURCE_DIR} ${SYSTRAY_DIR})
+    target_compile_definitions(systray_test PRIVATE TEST_THEMES_DIR="${CMAKE_SOURCE_DIR}/usr/share/forest/themes")
+    target_link_libraries(systray_test PRIVATE panel-library ForestTheme::ForestTheme dbusmenu-lxqt Qt6::Widgets Qt6::DBus)
+    add_test(NAME unit.systray COMMAND ${PRIVATE_BUS} $<TARGET_FILE:systray_test>)
+    set_tests_properties(unit.systray PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+
+    set(BATTERY_DIR ${CMAKE_SOURCE_DIR}/panel/panel-plugins/batterymonitor)
+    add_executable(upower_test
+        upower_test.cpp
+        dbus_fakes.h
+        ${BATTERY_DIR}/upowerbackend.cpp
+        ${BATTERY_DIR}/upowerbackend.h
+    )
+    target_include_directories(upower_test PRIVATE ${CMAKE_SOURCE_DIR} ${BATTERY_DIR})
+    target_link_libraries(upower_test PRIVATE Qt6::Core Qt6::DBus)
+    add_test(NAME unit.upower COMMAND ${PRIVATE_BUS} $<TARGET_FILE:upower_test>)
+    set_tests_properties(unit.upower PROPERTIES TIMEOUT 60)
 endif()
 
 add_executable(appindex_test appindex_test.cpp)
@@ -154,6 +186,30 @@ foreach(applet clock sensors taskbar)
 endforeach()
 add_test(NAME unit.panel_settings COMMAND panel_settings_test)
 set_tests_properties(unit.panel_settings PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+
+# Every settings module, as listed by forest_add_settings_plugin().
+set(SETTINGS_PAGES_LIB_DIR ${CMAKE_CURRENT_BINARY_DIR}/settings-pages-lib)
+get_property(SETTINGS_PLUGINS GLOBAL PROPERTY FOREST_SETTINGS_PLUGINS)
+add_executable(settings_pages_test
+    settings_pages_test.cpp
+    dbus_fakes.h
+    ${CMAKE_SOURCE_DIR}/settings/settingsmanager.cpp
+    ${CMAKE_SOURCE_DIR}/settings/settingsmanager.h
+)
+target_include_directories(settings_pages_test PRIVATE ${CMAKE_SOURCE_DIR} ${CMAKE_SOURCE_DIR}/settings)
+target_compile_options(settings_pages_test PRIVATE
+    -UFOREST_LIB_DIR "-DFOREST_LIB_DIR=\"${SETTINGS_PAGES_LIB_DIR}\"")
+target_link_libraries(settings_pages_test PRIVATE pluginutills fstyleloader activation settings-widgets forestbus
+    panelconfig Qt6::Widgets Qt6::DBus)
+add_custom_command(TARGET settings_pages_test POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${SETTINGS_PAGES_LIB_DIR}/settings)
+foreach(plugin ${SETTINGS_PLUGINS})
+    add_dependencies(settings_pages_test ${plugin})
+    add_custom_command(TARGET settings_pages_test POST_BUILD COMMAND ${CMAKE_COMMAND} -E create_symlink
+        $<TARGET_FILE:${plugin}> ${SETTINGS_PAGES_LIB_DIR}/settings/lib${plugin}.so)
+endforeach()
+add_test(NAME unit.settings_pages COMMAND settings_pages_test)
+set_tests_properties(unit.settings_pages PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
 
 # The panel itself, loading real applets.
 set(PANEL_LIB_DIR ${CMAKE_CURRENT_BINARY_DIR}/panel-lib)

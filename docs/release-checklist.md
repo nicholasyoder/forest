@@ -45,10 +45,10 @@ GitHub releases.
    `packaging/biome.spec` (`Version:`), `README.md` rpmbuild example.
 2. **Changelog:** rename `* Unreleased` in `docs/changelog.md` to
    `* Release X.Y.Z - YYYY-MM-DD`.
-3. **Packaging changelogs** (written by hand, wrapped at ~78 cols, same
-   content as `docs/changelog.md`): new entry at the top of `%changelog` in
-   `packaging/biome.spec` and of `debian/changelog` (date format `Fri, 13 Nov
-   2026 12:00:00 -0500`).
+3. **Packaging changelogs:** for `packaging/biome.spec`, run Forest's
+   `docs/convert-changelog-rpm.sh` on Biome's `docs/changelog.md` and paste the
+   new top entry under `%changelog`. `debian/changelog` is written by hand with
+   the same content (date format `Fri, 13 Nov 2026 12:00:00 -0500`).
 4. **Roadmap:** delete the released version's section from `docs/roadmap.md`
    (it may already be gone).
 5. **Packaging audit:** as for Forest: new installed files, `BuildRequires`
@@ -61,6 +61,9 @@ building Biome (`BuildRequires: cmake(ForestTheme)`). So: build forest RPMs,
 install `forest-theme-devel`, build biome, then install all on a test VM.
 For each spec, also do a clean `mock -r fedora-45-x86_64` build of the `.src.rpm`
 and review `rpmlint` output.
+
+Also test upgrading from the previous release in the VM (the `test-vm` skill's
+upgrade mode), not just a clean install.
 
 ## Commits
 

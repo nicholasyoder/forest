@@ -32,6 +32,7 @@ function(forest_add_settings_plugin name)
     add_library(${name} MODULE ${ARG_SOURCES})
     target_link_libraries(${name} PRIVATE Qt6::Widgets pluginutills settings-widgets ${ARG_LIBS})
     install(TARGETS ${name} LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}/forest/settings)
+    set_property(GLOBAL APPEND PROPERTY FOREST_SETTINGS_PLUGINS ${name}) # for settings_pages_test
 endfunction()
 
 # forest_add_applet_settings(applet SOURCES ... [LIBS ...])

@@ -1,11 +1,10 @@
-# Testing, Fuzzing & Diagnostics Plan (0.14.0 / 0.16.0)
+# Testing, Fuzzing & Diagnostics
 
 Testing foundation, invariant checks, fuzz targets, and `forest-report`
 diagnostic bundler for Forest, sized for a single-maintainer C++/Qt6 codebase
 running headlessly on CPU (with Biome on
 `WLR_BACKENDS=headless WLR_RENDERER=pixman`, no GPU CI needed). Sections 1–4
-landed for 0.14.0; Section 5 remains scheduled for 0.16.0 in
-[`docs/roadmap.md`](roadmap.md).
+landed for 0.14.0, Section 5 for 0.16.0.
 
 ## 1. Pure-logic unit tests (`forest/tests/`, 0.14.0)
 
@@ -97,29 +96,30 @@ Small stdlib-Python scripts wired into `ctest`:
     consistent `<mac-N>` tokens (also offer redaction in `HardwareInfo`'s
     "Copy Report").
 
-## 5. Service harnesses & release tooling (0.16.0)
+## 5. Service & page tests (0.16.0)
 
-- **`PrivateBus` Python harness:** spawns `dbus-daemon --nofork` with an empty
-  `<busconfig>` (no `<servicedir>`, never activating host services) and
-  tears down entire process groups (`os.killpg` + `PR_SET_PDEATHSIG`).
-- **Private PipeWire + WirePlumber fixture:** runs private `pipewire`,
-  `pipewire-pulse`, and `wireplumber` with null sinks (CTest exit code `77`
-  skip if unavailable) to test `PulseAudioEngine` sink/source discovery,
-  default switching, mute/volume steps, and restart recovery.
-- **Tiny fake D-Bus daemons on `PrivateBus`:** fake UPower (battery levels,
-  coarse devices, BT `IsPresent=false`), fake `StatusNotifierItem`
-  (`ItemIsMenu`, `Activate` error fallback, late registration), and fake
-  Polkitd (queue/retry-cap testing without touching PAM).
-- **Offscreen `forest-settings` smoke test:** run `forest-settings` with
-  `QT_QPA_PLATFORM=offscreen` instantiating every settings plugin page to
-  catch broken plugin symbols or crashes automatically.
-- **Clean-install & upgrade RPM smoke script:** run `rpm -V`, `ldd` checks on
-  all binaries + `/usr/lib64/forest/{,panel/,settings/}*.so` +
-  `libforestplatformtheme.so`, and portal/PAM/session file checks in
-  `fedora-testing` for both fresh installs and `dnf upgrade` from the previous
-  release.
-- **`release-prep.py` (~180 lines):** automates `docs/release-checklist.md`
-  across both repos (`check` version/spec/new-file drift; `bump` versions +
-  shared `convert-changelog-rpm.sh` for both Forest and Biome; `build-and-lint`
-  chaining `forest-theme-devel` from Forest's `mock` build into Biome's `mock`
-  build + `rpmlint`), keeping GPG signing and GitHub releases local.
+- **Fake D-Bus peers (`tests/dbus_fakes.h`):** an app or daemon on its own
+  connection, in the test's process. Tests using them run under
+  `dbus-run-session` with `tests/private-session.conf`, which has no
+  `<servicedir>`, so host services never start. The code under test must only
+  call a fake asynchronously, as both share a thread.
+- **`unit.systray`:** the tray applet and the real `StatusNotifierWatcher`
+  against fake tray apps: registration order, status, clicks, menu fallback,
+  scrolling. Menus aren't opened: `DBusMenuImporter` introspects synchronously,
+  so that would need a fake in another thread.
+- **`unit.upower`:** `UPowerBackend` against a fake UPower: Bluetooth and
+  coarse-level devices, hotplug, daemon restarts.
+- **`unit.settings_pages`:** opens every settings page several times, including
+  one of each applet's. `forest_add_settings_plugin()` adds new modules to it.
+- **RPM upgrades:** tested in the `forest-testing` VM before a release; see
+  `docs/release-checklist.md`.
+
+Considered and left out:
+
+- **Private PipeWire for `PulseAudioEngine`:** three daemons and timing-dependent
+  tests for code that hasn't needed fixes. Reconsider if audio bugs turn up or
+  the engine grows (e.g. per-app volume).
+- **Fake polkitd:** the agent's retry handling depends on polkit's PAM helper, so
+  it needs a fakeable session in `polkitagent` first.
+- **`release-prep.py`:** `check.docs_versions` and `rpmbuild` catch the mechanical
+  mistakes; the rest of the checklist is judgment.
