@@ -3,6 +3,10 @@
     padding: 0px 6px;
 }
 
+#settingsCategoryTree QScrollBar:vertical {
+    width: 16px;
+}
+
 #themeUndoBar {
     border-radius: 12px;
 }

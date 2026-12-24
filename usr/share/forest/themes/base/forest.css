@@ -268,6 +268,15 @@
     min-height: 500px;
 }
 
+/* The list's padding is the outer gap; the handle's left margin is the gap to the items. */
+#mainMenuList QScrollBar:vertical {
+    width: 11px;
+}
+
+#mainMenuList QScrollBar::handle:vertical {
+    margin: 0px 0px 0px 3px;
+}
+
 #mainMenuCategories {
     background: transparent;
     border: none;

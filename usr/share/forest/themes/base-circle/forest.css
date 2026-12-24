@@ -106,6 +106,10 @@
     margin-left: 5px;
 }
 
+#mainMenuList QScrollBar:vertical {
+    width: 15px;
+}
+
 #notifyPopup, #displayConfirmCard, #displayIdentifyCard {
     border-radius: 20px;
     margin: 5px;

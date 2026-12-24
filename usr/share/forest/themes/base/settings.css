@@ -49,6 +49,15 @@
     qproperty-rootIsDecorated: false;
 }
 
+/* The tree's padding is the outer gap; the handle's left margin is the gap to the items. */
+#settingsCategoryTree QScrollBar:vertical {
+    width: 12px;
+}
+
+#settingsCategoryTree QScrollBar::handle:vertical {
+    margin: 0px 0px 0px 4px;
+}
+
 #settingsCategoryTree::item {
     border: 1px solid transparent;
     border-radius: 3px;
