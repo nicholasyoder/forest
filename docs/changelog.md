@@ -2,7 +2,7 @@
 Changelog
 ============
 
-* Unreleased
+* Release 0.16.0 - 2026-12-24
   - Support multiple instances of panel applets (including separators) with an Add/Remove applet picker in Panel Settings, applet names in `Panel.conf`, host-owned panel context menus, and per-panel popup anchoring
   - Give each Clock, Quick Launch, Sensor Monitor and CPU, memory, GPU and VRAM monitor its own settings and settings page, and allow only one of each other applet except the Desktop Switcher; launchers are now added to Quick Launch only by dragging
   - Support several panels, each with its own screen edge, autohide and applets, listed in a new Panels settings category; applets can be moved between them, and changing one no longer restarts the others
@@ -19,6 +19,7 @@ Changelog
   - Bring the panel and desktop back faster after switching to a TTY and back
   - Show newly added icons in the main menu, Quick Launch and Taskbar without restarting the session
   - Show window and workspace hotkeys in Hotkeys settings, where they can be changed or turned off, and refuse shortcuts that are already taken
+  - Even out the spacing around scrollbars in the main menu and settings sidebar
 
 * Release 0.15.0 - 2026-12-11
   - Add a Forest Settings portal backend (`xdg-desktop-portal-forest`) exposing color scheme, arbitrary RGB accent colour, and contrast over `org.freedesktop.appearance` so GTK 4, libadwaita, Flatpak apps, and browsers follow Forest's theme and custom accent colour live

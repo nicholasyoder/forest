@@ -1,5 +1,5 @@
 Name:           forest
-Version:        0.15.0
+Version:        0.16.0
 Release:        1%{?dist}
 Summary:        Lightweight Qt-based desktop environment
 
@@ -30,7 +30,7 @@ BuildRequires:  pkgconfig(gio-2.0)
 BuildRequires:  python3
 BuildRequires:  dbus-daemon
 
-Requires:       biome >= 0.7.0
+Requires:       biome >= 0.8.0
 Requires:       python3
 Requires:       xdg-desktop-portal
 Requires:       xdg-desktop-portal-gtk
@@ -63,7 +63,7 @@ to encounter partially implemented features.
 Summary:        greetd greeter using the Forest theme system
 Requires:       %{name} = %{version}-%{release}
 Requires:       greetd
-Requires:       biome >= 0.7.0
+Requires:       biome >= 0.8.0
 Recommends:     xorg-x11-xinit
 Recommends:     xorg-x11-server-Xorg
 
@@ -164,6 +164,25 @@ install -pm 0644 man/*.1 %{buildroot}%{_mandir}/man1/
 %{_mandir}/man1/forest-greeter.1*
 
 %changelog
+* Thu Dec 24 2026 Nicholas Yoder <nicholasyoder@proton.me> - 0.16.0-1
+- Support multiple instances of panel applets (including separators) with an Add/Remove applet picker in Panel Settings, applet names in `Panel.conf`, host-owned panel context menus, and per-panel popup anchoring
+- Give each Clock, Quick Launch, Sensor Monitor and CPU, memory, GPU and VRAM monitor its own settings and settings page, and allow only one of each other applet except the Desktop Switcher; launchers are now added to Quick Launch only by dragging
+- Support several panels, each with its own screen edge, autohide and applets, listed in a new Panels settings category; applets can be moved between them, and changing one no longer restarts the others
+- Allow panels on the left and right screen edges, with a stacked clock and date, and show panel tooltips next to the panel, including for launchers, pinned apps and the clock's date
+- Let panels shrink to fit their contents, aligned left, center or right, and add a stretcher item that takes the free space, which the taskbar no longer does
+- Migrate hotkeys, autostart, quicklaunch, and plugin lists to standard `QSettings` arrays via a settings upgrade, fixing Autostart edits being lost on close or leaking rows and removing hand-numbered renumbering races
+- Let user `.desktop` files override or hide system apps in the main menu instead of listing them twice, pick up edits to app launchers live, and match more windows to their icons in the window list
+- Rewrite main menu search: tolerate typos and missing accents, match initials, keywords and commands, rank by how often and recently apps are used, and also find settings pages, open windows and calculator results
+- Replace the Window List panel applet with a new Taskbar combining pinned apps with open windows, as labelled buttons or grouped icons, with pins kept separate or combined with their windows, live previews, app badges and recent files; existing panels switch over automatically and keep their Quick Launch
+- Render Quick Launch icons sharply on scaled screens, matching the Taskbar
+- Replace the Forest logo PNGs with an SVG, so the main menu button and About page are sharp on scaled screens
+- Keep SSHFS mounts working across logout and login, and reconnect ones left dead by a killed `sshfs` instead of showing them as connected
+- Turn displays off after 5 minutes idle at the login screen
+- Bring the panel and desktop back faster after switching to a TTY and back
+- Show newly added icons in the main menu, Quick Launch and Taskbar without restarting the session
+- Show window and workspace hotkeys in Hotkeys settings, where they can be changed or turned off, and refuse shortcuts that are already taken
+- Even out the spacing around scrollbars in the main menu and settings sidebar
+
 * Fri Dec 11 2026 Nicholas Yoder <nicholasyoder@proton.me> - 0.15.0-1
 - Add a Forest Settings portal backend (`xdg-desktop-portal-forest`) exposing color scheme, arbitrary RGB accent colour, and contrast over `org.freedesktop.appearance` so GTK 4, libadwaita, Flatpak apps, and browsers follow Forest's theme and custom accent colour live
 - Preserve facing edges and alignment with neighboring displays when changing resolution, scale, or orientation in Displays settings without creating overlaps, and omit unchanged scale, orientation, and position when re-enabling a disabled display so the compositor restores remembered settings
