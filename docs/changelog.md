@@ -2,6 +2,9 @@
 Changelog
 ============
 
+* Unreleased
+  - Add window shadows to all themes, lighter in the light ones (needs a Biome version with shadow support)
+
 * Release 0.16.0 - 2026-12-24
   - Support multiple instances of panel applets (including separators) with an Add/Remove applet picker in Panel Settings, applet names in `Panel.conf`, host-owned panel context menus, and per-panel popup anchoring
   - Give each Clock, Quick Launch, Sensor Monitor and CPU, memory, GPU and VRAM monitor its own settings and settings page, and allow only one of each other applet except the Desktop Switcher; launchers are now added to Quick Launch only by dragging

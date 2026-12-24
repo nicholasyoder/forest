@@ -1,3 +1,4 @@
+biome_decoration--DecorationFrame#biomeFrame { qproperty-shadowRadius: 3; }
 QWidget#biomeTitlebar {
     border-top-left-radius: 3px;
     border-top-right-radius: 3px;

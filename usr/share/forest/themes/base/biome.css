@@ -3,6 +3,8 @@
    base-dark/base-light. Selector contract: biome/docs/architecture-notes.md. */
 biome_decoration--DecorationFrame#biomeFrame {
     background: transparent;
+    qproperty-shadowBlur: 24;
+    qproperty-shadowOffsetY: 6;
 }
 
 QWidget#biomeTitlebar,

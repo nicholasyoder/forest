@@ -1,4 +1,5 @@
 /* 5px borders keep the client's square corners inside the 15px outer radius. */
+biome_decoration--DecorationFrame#biomeFrame { qproperty-shadowRadius: 15; }
 QWidget#biomeTitlebar {
     border-top-left-radius: 15px;
     border-top-right-radius: 15px;
