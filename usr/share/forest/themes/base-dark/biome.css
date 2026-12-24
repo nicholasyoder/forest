@@ -1,3 +1,6 @@
+biome_decoration--DecorationFrame#biomeFrame { qproperty-shadowColor: rgba(0, 0, 0, 60%); }
+biome_decoration--DecorationFrame#biomeFrame[focused="false"] { qproperty-shadowColor: rgba(0, 0, 0, 35%); }
+
 /* Urgent: amber-tinted titlebar and borders. */
 biome_decoration--DecorationFrame#biomeFrame[urgent="true"] QWidget#biomeTitlebar,
 biome_decoration--DecorationFrame#biomeFrame[urgent="true"] biome_decoration--DecorationBorder {
