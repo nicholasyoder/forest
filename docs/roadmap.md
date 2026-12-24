@@ -12,14 +12,6 @@ Kept at bullet-list altitude deliberately: when a feature needs detailed notes
 ahead of implementation, put them in `docs/<topic>.md` and link from here
 rather than turning this file into a spec. Small fixes don't need a doc.
 
-## 0.16.0 — panel overhaul, WM hotkeys & service tests (with Biome 0.8.0)
-
-- **Functional/service test suites & release tooling**
-  ([detail](testing-and-diagnostics.md#5-service-harnesses--release-tooling-0160)).
-  Private PipeWire fixture for `PulseAudioEngine`, fake UPower/SNI/Polkitd on
-  `PrivateBus`, `forest-settings` offscreen plugin smoke test, and a two-repo
-  `release-prep.py` helper for `docs/release-checklist.md`.
-
 ## 0.17.0 — UI size & desktop profiles (with Biome 0.9.0)
 
 UI size ([design](ui-size-and-profiles.md#ui-size)): one setting that scales icons,
