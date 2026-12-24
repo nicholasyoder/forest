@@ -111,7 +111,7 @@ Small stdlib-Python scripts wired into `ctest`:
   coarse-level devices, hotplug, daemon restarts.
 - **`unit.settings_pages`:** opens every settings page several times, including
   one of each applet's. `forest_add_settings_plugin()` adds new modules to it.
-- **RPM upgrades:** tested in the `fedora-testing` VM before a release; see
+- **RPM upgrades:** tested in the `forest-testing` VM before a release; see
   `docs/release-checklist.md`.
 
 Considered and left out:
