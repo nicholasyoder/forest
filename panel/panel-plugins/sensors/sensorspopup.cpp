@@ -2,57 +2,24 @@
 
 #include "sensorspopup.h"
 
-#include <QEvent>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QScrollArea>
 #include <QStyle>
 #include <QVBoxLayout>
 
 #include "graphwidget.h"
+#include "popupscale.h"
+#include "popupwidgets.h"
 
 namespace {
 
-constexpr int kPopupWidth = 340;
-constexpr int kMaxScrollHeight = 400;
-constexpr int kGraphHeight = 36;
 constexpr int kHistoryCapacity = 160;
-
-// Re-elides on QSS font/style changes so bold labels measure with their final font.
-class ElidedLabel : public QLabel
-{
-public:
-    ElidedLabel(const QString &fullText, int maxWidth, QWidget *parent = nullptr)
-        : QLabel(parent), m_fullText(fullText), m_maxWidth(maxWidth)
-    {
-        updateElision();
-    }
-
-protected:
-    void changeEvent(QEvent *event) override
-    {
-        QLabel::changeEvent(event);
-        if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)
-            updateElision();
-    }
-
-private:
-    void updateElision()
-    {
-        const QString elided = fontMetrics().elidedText(m_fullText, Qt::ElideRight, m_maxWidth);
-        if (text() != elided)
-            setText(elided);
-        setToolTip(elided != m_fullText ? m_fullText : QString());
-    }
-
-    QString m_fullText;
-    int m_maxWidth;
-};
 
 QFrame *makeGraphFrame(graphwidget *graph, QWidget *parent)
 {
-    graph->setFixedHeight(kGraphHeight);
+    graph->setObjectName(QStringLiteral("monitorGraph"));
+    graph->setProperty("variant", QStringLiteral("sensor"));
     graph->setHistoryCapacity(kHistoryCapacity);
     graph->setShowGrid(true);
 
@@ -70,29 +37,26 @@ QFrame *makeGraphFrame(graphwidget *graph, QWidget *parent)
 SensorsPopup::SensorsPopup(QWidget *parent) : QWidget(parent)
 {
     setObjectName(QStringLiteral("monitorPopup"));
-    setFixedWidth(kPopupWidth);
+    popupscale::watch(this);
 
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
-    root->setSpacing(4);
+    popupscale::setSpacing(root, 4);
 
     m_emptyLabel = new QLabel(tr("No sensors to show"), this);
     m_emptyLabel->setObjectName(QStringLiteral("monitorEmptyLabel"));
     m_emptyLabel->setAlignment(Qt::AlignCenter);
     root->addWidget(m_emptyLabel);
 
-    m_scroll = new QScrollArea(this);
-    m_scroll->setFrameShape(QFrame::NoFrame);
-    m_scroll->setWidgetResizable(true);
-    m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    m_scroll = new PopupScrollArea(this);
+    m_scroll->setObjectName(QStringLiteral("sensorsScroll"));
     m_scroll->hide();
 
     m_container = new QWidget(m_scroll);
     m_container->setObjectName(QStringLiteral("monitorList"));
     m_listLayout = new QVBoxLayout(m_container);
     m_listLayout->setContentsMargins(0, 0, 0, 0);
-    m_listLayout->setSpacing(4);
+    popupscale::setSpacing(m_listLayout, 4);
     m_scroll->setWidget(m_container);
 
     root->addWidget(m_scroll);
@@ -133,15 +97,16 @@ void SensorsPopup::setSensors(const QList<SensorDescriptor> &sensors)
 
         auto *card = new QFrame(m_container);
         card->setObjectName(QStringLiteral("monitorRow"));
+        card->setProperty("compact", true);
         auto *cardLayout = new QVBoxLayout(card);
-        cardLayout->setContentsMargins(6, 2, 6, 4);
-        cardLayout->setSpacing(3);
+        cardLayout->setContentsMargins(0, 0, 0, 0);
+        popupscale::setSpacing(cardLayout, 3);
 
         auto *topLine = new QHBoxLayout;
         topLine->setContentsMargins(0, 0, 0, 0);
-        topLine->setSpacing(8);
+        popupscale::setSpacing(topLine, 8);
 
-        auto *nameLabel = new ElidedLabel(desc.label, 220, card);
+        auto *nameLabel = new ElidedLabel(desc.label, Qt::ElideRight, card);
         nameLabel->setObjectName(QStringLiteral("monitorItemTitle"));
         topLine->addWidget(nameLabel, 1);
 
@@ -233,8 +198,6 @@ void SensorsPopup::updateScrollHeight()
 {
     m_listLayout->invalidate();
     m_listLayout->activate();
-    const int contentHeight = m_container->sizeHint().height();
-    m_scroll->setFixedHeight(qBound(1, contentHeight + 2, kMaxScrollHeight));
     m_scroll->updateGeometry();
     updateGeometry();
     adjustSize();

@@ -8,15 +8,13 @@
 #include <QVBoxLayout>
 
 #include "graphwidget.h"
+#include "popupscale.h"
 
 namespace {
 
-constexpr int kPopupWidth = 340;
-constexpr int kGraphHeight = 52;
-
-QFrame *makeGraphFrame(graphwidget *graph, int height, QWidget *parent)
+QFrame *makeGraphFrame(graphwidget *graph, QWidget *parent)
 {
-    graph->setFixedHeight(height);
+    graph->setObjectName(QStringLiteral("monitorGraph"));
     graph->setSampleStep(2.0);
     graph->setHistoryCapacity(240);
     graph->setShowGrid(true);
@@ -55,21 +53,21 @@ QString formatUsageLine(double usedKB, double totalKB)
 MemoryPopup::MemoryPopup(QWidget *parent) : QWidget(parent)
 {
     setObjectName(QStringLiteral("monitorPopup"));
-    setFixedWidth(kPopupWidth);
+    popupscale::watch(this);
 
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
-    root->setSpacing(6);
+    popupscale::setSpacing(root, 6);
 
     auto *ramCard = new QFrame(this);
     ramCard->setObjectName(QStringLiteral("monitorRow"));
     auto *ramLayout = new QVBoxLayout(ramCard);
-    ramLayout->setContentsMargins(6, 4, 6, 4);
-    ramLayout->setSpacing(4);
+    ramLayout->setContentsMargins(0, 0, 0, 0);
+    popupscale::setSpacing(ramLayout, 4);
 
     auto *ramTop = new QHBoxLayout;
     ramTop->setContentsMargins(0, 0, 0, 0);
-    ramTop->setSpacing(8);
+    popupscale::setSpacing(ramTop, 8);
 
     auto *ramTitle = new QLabel(tr("RAM"), ramCard);
     ramTitle->setObjectName(QStringLiteral("monitorTitle"));
@@ -87,18 +85,18 @@ MemoryPopup::MemoryPopup(QWidget *parent) : QWidget(parent)
 
     m_ramGraph = new graphwidget(ramCard);
     m_ramGraph->setupgraphs({m_ramColor}, m_bgColor);
-    ramLayout->addWidget(makeGraphFrame(m_ramGraph, kGraphHeight, ramCard));
+    ramLayout->addWidget(makeGraphFrame(m_ramGraph, ramCard));
     root->addWidget(ramCard);
 
     auto *swapCard = new QFrame(this);
     swapCard->setObjectName(QStringLiteral("monitorRow"));
     auto *swapLayout = new QVBoxLayout(swapCard);
-    swapLayout->setContentsMargins(6, 4, 6, 4);
-    swapLayout->setSpacing(4);
+    swapLayout->setContentsMargins(0, 0, 0, 0);
+    popupscale::setSpacing(swapLayout, 4);
 
     auto *swapTop = new QHBoxLayout;
     swapTop->setContentsMargins(0, 0, 0, 0);
-    swapTop->setSpacing(8);
+    popupscale::setSpacing(swapTop, 8);
 
     auto *swapTitle = new QLabel(tr("Swap"), swapCard);
     swapTitle->setObjectName(QStringLiteral("monitorTitle"));
@@ -116,7 +114,7 @@ MemoryPopup::MemoryPopup(QWidget *parent) : QWidget(parent)
 
     m_swapGraph = new graphwidget(swapCard);
     m_swapGraph->setupgraphs({m_swapColor}, m_bgColor);
-    m_swapGraphFrame = makeGraphFrame(m_swapGraph, kGraphHeight, swapCard);
+    m_swapGraphFrame = makeGraphFrame(m_swapGraph, swapCard);
     swapLayout->addWidget(m_swapGraphFrame);
     root->addWidget(swapCard);
 }

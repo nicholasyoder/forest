@@ -8,6 +8,7 @@
 
 #include "gpumetrics.h"
 
+class ElidedLabel;
 class QFrame;
 class QLabel;
 class graphwidget;
@@ -47,7 +48,7 @@ private:
     QFrame *m_vramCard = nullptr;
     QLabel *m_vramTitle = nullptr;
     QLabel *m_vramValue = nullptr;
-    QLabel *m_vramSubtitle = nullptr;
+    ElidedLabel *m_vramSubtitle = nullptr;
     graphwidget *m_vramGraph = nullptr;
 
     QFrame *m_gttCard = nullptr;

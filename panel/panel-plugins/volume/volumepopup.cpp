@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "volumepopup.h"
+#include "popupscale.h"
+#include "popupwidgets.h"
 
 #include <QButtonGroup>
 #include <QEvent>
@@ -9,7 +11,6 @@
 #include <QIcon>
 #include <QLabel>
 #include <QRadioButton>
-#include <QScrollArea>
 #include <QSignalBlocker>
 #include <QSlider>
 #include <QStyle>
@@ -17,9 +18,6 @@
 #include <QVBoxLayout>
 
 namespace {
-
-constexpr int kPopupWidth = 300;
-constexpr int kMaxScrollHeight = 420;
 
 QIcon firstThemeIcon(const QStringList &names) {
     for (const QString &name : names) {
@@ -42,43 +40,6 @@ QList<volume::VolumeDevice> filterVisible(const QList<volume::VolumeDevice> &dev
     return visible;
 }
 
-// Re-elides on QSS font/style changes so bold labels measure with their final font.
-class ElidedLabel : public QLabel {
-public:
-    ElidedLabel(const QString &fullText, int maxWidth, QWidget *parent = nullptr)
-        : QLabel(parent), m_fullText(fullText), m_maxWidth(maxWidth) {
-        updateElision();
-    }
-
-    void setFullText(const QString &fullText, const QString &tooltip = QString()) {
-        m_fullText = fullText;
-        m_customTooltip = tooltip;
-        updateElision();
-    }
-
-protected:
-    void changeEvent(QEvent *event) override {
-        QLabel::changeEvent(event);
-        if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)
-            updateElision();
-    }
-
-private:
-    void updateElision() {
-        const QString elided = fontMetrics().elidedText(m_fullText, Qt::ElideRight, m_maxWidth);
-        if (text() != elided)
-            setText(elided);
-        if (!m_customTooltip.isEmpty())
-            setToolTip(m_customTooltip);
-        else
-            setToolTip(elided != m_fullText ? m_fullText : QString());
-    }
-
-    QString m_fullText;
-    QString m_customTooltip;
-    int m_maxWidth = 200;
-};
-
 } // namespace
 
 class DeviceRow : public QFrame {
@@ -91,36 +52,31 @@ public:
         setObjectName(QStringLiteral("volumeRow"));
 
         auto *grid = new QGridLayout(this);
-        grid->setContentsMargins(8, 6, 8, 6);
-        grid->setHorizontalSpacing(8);
-        grid->setVerticalSpacing(4);
-        grid->setColumnMinimumWidth(0, 26);
+        grid->setContentsMargins(0, 0, 0, 0);
+        popupscale::setGridSpacing(grid, 6, 4);
         grid->setColumnStretch(1, 1);
 
         if (showSelector) {
             m_radio = new QRadioButton(this);
             m_radio->setObjectName(QStringLiteral("volumeDefaultRadio"));
-            m_radio->setFixedSize(14, 14);
             m_radio->setToolTip(m_isInput ? tr("Set as default input") : tr("Set as default output"));
             connect(m_radio, &QRadioButton::clicked, this, [this] { emit defaultRequested(m_name); });
             grid->addWidget(m_radio, 0, 0, Qt::AlignCenter);
         }
 
-        m_nameLabel = new ElidedLabel(dev.displayName(), 185, this);
+        m_nameLabel = new ElidedLabel(dev.displayName(), Qt::ElideRight, this);
         m_nameLabel->setObjectName(QStringLiteral("volumeName"));
-        grid->addWidget(m_nameLabel, 0, 1, Qt::AlignLeft | Qt::AlignVCenter);
+        m_nameLabel->setAlignment(Qt::AlignLeft | Qt::AlignVCenter);
+        grid->addWidget(m_nameLabel, 0, 1);
 
         m_percentLabel = new QLabel(this);
         m_percentLabel->setObjectName(QStringLiteral("volumePercent"));
         m_percentLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-        m_percentLabel->setMinimumWidth(42);
         grid->addWidget(m_percentLabel, 0, 2, Qt::AlignRight | Qt::AlignVCenter);
 
         m_muteButton = new QToolButton(this);
         m_muteButton->setObjectName(QStringLiteral("volumeMuteButton"));
         m_muteButton->setAutoRaise(true);
-        m_muteButton->setIconSize(QSize(16, 16));
-        m_muteButton->setFixedSize(26, 26);
         connect(m_muteButton, &QToolButton::clicked, this, [this] { emit muteRequested(m_name, !m_muted); });
         if (showSelector)
             grid->addWidget(m_muteButton, 1, 0, Qt::AlignCenter);
@@ -136,6 +92,7 @@ public:
         grid->addWidget(m_slider, 1, 1, 1, 2, Qt::AlignVCenter);
 
         updateDevice(dev, maxVolume, step);
+        updatePercentWidth();
     }
 
     const QString &deviceName() const { return m_name; }
@@ -143,6 +100,10 @@ public:
 
     void updateDevice(const volume::VolumeDevice &dev, int maxVolume, int step) {
         m_muted = dev.muted;
+        const bool maxChanged = (m_maxVolume != maxVolume);
+        m_maxVolume = maxVolume;
+        if (maxChanged)
+            updatePercentWidth();
 
         const bool prevDefault = property("default").toBool();
         if (prevDefault != dev.isDefault) {
@@ -186,10 +147,27 @@ signals:
     void muteRequested(const QString &deviceName, bool muted);
     void defaultRequested(const QString &deviceName);
 
+protected:
+    void changeEvent(QEvent *event) override {
+        QFrame::changeEvent(event);
+        if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)
+            updatePercentWidth();
+    }
+
 private:
+    void updatePercentWidth() {
+        if (!m_percentLabel)
+            return;
+        m_percentLabel->ensurePolished();
+        const QFontMetrics fm(m_percentLabel->font());
+        const QString maxPct = tr("%1%").arg(qMax(100, m_maxVolume));
+        m_percentLabel->setMinimumWidth(qMax(fm.horizontalAdvance(maxPct), fm.horizontalAdvance(tr("Muted"))));
+    }
+
     QString m_name;
     bool m_isInput = false;
     bool m_muted = false;
+    int m_maxVolume = 100;
     QRadioButton *m_radio = nullptr;
     ElidedLabel *m_nameLabel = nullptr;
     QLabel *m_percentLabel = nullptr;
@@ -199,23 +177,21 @@ private:
 
 VolumePopup::VolumePopup(QWidget *parent)
     : QWidget(parent) {
-    setFixedWidth(kPopupWidth);
+    setObjectName(QStringLiteral("volumePopup"));
+    popupscale::watch(this);
 
     auto *outer = new QVBoxLayout(this);
-    outer->setContentsMargins(6, 6, 6, 6);
+    outer->setContentsMargins(0, 0, 0, 0);
     outer->setSpacing(0);
 
-    m_scroll = new QScrollArea(this);
-    m_scroll->setFrameShape(QFrame::NoFrame);
-    m_scroll->setWidgetResizable(true);
-    m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    m_scroll = new PopupScrollArea(this);
+    m_scroll->setObjectName(QStringLiteral("volumeScroll"));
 
     m_container = new QWidget;
     m_container->setObjectName(QStringLiteral("volumeList"));
     m_listLayout = new QVBoxLayout(m_container);
     m_listLayout->setContentsMargins(0, 0, 0, 0);
-    m_listLayout->setSpacing(4);
+    popupscale::setSpacing(m_listLayout, 4);
     m_scroll->setWidget(m_container);
 
     outer->addWidget(m_scroll);
@@ -344,9 +320,10 @@ void VolumePopup::rebuild(const QList<volume::VolumeDevice> &visibleSinks,
 }
 
 void VolumePopup::updateScrollHeight() {
+    m_container->layout()->invalidate();
     m_container->layout()->activate();
-    const int contentHeight = m_container->sizeHint().height();
-    m_scroll->setFixedHeight(qMin(contentHeight, kMaxScrollHeight));
+    m_scroll->updateGeometry();
+    updateGeometry();
     adjustSize();
     if (QWidget *win = window()) {
         if (win != this && win->isVisible())

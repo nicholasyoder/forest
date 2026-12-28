@@ -9,17 +9,17 @@
 #include <QVBoxLayout>
 
 #include "graphwidget.h"
+#include "popupscale.h"
+#include "popupwidgets.h"
 
 namespace {
 
-constexpr int kPopupWidth = 340;
-constexpr int kGraphHeight = 52;
 constexpr double kTempWarningC = 75.0;
 constexpr double kTempCriticalC = 90.0;
 
-QFrame *makeGraphFrame(graphwidget *graph, int height, QWidget *parent)
+QFrame *makeGraphFrame(graphwidget *graph, QWidget *parent)
 {
-    graph->setFixedHeight(height);
+    graph->setObjectName(QStringLiteral("monitorGraph"));
     graph->setSampleStep(2.0);
     graph->setHistoryCapacity(240);
     graph->setShowGrid(true);
@@ -52,11 +52,11 @@ QString formatPercent(qreal fraction)
 GpuPopup::GpuPopup(QWidget *parent) : QWidget(parent)
 {
     setObjectName(QStringLiteral("monitorPopup"));
-    setFixedWidth(kPopupWidth);
+    popupscale::watch(this);
 
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
-    root->setSpacing(6);
+    popupscale::setSpacing(root, 6);
 
     m_emptyLabel = new QLabel(tr("No supported GPU found"), this);
     m_emptyLabel->setObjectName(QStringLiteral("monitorEmptyLabel"));
@@ -67,12 +67,12 @@ GpuPopup::GpuPopup(QWidget *parent) : QWidget(parent)
     m_mainCard = new QFrame(this);
     m_mainCard->setObjectName(QStringLiteral("monitorRow"));
     auto *mainLayout = new QVBoxLayout(m_mainCard);
-    mainLayout->setContentsMargins(6, 4, 6, 4);
-    mainLayout->setSpacing(4);
+    mainLayout->setContentsMargins(0, 0, 0, 0);
+    popupscale::setSpacing(mainLayout, 4);
 
     auto *topLine = new QHBoxLayout;
     topLine->setContentsMargins(0, 0, 0, 0);
-    topLine->setSpacing(8);
+    popupscale::setSpacing(topLine, 8);
 
     auto *title = new QLabel(tr("GPU"), m_mainCard);
     title->setObjectName(QStringLiteral("monitorTitle"));
@@ -84,21 +84,21 @@ GpuPopup::GpuPopup(QWidget *parent) : QWidget(parent)
     topLine->addWidget(m_valueLabel, 0);
     mainLayout->addLayout(topLine);
 
-    m_subtitleLabel = new QLabel(m_mainCard);
+    m_subtitleLabel = new ElidedLabel(QString(), Qt::ElideRight, m_mainCard);
     m_subtitleLabel->setObjectName(QStringLiteral("monitorSubtitle"));
     m_subtitleLabel->hide();
     mainLayout->addWidget(m_subtitleLabel);
 
     m_graph = new graphwidget(m_mainCard);
     m_graph->setupgraphs({m_fgColor}, m_bgColor);
-    mainLayout->addWidget(makeGraphFrame(m_graph, kGraphHeight, m_mainCard));
+    mainLayout->addWidget(makeGraphFrame(m_graph, m_mainCard));
     root->addWidget(m_mainCard);
 
     m_detailsCard = new QFrame(this);
     m_detailsCard->setObjectName(QStringLiteral("monitorRow"));
     auto *detailsLayout = new QVBoxLayout(m_detailsCard);
-    detailsLayout->setContentsMargins(6, 4, 6, 4);
-    detailsLayout->setSpacing(3);
+    detailsLayout->setContentsMargins(0, 0, 0, 0);
+    popupscale::setSpacing(detailsLayout, 3);
 
     m_coreClockRow = makeDetailRow(tr("Core Clock"), m_detailsCard);
     m_memClockRow = makeDetailRow(tr("Memory Clock"), m_detailsCard);
@@ -123,7 +123,7 @@ GpuPopup::DetailRow GpuPopup::makeDetailRow(const QString &label, QWidget *paren
     dr.row = new QWidget(parent);
     auto *layout = new QHBoxLayout(dr.row);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(8);
+    popupscale::setSpacing(layout, 8);
 
     auto *name = new QLabel(label, dr.row);
     name->setObjectName(QStringLiteral("monitorItemTitle"));
@@ -182,11 +182,8 @@ bool GpuPopup::applyHeader(const QString &deviceName, const gpumetrics::GpuSampl
         m_valueLabel->setText(tr("Unavailable"));
 
     const bool hasSub = !deviceName.isEmpty();
-    if (hasSub) {
-        const QString elided = m_subtitleLabel->fontMetrics().elidedText(deviceName, Qt::ElideRight, kPopupWidth - 20);
-        m_subtitleLabel->setText(elided);
-        m_subtitleLabel->setToolTip(elided != deviceName ? deviceName : QString());
-    }
+    if (hasSub)
+        m_subtitleLabel->setFullText(deviceName);
     if (m_subtitleLabel->isHidden() == hasSub) {
         m_subtitleLabel->setVisible(hasSub);
         changed = true;
