@@ -44,7 +44,9 @@
     border: none;
     padding: 8px;
     outline: 0;
+    min-width: 200px;
     show-decoration-selected: 0;
+    qproperty-iconSize: 22px 22px;
     qproperty-indentation: 24;
     qproperty-rootIsDecorated: false;
 }
@@ -363,7 +365,9 @@
 #nightLightTempValue,
 #brightnessValue,
 #panelSizeValue,
-#panelTextSizeValue {
+#panelTextSizeValue,
+#uiSizeValue,
+#uiTextSizeValue {
     color: palette(placeholder-text);
 }
 

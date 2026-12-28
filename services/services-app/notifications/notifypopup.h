@@ -44,11 +44,7 @@ public:
         style_sheet_target->setVisible(false);
         baselayout->addWidget(style_sheet_target);
 
-        QHash<QString, QString> style_sheet = get_stylesheet_for_object(style_sheet_target->objectName());
-        top_left_radius = get_radius("border-top-left-radius", style_sheet);
-        top_right_radius = get_radius("border-top-right-radius", style_sheet);
-        bottom_left_radius = get_radius("border-bottom-left-radius", style_sheet);
-        bottom_right_radius = get_radius("border-bottom-right-radius", style_sheet);
+        read_radii();
     }
 
     int get_radius(QString key, QHash<QString, QString> style_sheet){
@@ -60,6 +56,14 @@ public slots:
     void setValue(qreal value){_value = value; update();}
 
 protected:
+    void changeEvent(QEvent *event) override {
+        QWidget::changeEvent(event);
+        if (event->type() == QEvent::StyleChange) {
+            read_radii();
+            full_bar = QPixmap();
+            update();
+        }
+    }
 
     /* Paints a progress bar that can have a border radius. Only the static corners show the radius, i.e. the corners of the bar in the center when its at 50% will still be square. */
     void paintEvent(QPaintEvent *){
@@ -79,6 +83,14 @@ private:
     int bottom_right_radius = 0;
     QFrame *style_sheet_target = nullptr;
     QPixmap full_bar; // rounded, fully filled bar; cached so ticks only blit
+
+    void read_radii(){
+        QHash<QString, QString> style_sheet = get_stylesheet_for_object(style_sheet_target->objectName());
+        top_left_radius = get_radius("border-top-left-radius", style_sheet);
+        top_right_radius = get_radius("border-top-right-radius", style_sheet);
+        bottom_left_radius = get_radius("border-bottom-left-radius", style_sheet);
+        bottom_right_radius = get_radius("border-bottom-right-radius", style_sheet);
+    }
 
     void rebuild_full_bar(){
         full_bar = QPixmap(size());
@@ -267,6 +279,7 @@ private slots:
     void closepopup(uint reason){ timeout_anim->stop(); emit readyToClose(popupid, reason); }
 
 protected:
+    void changeEvent(QEvent *event) override;
     void showEvent(QShowEvent *) override;
     void resizeEvent(QResizeEvent *) override;
     void enterEvent(QEnterEvent *) override;

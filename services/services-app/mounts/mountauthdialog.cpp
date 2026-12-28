@@ -2,6 +2,8 @@
 
 #include "mountauthdialog.h"
 
+#include "fstyleloader.h"
+
 #include <QCheckBox>
 #include <QDialogButtonBox>
 #include <QFormLayout>
@@ -15,7 +17,7 @@
 MountAuthDialog::MountAuthDialog(QWidget *parent) : QDialog(parent) {
     setAttribute(Qt::WA_DeleteOnClose);
     setWindowFlag(Qt::WindowStaysOnTopHint);
-    setMinimumWidth(360);
+    setMinimumWidth(fstyleloader::scalePx(360));
 }
 
 MountAuthDialog *MountAuthDialog::forPassword(const PasswordOptions &opts, QWidget *parent) {
@@ -24,11 +26,12 @@ MountAuthDialog *MountAuthDialog::forPassword(const PasswordOptions &opts, QWidg
     dlg->setWindowIcon(QIcon::fromTheme(QStringLiteral("dialog-password")));
 
     auto *root = new QVBoxLayout(dlg);
-    root->setSpacing(10);
+    root->setSpacing(fstyleloader::scalePx(10));
 
     auto *header = new QHBoxLayout;
+    const int iconPx = fstyleloader::scalePx(32);
     auto *iconLabel = new QLabel;
-    iconLabel->setPixmap(QIcon::fromTheme(QStringLiteral("dialog-password")).pixmap(32, 32));
+    iconLabel->setPixmap(QIcon::fromTheme(QStringLiteral("dialog-password")).pixmap(iconPx, iconPx));
     iconLabel->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     auto *msgLabel = new QLabel(opts.message);
     msgLabel->setWordWrap(true);
@@ -92,11 +95,12 @@ MountAuthDialog *MountAuthDialog::forQuestion(const QString &title, const QStrin
     dlg->setWindowIcon(QIcon::fromTheme(QStringLiteral("dialog-question")));
 
     auto *root = new QVBoxLayout(dlg);
-    root->setSpacing(10);
+    root->setSpacing(fstyleloader::scalePx(10));
 
     auto *header = new QHBoxLayout;
+    const int iconPx = fstyleloader::scalePx(32);
     auto *iconLabel = new QLabel;
-    iconLabel->setPixmap(QIcon::fromTheme(QStringLiteral("dialog-question")).pixmap(32, 32));
+    iconLabel->setPixmap(QIcon::fromTheme(QStringLiteral("dialog-question")).pixmap(iconPx, iconPx));
     iconLabel->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Fixed);
     auto *msgLabel = new QLabel(message);
     msgLabel->setWordWrap(true);

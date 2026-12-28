@@ -68,6 +68,7 @@ forest_add_app_plugin(services-app
         PkgConfig::WAYLAND_CLIENT
         Qt6Xdg
         forestbus
+        fstyleloader
         screentracker
         LayerShellQt::Interface
         toplevels

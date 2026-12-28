@@ -11,6 +11,7 @@
 #include <QPalette>
 #include <QStyle>
 #include <QTimer>
+#include <cmath>
 #include <forest-theme/foresttheme.h>
 #include "forestoutlinestyle.h"
 
@@ -26,10 +27,37 @@ public:
         qApp->setProperty("_forest_style_classname", classname);
         installFontWatcher();
         applypalette();
+        QSettings settings("Forest", "Forest");
+        const foresttheme::UiScale scale = foresttheme::readUiScale(settings);
+        // Set before setStyleSheet() so StyleChange listeners see the new scale.
+        qApp->setProperty("_forest_ui_scale", scale.uiScale());
+        qApp->setProperty("_forest_ui_text_scale", scale.textScale());
         // shared.css is styling common to Forest and Biome (e.g. QMenu).
-        qApp->setStyleSheet(foresttheme::stylesheet(themesdir(), themechain(), {classname, "shared"}));
+        qApp->setStyleSheet(foresttheme::stylesheet(
+            themesdir(), themechain(), {classname, "shared"},
+            scale.uiScale(), scale.textScale()));
         // Notifies in-process listeners (e.g. per-panel stylesheets) to rebuild.
         qApp->setProperty("_forest_style_revision", qApp->property("_forest_style_revision").toInt() + 1);
+    }
+
+    static qreal uiScale(){
+        if (!qApp)
+            return 1.0;
+        bool ok = false;
+        const qreal v = qApp->property("_forest_ui_scale").toReal(&ok);
+        return (ok && std::isfinite(v) && v > 0.0) ? v : 1.0;
+    }
+
+    static qreal textScale(){
+        if (!qApp)
+            return 1.0;
+        bool ok = false;
+        const qreal v = qApp->property("_forest_ui_text_scale").toReal(&ok);
+        return (ok && std::isfinite(v) && v > 0.0) ? v : uiScale();
+    }
+
+    static int scalePx(int basePx){
+        return foresttheme::scalePx(basePx, uiScale());
     }
 
     // QSS doesn't reach the app palette, which Qt resolves SVG currentColor

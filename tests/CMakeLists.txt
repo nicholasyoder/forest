@@ -383,6 +383,24 @@ target_link_libraries(popup_scale_test PRIVATE
 add_test(NAME unit.popup_scale COMMAND popup_scale_test)
 set_tests_properties(unit.popup_scale PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
 
+add_executable(ui_size_test
+    ui_size_test.cpp
+    ${CMAKE_SOURCE_DIR}/system/system-settings/forestthemesettings.cpp
+    ${CMAKE_SOURCE_DIR}/system/system-settings/forestthemesettings.h
+    ${CMAKE_SOURCE_DIR}/system/system-settings/iconthemepair.cpp
+    ${CMAKE_SOURCE_DIR}/system/system-settings/iconthemepair.h
+)
+target_include_directories(ui_size_test PRIVATE
+    ${CMAKE_SOURCE_DIR}
+    ${CMAKE_SOURCE_DIR}/system/system-settings
+)
+target_compile_definitions(ui_size_test PRIVATE TEST_THEMES_DIR="${CMAKE_SOURCE_DIR}/usr/share/forest/themes")
+target_link_libraries(ui_size_test PRIVATE
+    settings-widgets fstyleloader forestbus ForestTheme::ForestTheme Qt6::Widgets Qt6::DBus
+)
+add_test(NAME unit.ui_size COMMAND ui_size_test)
+set_tests_properties(unit.ui_size PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+
 add_subdirectory(fuzz)
 
 find_package(Python3 COMPONENTS Interpreter)

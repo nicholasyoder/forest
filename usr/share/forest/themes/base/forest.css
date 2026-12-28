@@ -360,6 +360,7 @@
     min-height: 24px;
     max-height: 24px;
     margin-bottom: 10px;
+    qproperty-iconSize: 16px 16px;
 }
 
 #notifyActions {

@@ -3,6 +3,7 @@ Changelog
 ============
 
 * Unreleased
+  - Add global UI size and text size controls (75%–250%) on Appearance → Theme, scaling panels, menus, popups, notifications, Forest windows, and Biome window decorations live
   - Add live per-panel size and text size controls (75%–250%) in Panel Settings
   - Size vertical panels to the same baseline thickness as horizontal ones, growing any panel when an applet needs more room
   - Replace the default wallpaper with a built-in abstract SVG (`forest.svg`) and render SVG wallpapers in 16-bit with dithering to eliminate dark-gradient banding

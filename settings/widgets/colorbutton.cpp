@@ -3,13 +3,22 @@
 #include "colorbutton.h"
 
 #include <QColorDialog>
+#include <QEvent>
 #include <QPainter>
 #include <QStyleOptionButton>
 
+#include "fstyleloader.h"
+
 ColorButton::ColorButton(QWidget *parent) : QPushButton(parent){
     setObjectName("settingsColorButton");
-    setMinimumWidth(56);
+    setMinimumWidth(fstyleloader::scalePx(56));
     connect(this, &QPushButton::clicked, this, &ColorButton::pick);
+}
+
+void ColorButton::changeEvent(QEvent *event){
+    QPushButton::changeEvent(event);
+    if (event->type() == QEvent::StyleChange)
+        setMinimumWidth(fstyleloader::scalePx(56));
 }
 
 void ColorButton::setAlphaEnabled(bool enabled){

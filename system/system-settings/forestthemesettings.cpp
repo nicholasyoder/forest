@@ -22,6 +22,7 @@
 
 #include "forestbus.h"
 #include "fstyleloader.h"
+#include "settingsrow.h"
 #include "toolkitsync.h"
 
 namespace {
@@ -60,7 +61,7 @@ public:
     {
         setCheckable(true);
         setAttribute(Qt::WA_Hover);
-        setFixedSize(26, 26);
+        updateSize();
         setToolTip(name);
         setAccessibleName(name);
         setCursor(Qt::PointingHandCursor);
@@ -69,21 +70,29 @@ public:
     QColor color() const { return m_color; }
 
 protected:
+    void changeEvent(QEvent *event) override {
+        QAbstractButton::changeEvent(event);
+        if (event->type() == QEvent::StyleChange)
+            updateSize();
+    }
+
     void paintEvent(QPaintEvent *) override {
         QPainter p(this);
         p.setRenderHint(QPainter::Antialiasing);
 
+        const qreal s = width() / 26.0;
         const QRectF bounds(rect());
-        const QRectF dot = bounds.adjusted(3.5, 3.5, -3.5, -3.5);
+        const QRectF dot = bounds.adjusted(3.5 * s, 3.5 * s, -3.5 * s, -3.5 * s);
 
         if (isChecked() || underMouse() || hasFocus()) {
             QColor ring = isChecked() ? palette().color(QPalette::Text)
                                       : palette().color(QPalette::PlaceholderText);
             if (!isChecked())
                 ring.setAlpha(140);
-            p.setPen(QPen(ring, 1.5));
+            p.setPen(QPen(ring, 1.5 * s));
             p.setBrush(Qt::NoBrush);
-            p.drawEllipse(bounds.adjusted(1.25, 1.25, -1.25, -1.25));
+            const qreal inset = 1.25 * s;
+            p.drawEllipse(bounds.adjusted(inset, inset, -inset, -inset));
         }
 
         p.setPen(QPen(QColor(0, 0, 0, 60), 1.0));
@@ -92,7 +101,7 @@ protected:
 
         if (isChecked()) {
             const QColor check = foresttheme::highlightedTextFor(m_color);
-            p.setPen(QPen(check, 1.8, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+            p.setPen(QPen(check, 1.8 * s, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
             const QPointF c = dot.center();
             const qreal r = dot.width() * 0.25;
             p.drawLine(QPointF(c.x() - r, c.y() + r * 0.05),
@@ -103,6 +112,11 @@ protected:
     }
 
 private:
+    void updateSize() {
+        const int sz = fstyleloader::scalePx(26);
+        setFixedSize(sz, sz);
+    }
+
     QColor m_color;
 };
 
@@ -117,20 +131,19 @@ public:
         setObjectName(QStringLiteral("themeUndoBar"));
         setAttribute(Qt::WA_Hover);
 
-        auto *layout = new QHBoxLayout(this);
-        layout->setContentsMargins(12, 8, 10, 11); // extra bottom margin for countdown strip
-        layout->setSpacing(8);
+        m_layout = new QHBoxLayout(this);
+        updateLayoutMetrics();
 
         m_label = new QLabel(this);
         m_label->setObjectName(QStringLiteral("themeUndoLabel"));
         m_label->setWordWrap(true);
-        layout->addWidget(m_label, 1);
+        m_layout->addWidget(m_label, 1);
 
         m_undoButton = new QPushButton(tr("&Undo"), this);
         m_undoButton->setObjectName(QStringLiteral("themeUndoButton"));
         m_undoButton->setCursor(Qt::PointingHandCursor);
         m_undoButton->installEventFilter(this);
-        layout->addWidget(m_undoButton);
+        m_layout->addWidget(m_undoButton);
 
         m_dismissButton = new QToolButton(this);
         m_dismissButton->setObjectName(QStringLiteral("themeUndoDismissButton"));
@@ -140,7 +153,7 @@ public:
         m_dismissButton->setAccessibleName(tr("Dismiss"));
         m_dismissButton->installEventFilter(this);
         updateDismissIcon();
-        layout->addWidget(m_dismissButton);
+        m_layout->addWidget(m_dismissButton);
 
         m_tickTimer = new QTimer(this);
         m_tickTimer->setInterval(kUndoTickMs);
@@ -197,6 +210,8 @@ protected:
 
     void changeEvent(QEvent *event) override {
         QFrame::changeEvent(event);
+        if (event->type() == QEvent::StyleChange)
+            updateLayoutMetrics();
         if (event->type() == QEvent::StyleChange || event->type() == QEvent::PaletteChange)
             updateDismissIcon();
     }
@@ -222,20 +237,23 @@ protected:
         p.setRenderHint(QPainter::Antialiasing);
 
         const qreal fraction = std::clamp(qreal(m_remainingMs) / qreal(kUndoDurationMs), 0.0, 1.0);
-        constexpr qreal kInset = 10.0;
-        const QRectF track(kInset, height() - 5.0, std::max<qreal>(0.0, width() - kInset * 2.0), 3.0);
+        const qreal s = fstyleloader::uiScale();
+        const qreal inset = 10.0 * s;
+        const qreal barHeight = std::max<qreal>(2.0, 3.0 * s);
+        const qreal barRadius = barHeight / 2.0;
+        const QRectF track(inset, height() - barHeight - 2.0 * s, std::max<qreal>(0.0, width() - inset * 2.0), barHeight);
         const QRectF fill(track.left(), track.top(), track.width() * fraction, track.height());
 
         QColor trackColor = palette().color(QPalette::Mid);
         trackColor.setAlpha(90);
         p.setPen(Qt::NoPen);
         p.setBrush(trackColor);
-        p.drawRoundedRect(track, 1.5, 1.5);
+        p.drawRoundedRect(track, barRadius, barRadius);
 
         QColor barColor = palette().color(QPalette::Highlight);
         barColor.setAlpha(isPaused() ? 130 : 230);
         p.setBrush(barColor);
-        p.drawRoundedRect(fill, 1.5, 1.5);
+        p.drawRoundedRect(fill, barRadius, barRadius);
     }
 
 private:
@@ -281,6 +299,15 @@ private:
         update();
     }
 
+    void updateLayoutMetrics() {
+        if (!m_layout)
+            return;
+        m_layout->setContentsMargins(fstyleloader::scalePx(12), fstyleloader::scalePx(8),
+                                     fstyleloader::scalePx(10), fstyleloader::scalePx(11));
+        m_layout->setSpacing(fstyleloader::scalePx(8));
+    }
+
+    QHBoxLayout *m_layout = nullptr;
     QLabel *m_label = nullptr;
     QPushButton *m_undoButton = nullptr;
     QToolButton *m_dismissButton = nullptr;
@@ -356,9 +383,65 @@ ForestThemeSettings::ForestThemeSettings()
 
     settings_item->add_child(accent_group);
 
+    auto *size_group = new settings_widget_group(tr("Size"));
+
+    auto *ui_size_row = new QWidget;
+    auto *ui_size_layout = new QHBoxLayout(ui_size_row);
+    ui_size_layout->setContentsMargins(0, 0, 0, 0);
+    ui_size_layout->setSpacing(8);
+    ui_size_slider = new SizeSlider(QStringLiteral("uiSizeSlider"), QStringLiteral("uiSizeValue"));
+    ui_size_slider->setObjectName(QStringLiteral("uiSizeControl"));
+    reset_ui_size_button = new QPushButton(tr("Reset"));
+    reset_ui_size_button->setObjectName(QStringLiteral("uiSizeResetButton"));
+    reset_ui_size_button->setToolTip(tr("Reset UI and text size to 100%"));
+    ui_size_layout->addWidget(ui_size_slider, 1);
+    ui_size_layout->addWidget(reset_ui_size_button);
+    size_group->add_child(new settings_widget(
+        tr("UI size"),
+        tr("Forest UI and window frames"),
+        ui_size_row));
+
+    ui_auto_text_size = new QCheckBox;
+    ui_auto_text_size->setObjectName(QStringLiteral("uiAutoTextSize"));
+    size_group->add_child(new settings_widget(
+        tr("Automatic text size"), tr("Follows the UI size"), ui_auto_text_size));
+
+    ui_text_size_slider = new SizeSlider(QStringLiteral("uiTextSizeSlider"), QStringLiteral("uiTextSizeValue"));
+    ui_text_size_slider->setObjectName(QStringLiteral("uiTextSizeControl"));
+    size_group->add_child(new settings_widget(
+        tr("Text size"),
+        tr("Relative to the Fonts page"),
+        ui_text_size_slider));
+
+    connect(ui_size_slider, &SizeSlider::liveChanged, this, [this](int percent) {
+        set_ui_size(percent, false);
+    });
+    connect(ui_size_slider, &SizeSlider::committed, this, [this](int percent) {
+        set_ui_size(percent, true);
+    });
+    connect(ui_auto_text_size, &QCheckBox::toggled, this, &ForestThemeSettings::set_auto_text_size);
+    connect(ui_text_size_slider, &SizeSlider::liveChanged, this, [this](int percent) {
+        set_ui_text_size(percent, false);
+    });
+    connect(ui_text_size_slider, &SizeSlider::committed, this, [this](int percent) {
+        set_ui_text_size(percent, true);
+    });
+    connect(reset_ui_size_button, &QPushButton::clicked, this, &ForestThemeSettings::reset_ui_size);
+
+    settings_item->add_child(size_group);
+
+    auto *size_note = new QLabel(tr(
+        "UI size only scales Forest's interface and window decorations, not other apps. "
+        "To scale everything, use Display Configuration → Scale."));
+    size_note->setObjectName(QStringLiteral("settingsNoteLabel"));
+    size_note->setWordWrap(true);
+    settings_item->add_child(new settings_widget("", "", size_note, true));
+
     undo_bar = new ThemeUndoBar;
     connect(undo_bar, &ThemeUndoBar::undoRequested, this, &ForestThemeSettings::undo_last_change);
     settings_item->add_child(new settings_widget("", "", undo_bar, true));
+
+    sync_ui_size_ui();
 }
 
 void ForestThemeSettings::load_desktop_themes()
@@ -384,6 +467,7 @@ void ForestThemeSettings::load_desktop_themes()
 
     sync_accent_ui();
     sync_icon_pairing_ui();
+    sync_ui_size_ui();
 }
 
 QString ForestThemeSettings::theme_display_name(const QString &theme_id) const
@@ -527,6 +611,117 @@ void ForestThemeSettings::undo_last_change()
     apply_theme_and_accent();
 }
 
+void ForestThemeSettings::set_ui_size(int percent, bool commit)
+{
+    const int clamped = std::clamp(percent, foresttheme::kMinUiSize, foresttheme::kMaxUiSize);
+    if (ui_auto_text_size->isChecked())
+        ui_text_size_slider->setValue(clamped);
+
+    QSettings settings(QStringLiteral("Forest"), QStringLiteral("Forest"));
+    if (clamped == foresttheme::kDefaultUiSize)
+        settings.remove(QLatin1String(foresttheme::kUiSizeKey));
+    else
+        settings.setValue(QLatin1String(foresttheme::kUiSizeKey), clamped);
+    settings.sync();
+
+    apply_ui_size(/*apply_self=*/commit, commit ? ui_size_slider : nullptr);
+}
+
+void ForestThemeSettings::set_auto_text_size(bool autoText)
+{
+    ui_text_size_slider->setVisible(!autoText);
+    const int uiPercent = ui_size_slider->value();
+    ui_text_size_slider->setValue(uiPercent);
+
+    QSettings settings(QStringLiteral("Forest"), QStringLiteral("Forest"));
+    if (autoText)
+        settings.remove(QLatin1String(foresttheme::kUiTextSizeKey));
+    else
+        settings.setValue(QLatin1String(foresttheme::kUiTextSizeKey), uiPercent);
+    settings.sync();
+
+    apply_ui_size(/*apply_self=*/true, ui_auto_text_size);
+}
+
+void ForestThemeSettings::set_ui_text_size(int percent, bool commit)
+{
+    const int clamped = std::clamp(percent, foresttheme::kMinUiSize, foresttheme::kMaxUiSize);
+
+    QSettings settings(QStringLiteral("Forest"), QStringLiteral("Forest"));
+    settings.setValue(QLatin1String(foresttheme::kUiTextSizeKey), clamped);
+    settings.sync();
+
+    apply_ui_size(/*apply_self=*/commit, commit ? ui_text_size_slider : nullptr);
+}
+
+void ForestThemeSettings::reset_ui_size()
+{
+    QSettings settings(QStringLiteral("Forest"), QStringLiteral("Forest"));
+    settings.remove(QLatin1String(foresttheme::kUiSizeKey));
+    settings.remove(QLatin1String(foresttheme::kUiTextSizeKey));
+    settings.sync();
+
+    sync_ui_size_ui();
+    apply_ui_size(/*apply_self=*/true, reset_ui_size_button);
+}
+
+void ForestThemeSettings::apply_ui_size(bool apply_self, QWidget *flash_row)
+{
+    QSettings settings(QStringLiteral("Forest"), QStringLiteral("Forest"));
+    settings.sync();
+    const bool ok = settings.status() == QSettings::NoError;
+    const std::optional<int> storedUi = foresttheme::readUiSizePercent(
+        settings, QLatin1String(foresttheme::kUiSizeKey));
+    const std::optional<int> storedText = foresttheme::readUiSizePercent(
+        settings, QLatin1String(foresttheme::kUiTextSizeKey));
+    const foresttheme::UiScale scale = foresttheme::readUiScale(settings);
+
+    // Biome watches its config and rescales decorations, menus, and switcher live.
+    QSettings biome_settings(QStringLiteral("Biome"), QStringLiteral("Biome"));
+    if (scale.uiPercent == foresttheme::kDefaultUiSize)
+        biome_settings.remove(QStringLiteral("Theme/scale"));
+    else
+        biome_settings.setValue(QStringLiteral("Theme/scale"), scale.uiScale());
+    if (!storedText)
+        biome_settings.remove(QStringLiteral("Theme/text_scale"));
+    else
+        biome_settings.setValue(QStringLiteral("Theme/text_scale"), scale.textScale());
+    biome_settings.sync();
+
+    reset_ui_size_button->setEnabled(
+        (storedUi && *storedUi != foresttheme::kDefaultUiSize) || storedText.has_value());
+
+    forestbus::callAsync(forestbus::shell, QStringLiteral("loadstylesheet"));
+    // Defer rescaling our own window until commit so dragging the slider doesn't move it under the cursor.
+    if (apply_self)
+        fstyleloader::apply(QStringLiteral("settings"));
+    if (flash_row)
+        settingsrow::flash(settingsrow::row_of(flash_row), "saved", ok ? "true" : "error", ok ? 1000 : 3000);
+}
+
+void ForestThemeSettings::sync_ui_size_ui()
+{
+    QSettings settings(QStringLiteral("Forest"), QStringLiteral("Forest"));
+    settings.sync();
+    const std::optional<int> storedUi = foresttheme::readUiSizePercent(
+        settings, QLatin1String(foresttheme::kUiSizeKey));
+    const std::optional<int> storedText = foresttheme::readUiSizePercent(
+        settings, QLatin1String(foresttheme::kUiTextSizeKey));
+    const foresttheme::UiScale scale = foresttheme::readUiScale(settings);
+    const bool autoText = !storedText.has_value();
+
+    const QSignalBlocker b1(ui_size_slider);
+    const QSignalBlocker b2(ui_auto_text_size);
+    const QSignalBlocker b3(ui_text_size_slider);
+
+    ui_size_slider->setValue(scale.uiPercent);
+    ui_auto_text_size->setChecked(autoText);
+    ui_text_size_slider->setValue(scale.textPercent);
+    ui_text_size_slider->setVisible(!autoText);
+    reset_ui_size_button->setEnabled(
+        (storedUi && *storedUi != foresttheme::kDefaultUiSize) || storedText.has_value());
+}
+
 void ForestThemeSettings::apply_theme_and_accent()
 {
     QSettings settings(QStringLiteral("Forest"), QStringLiteral("Forest"));
@@ -549,6 +744,7 @@ void ForestThemeSettings::apply_theme_and_accent()
     sync_theme_list();
     sync_accent_ui();
     sync_icon_pairing_ui();
+    sync_ui_size_ui();
 }
 
 void ForestThemeSettings::sync_theme_list()

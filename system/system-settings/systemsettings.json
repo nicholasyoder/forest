@@ -4,7 +4,7 @@
             "path": "appearance/theme",
             "name": "Theme",
             "icon": "preferences-desktop-color",
-            "keywords": ["style", "colors", "colour", "accent", "highlight", "dark", "light", "look", "round", "circle", "icons", "icon", "undo"]
+            "keywords": ["style", "colors", "colour", "accent", "highlight", "dark", "light", "look", "round", "circle", "icons", "icon", "undo", "ui", "size", "scale", "scaling", "text", "zoom"]
         },
         {
             "path": "appearance/icons",

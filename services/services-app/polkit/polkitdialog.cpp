@@ -3,6 +3,7 @@
 #include "polkitdialog.h"
 #include "ui_polkitdialog.h"
 
+#include "fstyleloader.h"
 #include <QPushButton>
 
 QString get_identity_string(PolkitQt1::Identity identity){
@@ -16,9 +17,10 @@ polkitdialog::polkitdialog(const QString &actionId, const QString &message, cons
     ui->setupUi(this);
     ui->messagelabel->setText(message);
     ui->messagelabel->setWordWrap(true);
-    ui->iconlabel->setPixmap(XdgIcon::fromTheme(iconName).pixmap(48, 48));
+    const int iconPx = fstyleloader::scalePx(48);
+    ui->iconlabel->setPixmap(XdgIcon::fromTheme(iconName).pixmap(iconPx, iconPx));
     ui->error_label->setWordWrap(true);
-    setFixedWidth(450);
+    setFixedWidth(fstyleloader::scalePx(450));
 
     foreach (PolkitQt1::Identity identity, identities)
         ui->identitycbox->addItem(get_identity_string(identity));
