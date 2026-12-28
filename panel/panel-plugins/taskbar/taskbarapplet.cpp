@@ -5,6 +5,7 @@
 #include "appindex.h"
 #include "launcherentries.h"
 #include "panelanchor.h"
+#include "panelconfig.h"
 #include "panelseparator.h"
 #include "taskbarbutton.h"
 #include "taskbarconfig.h"
@@ -91,7 +92,7 @@ QStringList fileLabels(const QStringList &paths, const QFontMetrics &metrics)
 TaskbarApplet::TaskbarApplet(TaskbarModel *model, TaskbarView::Filter isHere, const PanelAppletContext &context,
                              QWidget *parent, LauncherEntries *entries)
     : QWidget(parent), m_model(model), m_entries(entries), m_view(new TaskbarView(model, std::move(isHere), this)),
-      m_edge(context.panelEdge), m_layout(new QBoxLayout(direction(context.orientation), this)),
+      m_edge(context.panelEdge), m_scale(context.panelScale), m_layout(new QBoxLayout(direction(context.orientation), this)),
       m_separator(new PanelSeparator(this)), m_preview(new TaskbarPreview(this))
 {
     XdgActivation::instance(); // binds asynchronously; must be ready by the first launch
@@ -133,8 +134,9 @@ void TaskbarApplet::reloadSettings()
     m_separatorSetting = settings.value(taskbarconfig::separator, taskbarconfig::separator_default).toBool();
     updateLayout();
     m_maxButtonSize = settings.value(taskbarconfig::maxbuttonsize, taskbarconfig::maxbuttonsize_default).toInt();
+    const int scaledMax = scaledMaxButtonSize();
     for (TaskbarButton *button : std::as_const(m_buttons))
-        button->setMaximumTitledWidth(m_maxButtonSize);
+        button->setMaximumTitledWidth(scaledMax);
     m_elsewhere = elsewhereMode(settings.value(taskbarconfig::elsewhere, taskbarconfig::elsewhere_default).toString());
     m_view->setElsewhere(m_elsewhere);
     m_preview->setEnabled(
@@ -151,6 +153,27 @@ void TaskbarApplet::onPanelEdgeChanged(Qt::Edge edge, Qt::Orientation orientatio
         button->setEdge(edge);
     updateLayout();
     updateGeometry();
+}
+
+void TaskbarApplet::onPanelScaleChanged(qreal scale)
+{
+    if (qFuzzyCompare(m_scale, scale))
+        return;
+    m_scale = scale;
+    const int scaledMax = scaledMaxButtonSize();
+    for (TaskbarButton *button : std::as_const(m_buttons))
+        button->setMaximumTitledWidth(scaledMax);
+    updateGeometry();
+}
+
+int TaskbarApplet::scaledMaxButtonSize() const
+{
+    return panelconfig::scalePx(m_maxButtonSize, m_scale);
+}
+
+int TaskbarApplet::scaledMinimumLength() const
+{
+    return panelconfig::scalePx(minimumLength, m_scale);
 }
 
 void TaskbarApplet::updateLayout()
@@ -197,14 +220,14 @@ TaskbarButton *TaskbarApplet::buttonFor(QWidget *target) const
 QSize TaskbarApplet::sizeHint() const
 {
     QSize size = m_layout->sizeHint();
-    along(size) = qMax(along(size), minimumLength);
+    along(size) = qMax(along(size), scaledMinimumLength());
     return size;
 }
 
 QSize TaskbarApplet::minimumSizeHint() const
 {
     QSize size = m_layout->minimumSize();
-    along(size) = minimumLength;
+    along(size) = scaledMinimumLength();
     return size;
 }
 
@@ -366,7 +389,7 @@ TaskbarButton *TaskbarApplet::createButton()
 {
     auto *button = new TaskbarButton(this);
     button->setEdge(m_edge);
-    button->setMaximumTitledWidth(m_maxButtonSize);
+    button->setMaximumTitledWidth(scaledMaxButtonSize());
     connect(button, &TaskbarButton::clicked, this, [this, button] { click(button); });
     connect(button, &TaskbarButton::middleClicked, this, [this, button] { launch(button); });
     connect(button, &TaskbarButton::menuRequested, this, [this, button] { showWindowMenu(button); });

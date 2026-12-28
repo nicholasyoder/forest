@@ -29,6 +29,7 @@ public:
     QWidget *widget() override { return this; }
     void reloadSettings() override { loadSettings(); }
     void onPanelEdgeChanged(Qt::Edge edge, Qt::Orientation orientation) override;
+    void onPanelScaleChanged(qreal scale) override;
 
 private slots:
     void updateSensor();
@@ -38,6 +39,7 @@ private slots:
 
 private:
     void applyBarOrientation(Qt::Orientation panelOrientation);
+    void applyBarGeometry();
     QString formatTemp(double celsius);
     void updatePopupSensors();
 
@@ -69,6 +71,7 @@ private:
     QList<SensorDescriptor> popupsensors;
     QColor backcolor;
     Qt::Orientation barorientation = Qt::Vertical;
+    qreal panelScale = 1.0;
 };
 
 class SensorsFactory : public QObject, public PanelAppletFactory

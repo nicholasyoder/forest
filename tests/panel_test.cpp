@@ -3,6 +3,7 @@
 #include "test.h"
 
 #include "panelhost.h"
+#include "graphmonitorconfig.h"
 #include "panelanchor.h"
 #include "panelbutton.h"
 #include "panelconfig.h"
@@ -591,6 +592,204 @@ void testThemeScaling()
     qInstallMessageHandler(prev);
 }
 
+void testPerPanelSize()
+{
+    const QString dir = QStringLiteral(TEST_THEMES_DIR);
+    const auto process = [] {
+        for (int i = 0; i < 5; ++i)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    };
+
+    // Pure config resolution and clamping.
+    {
+        const panelconfig::PanelScale g100{100, 100, true};
+        const panelconfig::PanelScale g125_150{125, 150, true};
+        auto s = panelconfig::resolveScale(std::nullopt, std::nullopt, g100);
+        EXPECT(s.uiPercent == 100 && s.textPercent == 100 && s.matchesGlobal, "default matches global");
+        s = panelconfig::resolveScale(150, std::nullopt, g100);
+        EXPECT(s.uiPercent == 150 && s.textPercent == 150 && !s.matchesGlobal, "own size drives auto text size");
+        s = panelconfig::resolveScale(std::nullopt, 130, g100);
+        EXPECT(s.uiPercent == 100 && s.textPercent == 130 && !s.matchesGlobal, "own text size alone");
+        s = panelconfig::resolveScale(125, std::nullopt, g125_150);
+        EXPECT(s.uiPercent == 125 && s.textPercent == 125 && !s.matchesGlobal, "own size overrides global text size");
+        s = panelconfig::resolveScale(125, 150, g125_150);
+        EXPECT(s.uiPercent == 125 && s.textPercent == 150 && s.matchesGlobal, "explicit values matching global skip sheet");
+        EXPECT(panelconfig::scalePx(0, 1.5) == 0 && panelconfig::scalePx(35, 1.5) == 53
+               && panelconfig::scalePx(40, 1.5) == 60 && panelconfig::scalePx(1, 0.75) == 1, "scalePx rounding");
+    }
+
+    QSettings forestSettings("Forest", "Forest");
+    forestSettings.setValue("theme", "Round-Dark");
+    forestSettings.remove("ui_size");
+    forestSettings.remove("ui_text_size");
+    forestSettings.sync();
+
+    const QString roundCss = foresttheme::stylesheet(dir, foresttheme::chain(dir, "Round-Dark"), {"forest", "shared"});
+    const QString circleCss = foresttheme::stylesheet(dir, foresttheme::chain(dir, "Circle-Light"), {"forest", "shared"});
+    const QFont origFont = QApplication::font();
+    const double basePt = origFont.pointSizeF() > 0.0 ? origFont.pointSizeF() : foresttheme::defaultSystemFontSize();
+    qApp->setStyleSheet(roundCss);
+
+    QSettings panelSettings("Forest", "Panel");
+    panelSettings.clear();
+    panelSettings.setValue("panels", QStringList{"panel-1", "panel-2"});
+    panelSettings.setValue("panel-1/position", "Bottom");
+    panelSettings.setValue("panel-2/position", "Top");
+    {
+        QSettings sensorSettings("Forest", panelconfig::instanceSettings("sensors-1"));
+        sensorSettings.setValue("display", "bars");
+        sensorSettings.setValue("barwidth", 6);
+        sensorSettings.setValue("barspacing", 2);
+        sensorSettings.setValue("margin", 4);
+        sensorSettings.sync();
+    }
+    panelconfig::writeApplets(panelSettings, "panel-1",
+                              {{"quicklaunch", "quicklaunch-1"}, {"clock", "clock-1"},
+                               {"cpumonitor", "cpumonitor-1"}, {"taskbar", "taskbar-1"},
+                               {"sensors", "sensors-1"}});
+    panelconfig::writeApplets(panelSettings, "panel-2",
+                              {{"quicklaunch", "quicklaunch-2"}, {"clock", "clock-2"}});
+    panelSettings.sync();
+
+    PanelHost host;
+    host.set_themes_dir(dir);
+    host.setupPlug();
+    for (Panel *p : host.panels())
+        p->window()->resize(800, p->window()->height());
+    process();
+
+    Panel *p1 = host.panels().value(0);
+    Panel *p2 = host.panels().value(1);
+    EXPECT(p1 && p2, "two panels loaded");
+    if (!p1 || !p2)
+        return;
+
+    const auto frame = [](Panel *p) { return p->findChild<QFrame *>("panel"); };
+    const auto firstIconSize = [](Panel *p) {
+        for (QFrame *b : p->findChildren<QFrame *>("panelButton")) {
+            if (b->property("buttontype").toString() == "Icon")
+                return static_cast<panelbutton *>(b)->iconSize();
+        }
+        return QSize();
+    };
+    const auto clockFontPt = [](Panel *p) {
+        for (QFrame *b : p->findChildren<QFrame *>("panelButton")) {
+            if (b->property("buttontype").toString() == "Text")
+                return b->font().pointSizeF();
+        }
+        return 0.0;
+    };
+    const auto graphWidth = [](Panel *p) {
+        const QList<QWidget *> w = widgets(p);
+        if (w.size() >= 3 && w.at(2)->layout() && w.at(2)->layout()->count() > 0) {
+            if (QWidget *g = w.at(2)->layout()->itemAt(0)->widget())
+                return g->minimumWidth();
+        }
+        return 0;
+    };
+    const auto sensorBarsLayout = [](Panel *p) -> QLayout * {
+        if (QFrame *bars = p->findChild<QFrame *>("sensorBars"))
+            return bars->layout();
+        return nullptr;
+    };
+    const auto taskbarMinW = [](Panel *p) {
+        const QList<QWidget *> w = widgets(p);
+        return w.size() >= 4 ? w.at(3)->minimumSizeHint().width() : 0;
+    };
+
+    EXPECT(frame(p1)->styleSheet().isEmpty() && frame(p2)->styleSheet().isEmpty(), "global panels skip per-panel stylesheet");
+    EXPECT(p1->window()->height() == 36 && p2->window()->height() == 36, "baseline 36px on both panels");
+    EXPECT(firstIconSize(p1) == QSize(22, 22) && firstIconSize(p2) == QSize(22, 22), "baseline 22px icons");
+    EXPECT(graphWidth(p1) == graphmonitorconfig::width_default, "baseline graph width");
+    EXPECT(taskbarMinW(p1) == 40, "baseline taskbar minimumLength");
+    EXPECT(sensorBarsLayout(p1) && sensorBarsLayout(p1)->spacing() == 2
+           && sensorBarsLayout(p1)->contentsMargins().left() == 4, "baseline sensor bar layout");
+
+    // Scale panel 1 to 150%; panel 2 and unparented menus/popups stay at 100%.
+    panelSettings.setValue("panel-1/size", 150);
+    panelSettings.sync();
+    host.reload();
+    process();
+
+    EXPECT(!frame(p1)->styleSheet().isEmpty() && frame(p2)->styleSheet().isEmpty(), "only customized panel gets stylesheet");
+    EXPECT(p1->window()->height() >= 52 && p1->window()->height() <= 56, "panel 1 scales to ~53-54px at 150%");
+    EXPECT(p2->window()->height() == 36, "panel 2 unaffected by panel 1 size");
+    EXPECT(firstIconSize(p1) == QSize(33, 33) && firstIconSize(p2) == QSize(22, 22), "icons scale on panel 1 only");
+    EXPECT(std::abs(clockFontPt(p1) - basePt * 1.5) < 0.2, "panel 1 clock text scales to 150%");
+    EXPECT(std::abs(clockFontPt(p2) - basePt) < 0.2, "panel 2 clock text stays 100%");
+    EXPECT(graphWidth(p1) == panelconfig::scalePx(graphmonitorconfig::width_default, 1.5), "graph width scales to 150%");
+    EXPECT(taskbarMinW(p1) == 60, "taskbar minimumLength scales to 60px");
+    EXPECT(sensorBarsLayout(p1) && sensorBarsLayout(p1)->spacing() == 3
+           && sensorBarsLayout(p1)->contentsMargins().left() == 6, "sensor bar spacing/margin scale to 150%");
+
+    QLabel unparentedPopup;
+    unparentedPopup.ensurePolished();
+    EXPECT(std::abs(unparentedPopup.font().pointSizeF() - basePt) < 0.2, "unparented popup stays at global font size");
+
+    // Independent text size: 150% panel with 100% text.
+    panelSettings.setValue("panel-1/text_size", 100);
+    panelSettings.sync();
+    host.reload();
+    process();
+    EXPECT(firstIconSize(p1) == QSize(33, 33) && std::abs(clockFontPt(p1) - basePt) < 0.2,
+           "independent text_size=100 keeps 150% icons with 100% text");
+
+    // Global size with custom text_size=200: C++ sizes stay 100%, text scales to 200%.
+    panelSettings.remove("panel-1/size");
+    panelSettings.setValue("panel-1/text_size", 200);
+    panelSettings.sync();
+    host.reload();
+    process();
+    EXPECT(!frame(p1)->styleSheet().isEmpty() && firstIconSize(p1) == QSize(22, 22)
+           && graphWidth(p1) == graphmonitorconfig::width_default && taskbarMinW(p1) == 40
+           && std::abs(clockFontPt(p1) - basePt * 2.0) < 0.2,
+           "text_size alone scales text while keeping 100% icons and C++ sizes");
+
+    // Theme reload via _forest_style_revision rebuilds panel 1's stylesheet at its 150% scale.
+    panelSettings.setValue("panel-1/size", 150);
+    panelSettings.remove("panel-1/text_size");
+    panelSettings.sync();
+    host.reload();
+    process();
+
+    forestSettings.setValue("theme", "Circle-Light");
+    forestSettings.sync();
+    qApp->setStyleSheet(circleCss);
+    qApp->setProperty("_forest_style_revision", qApp->property("_forest_style_revision").toInt() + 1);
+    process();
+    EXPECT(p1->window()->height() >= 70 && p1->window()->height() <= 74, "loadstylesheet rebuilds panel 1 with Circle-Light at 150%");
+    EXPECT(p2->window()->height() == 48, "panel 2 follows Circle-Light at 100%");
+
+    // ApplicationFontChange updates scaled panel's base font size.
+    QFont bigger = origFont;
+    bigger.setPointSizeF(basePt + 4.0);
+    QApplication::setFont(bigger);
+    process();
+    EXPECT(std::abs(clockFontPt(p1) - (basePt + 4.0) * 1.5) < 0.3, "ApplicationFontChange rescales panel text");
+    QApplication::setFont(origFont);
+
+    forestSettings.setValue("theme", "Round-Dark");
+    forestSettings.sync();
+    qApp->setStyleSheet(roundCss);
+    qApp->setProperty("_forest_style_revision", qApp->property("_forest_style_revision").toInt() + 1);
+    process();
+
+    // Resetting panel 1 back to global clears its stylesheet and restores 100% sizes.
+    panelSettings.remove("panel-1/size");
+    panelSettings.remove("panel-1/text_size");
+    panelSettings.sync();
+    host.reload();
+    process();
+    EXPECT(frame(p1)->styleSheet().isEmpty() && p1->window()->height() == 36
+           && firstIconSize(p1) == QSize(22, 22) && graphWidth(p1) == graphmonitorconfig::width_default
+           && taskbarMinW(p1) == 40,
+           "removing panel size restores global stylesheet and 100% sizes");
+
+    panelSettings.clear();
+    forestSettings.clear();
+    qApp->setStyleSheet({});
+}
+
 void testTooltip()
 {
     writePanel({{"quicklaunch", "quicklaunch-1"}, {"clock", "clock-1"}, {"clock", "clock-2"}});
@@ -698,6 +897,7 @@ int main(int argc, char **argv)
     testThemes();
     testThicknessFromContents();
     testThemeScaling();
+    testPerPanelSize();
     testTooltip();
     testNewIcons(home);
     return foresttest::finish("panel_test");

@@ -20,6 +20,7 @@ public slots:
     void setactive(int num);
     int desknumber(){return desknum;}
     void setNumDeskWindows(int num);
+    void setScale(qreal scale);
 
 protected:
     void resizeEvent(QResizeEvent *event) override;
@@ -30,6 +31,7 @@ private:
 
     int desknum = 0;
     int numDeskWindows = 0;
+    qreal m_scale = 1.0;
     QList<QFrame*> windows;
 };
 

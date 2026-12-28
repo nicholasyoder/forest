@@ -2015,6 +2015,28 @@ void testFactory()
     }
 }
 
+void testScale()
+{
+    Fixture f(1200);
+    auto w = f.open("firefox", "Firefox Browser");
+    settle();
+    EXPECT(f.buttons().size() == 1, "one labelled window");
+    const int baseBtnW = f.buttons().first()->sizeHint().width();
+    const int baseMinW = f.applet->minimumSizeHint().width();
+    EXPECT(baseBtnW == taskbarconfig::maxbuttonsize_default && baseMinW == 40, "baseline maxbuttonsize and minimumLength");
+
+    f.applet->onPanelScaleChanged(1.5);
+    settle();
+    EXPECT(f.buttons().first()->sizeHint().width() == qRound(taskbarconfig::maxbuttonsize_default * 1.5),
+           "labelled button maxbuttonsize scales to 150%");
+    EXPECT(f.applet->minimumSizeHint().width() == 60, "minimumLength scales to 150%");
+
+    f.applet->onPanelScaleChanged(1.0);
+    settle();
+    EXPECT(f.buttons().first()->sizeHint().width() == baseBtnW && f.applet->minimumSizeHint().width() == baseMinW,
+           "restores baseline sizes at 100%");
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -2056,5 +2078,6 @@ int main(int argc, char **argv)
     testGroupedThemes();
     testBadgeThemes();
     testFactory();
+    testScale();
     return foresttest::finish("taskbar_applet_test");
 }

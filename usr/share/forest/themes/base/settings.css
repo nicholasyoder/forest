@@ -361,7 +361,9 @@
 }
 
 #nightLightTempValue,
-#brightnessValue {
+#brightnessValue,
+#panelSizeValue,
+#panelTextSizeValue {
     color: palette(placeholder-text);
 }
 

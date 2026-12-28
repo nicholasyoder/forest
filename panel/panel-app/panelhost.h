@@ -28,16 +28,22 @@ public:
 
     void setupPlug() override;
     const QList<Panel *> &panels() const { return shown_panels; }
+    void set_themes_dir(const QString &dir) { themes_dir = dir; }
+    void reload_stylesheets();
 
 public slots:
     // Applies Panel.conf, touching only what changed.
     Q_SCRIPTABLE void reload();
     Q_SCRIPTABLE void reloadapplet(const QString &id);
 
+protected:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
 private:
     // Loads the applets' factories. Adds single-instance ones to used_singles, and skips those already in it.
     QList<PanelItem> resolve_items(const QList<panelconfig::PluginEntry> &entries, QSet<QString> &used_singles) const;
 
+    QString themes_dir;
     QSettings *settings = new QSettings("Forest", "Panel", this);
     ToplevelTracker *toplevel_tracker = nullptr;
     AppIndex *app_index = nullptr;

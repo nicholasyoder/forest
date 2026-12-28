@@ -35,6 +35,7 @@ public:
     QWidget *widget() override { return this; }
     void reloadSettings() override;
     void onPanelEdgeChanged(Qt::Edge edge, Qt::Orientation orientation) override;
+    void onPanelScaleChanged(qreal scale) override;
     void populateContextMenu(QMenu *menu, QWidget *target) override;
     QWidget *contextMenuAnchor(QWidget *target) override;
 
@@ -74,6 +75,9 @@ private:
     // Middle of the group's buttons, along the panel.
     int groupCenter(const QString &id) const;
 
+    int scaledMaxButtonSize() const;
+    int scaledMinimumLength() const;
+
     TaskbarModel *m_model;
     LauncherEntries *m_entries; // may be null
     WorkspaceTracker *m_workspaces = nullptr; // host-owned
@@ -85,6 +89,7 @@ private:
     bool m_groupedSetting = false;
     bool m_grouped = false; // the setting, or a vertical panel
     int m_maxButtonSize = 0;
+    qreal m_scale = 1.0;
     QBoxLayout *m_layout;
     PanelSeparator *m_separator; // only in the layout while shown
     QList<TaskbarButton *> m_buttons; // in layout order

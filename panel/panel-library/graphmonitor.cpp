@@ -29,8 +29,9 @@ GraphMonitor::~GraphMonitor()
     delete m_popup;
 }
 
-void GraphMonitor::init()
+void GraphMonitor::init(qreal scale)
 {
+    panelScale = scale;
     XdgActivation::instance();
 
     gwidget = new graphwidget;
@@ -79,10 +80,19 @@ void GraphMonitor::onPanelEdgeChanged(Qt::Edge, Qt::Orientation orientation)
     applyLength(orientation);
 }
 
+void GraphMonitor::onPanelScaleChanged(qreal scale)
+{
+    if (qFuzzyCompare(panelScale, scale))
+        return;
+    panelScale = scale;
+    applyLength(panelOrientation(panelEdge(this)));
+    updateGeometry();
+}
+
 void GraphMonitor::applyLength(Qt::Orientation orientation)
 {
     namespace cfg = graphmonitorconfig;
-    const int length = qMax(1, settings->value(cfg::width, cfg::width_default).toInt());
+    const int length = panelconfig::scalePx(qMax(1, settings->value(cfg::width, cfg::width_default).toInt()), panelScale);
     gwidget->setMinimumSize(0, 0);
     gwidget->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
     if (orientation == Qt::Vertical)

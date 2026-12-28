@@ -8,7 +8,7 @@ static QBoxLayout::Direction direction(Qt::Orientation orientation)
 }
 
 deskswitch::deskswitch(const PanelAppletContext &context, QWidget *parent)
-    : panelbutton(Custom, parent)
+    : panelbutton(Custom, parent), panelScale(context.panelScale)
 {
     baselayout = new QBoxLayout(direction(context.orientation), this);
     baselayout->setContentsMargins(QMargins(0, 0, 0, 0));
@@ -26,6 +26,15 @@ void deskswitch::onPanelEdgeChanged(Qt::Edge, Qt::Orientation orientation)
     baselayout->setDirection(direction(orientation));
 }
 
+void deskswitch::onPanelScaleChanged(qreal scale)
+{
+    if (qFuzzyCompare(panelScale, scale))
+        return;
+    panelScale = scale;
+    for (deskbutton *bt : std::as_const(dbuttons))
+        bt->setScale(panelScale);
+}
+
 void deskswitch::setupbts()
 {
     dbuttons.clear();
@@ -39,6 +48,7 @@ void deskswitch::setupbts()
         return;
     for (int index = 0; index < workspaces->count(); index++) {
         auto *bt = new deskbutton(index);
+        bt->setScale(panelScale);
         baselayout->addWidget(bt);
         connect(bt, &deskbutton::clicked, this, &deskswitch::switchtodesk);
         connect(this, &deskswitch::activate, bt, &deskbutton::setactive);

@@ -45,7 +45,7 @@ public:
     PanelApplet *create(const PanelAppletContext &context, QWidget *parent = nullptr) override
     {
         auto *applet = new cpumon(context.instanceId, parent);
-        applet->init();
+        applet->init(context.panelScale);
         return applet;
     }
 };

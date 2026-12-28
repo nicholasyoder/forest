@@ -3,6 +3,7 @@
 #include "deskbutton.h"
 
 #include <QStyle>
+#include <cmath>
 
 deskbutton::deskbutton(int desknumber)
 {
@@ -41,6 +42,14 @@ void deskbutton::setNumDeskWindows(int num)
     layoutWindows();
 }
 
+void deskbutton::setScale(qreal scale)
+{
+    if (qFuzzyCompare(m_scale, scale))
+        return;
+    m_scale = scale;
+    layoutWindows();
+}
+
 void deskbutton::resizeEvent(QResizeEvent *event)
 {
     QFrame::resizeEvent(event);
@@ -59,7 +68,10 @@ void deskbutton::layoutWindows()
 
     for (int i = 0; i < windows.length(); i++){
         if (i < shown.length()){
-            windows[i]->setGeometry(box.translated(shown[i], shown[i]));
+            int delta = int(std::lround(shown[i] * m_scale));
+            if (shown[i] != 0 && delta == 0)
+                delta = shown[i] > 0 ? 1 : -1;
+            windows[i]->setGeometry(box.translated(delta, delta));
             windows[i]->show();
         }
         else

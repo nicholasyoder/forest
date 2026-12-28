@@ -73,7 +73,8 @@ class Panel : public QWidget
     Q_OBJECT
 
 public:
-    Panel(const QString &id, ToplevelTracker *toplevel_tracker, AppIndex *app_index);
+    Panel(const QString &id, ToplevelTracker *toplevel_tracker, AppIndex *app_index,
+          const QString &themes_dir = QString());
     ~Panel();
 
     const QString &id() const { return panel_id; }
@@ -81,6 +82,7 @@ public:
 
     // settings is in the panel's group.
     void apply_settings(const QSettings &settings, Qt::Edge edge);
+    void reload_stylesheet();
     void remove_all_except(const QList<PanelItem> &items);
     // Creates the missing items and puts all in order. Call remove_all_except() first.
     void set_items(const QList<PanelItem> &items);
@@ -112,10 +114,12 @@ private:
     bool is_vertical() const { return panelOrientation(edge()) == Qt::Vertical; }
     int desired_thickness() const;
     void apply_orientation();
+    void apply_scale(bool force_stylesheet);
     Qt::Alignment frame_alignment() const;
     void update_alignment();
 
     QString panel_id;
+    QString themes_dir;
     ToplevelTracker *toplevel_tracker = nullptr;
     AppIndex *app_index = nullptr;
     QVBoxLayout *vlayout = nullptr;
@@ -123,6 +127,10 @@ private:
     enum class Align { Start, Center, End };
     Align alignment = Align::Center;
     bool fit_contents = false;
+    std::optional<int> own_size;
+    std::optional<int> own_text_size;
+    panelconfig::PanelScale panel_scale;
+    QString applied_stylesheet;
     QList<LoadedItem> loaded_items;
     QMenu *context_menu = nullptr;
     AutoHideManager *autohide_manager = nullptr;

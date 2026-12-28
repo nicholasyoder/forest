@@ -28,6 +28,8 @@ public:
         applypalette();
         // shared.css is styling common to Forest and Biome (e.g. QMenu).
         qApp->setStyleSheet(foresttheme::stylesheet(themesdir(), themechain(), {classname, "shared"}));
+        // Notifies in-process listeners (e.g. per-panel stylesheets) to rebuild.
+        qApp->setProperty("_forest_style_revision", qApp->property("_forest_style_revision").toInt() + 1);
     }
 
     // QSS doesn't reach the app palette, which Qt resolves SVG currentColor

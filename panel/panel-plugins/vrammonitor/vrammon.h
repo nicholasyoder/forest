@@ -42,7 +42,7 @@ public:
     PanelApplet *create(const PanelAppletContext &context, QWidget *parent = nullptr) override
     {
         auto *applet = new vrammon(context.instanceId, parent);
-        applet->init();
+        applet->init(context.panelScale);
         return applet;
     }
 };

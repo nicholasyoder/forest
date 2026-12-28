@@ -2,6 +2,9 @@
 
 #include "panelhost.h"
 
+#include <QApplication>
+#include <QDynamicPropertyChangeEvent>
+#include <QEvent>
 #include <QJsonObject>
 #include <QtDBus>
 
@@ -27,6 +30,7 @@ void PanelHost::setupPlug(){
     connect(new IconWatcher(this), &IconWatcher::changed, app_index, &AppIndex::changed);
     XdgActivation::instance();
     new PanelTooltip(this);
+    qApp->installEventFilter(this);
 
     reload();
 
@@ -71,7 +75,7 @@ void PanelHost::reload(){
     for (const Wanted &entry : std::as_const(wanted)) {
         Panel *panel = kept.value(entry.config.id);
         if (!panel)
-            panel = new Panel(entry.config.id, toplevel_tracker, app_index);
+            panel = new Panel(entry.config.id, toplevel_tracker, app_index, themes_dir);
         settings->beginGroup(entry.config.id);
         panel->apply_settings(*settings, *entry.config.edge);
         settings->endGroup();
@@ -122,4 +126,21 @@ QList<PanelItem> PanelHost::resolve_items(const QList<panelconfig::PluginEntry> 
 void PanelHost::reloadapplet(const QString &id){
     for (Panel *panel : std::as_const(shown_panels))
         panel->reload_applet(id);
+}
+
+void PanelHost::reload_stylesheets(){
+    for (Panel *panel : std::as_const(shown_panels))
+        panel->reload_stylesheet();
+}
+
+bool PanelHost::eventFilter(QObject *watched, QEvent *event){
+    if (watched == qApp) {
+        if (event->type() == QEvent::DynamicPropertyChange) {
+            if (static_cast<QDynamicPropertyChangeEvent *>(event)->propertyName() == "_forest_style_revision")
+                reload_stylesheets();
+        } else if (event->type() == QEvent::ApplicationFontChange) {
+            reload_stylesheets();
+        }
+    }
+    return QObject::eventFilter(watched, event);
 }
