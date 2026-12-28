@@ -1,0 +1,302 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?>
+<svg
+   width="3840"
+   height="2160"
+   viewBox="0 0 1920 1080"
+   version="1.1"
+   id="svg36"
+   xmlns="http://www.w3.org/2000/svg"
+   xmlns:svg="http://www.w3.org/2000/svg">
+  <defs
+     id="defs26">
+    <linearGradient
+       id="base"
+       x1="0"
+       y1="0"
+       x2="1"
+       y2="1">
+      <stop
+         offset="0%"
+         stop-color="#171918"
+         id="stop1" />
+      <stop
+         offset="50%"
+         stop-color="#1f2320"
+         id="stop2" />
+      <stop
+         offset="100%"
+         stop-color="#191613"
+         id="stop3" />
+    </linearGradient>
+    <radialGradient
+       id="halo"
+       cx="0.62"
+       cy="0.46"
+       r="0.52">
+      <stop
+         offset="0%"
+         stop-color="#5d995a"
+         stop-opacity="0.34"
+         id="stop4" />
+      <stop
+         offset="48%"
+         stop-color="#2c4e31"
+         stop-opacity="0.16"
+         id="stop5" />
+      <stop
+         offset="100%"
+         stop-color="#171918"
+         stop-opacity="0"
+         id="stop6" />
+    </radialGradient>
+    <radialGradient
+       id="warmHalo"
+       cx="0.32"
+       cy="0.72"
+       r="0.48">
+      <stop
+         offset="0%"
+         stop-color="#805e42"
+         stop-opacity="0.30"
+         id="stop7" />
+      <stop
+         offset="0.55000001"
+         stop-color="#473324"
+         stop-opacity="0.12"
+         id="stop8"
+         style="stop-color:#332419;stop-opacity:0.12000003;" />
+      <stop
+         offset="1"
+         stop-color="#171918"
+         stop-opacity="0"
+         id="stop9"
+         style="stop-color:#0f100f;stop-opacity:0;" />
+    </radialGradient>
+    <linearGradient
+       id="beam1"
+       x1="0"
+       y1="0"
+       x2="0"
+       y2="1">
+      <stop
+         offset="0%"
+         stop-color="#4e7a4e"
+         stop-opacity="0.34"
+         id="stop10" />
+      <stop
+         offset="60%"
+         stop-color="#2d4c31"
+         stop-opacity="0.20"
+         id="stop11" />
+      <stop
+         offset="100%"
+         stop-color="#1b261d"
+         stop-opacity="0.04"
+         id="stop12" />
+    </linearGradient>
+    <linearGradient
+       id="beam2"
+       x1="0"
+       y1="0"
+       x2="0"
+       y2="1">
+      <stop
+         offset="0%"
+         stop-color="#78583f"
+         stop-opacity="0.28"
+         id="stop13" />
+      <stop
+         offset="60%"
+         stop-color="#4b3627"
+         stop-opacity="0.22"
+         id="stop14" />
+      <stop
+         offset="100%"
+         stop-color="#241c16"
+         stop-opacity="0.05"
+         id="stop15" />
+    </linearGradient>
+    <linearGradient
+       id="beam3"
+       x1="0"
+       y1="0"
+       x2="0"
+       y2="1">
+      <stop
+         offset="0%"
+         stop-color="#58615b"
+         stop-opacity="0.25"
+         id="stop16" />
+      <stop
+         offset="65%"
+         stop-color="#353b37"
+         stop-opacity="0.18"
+         id="stop17" />
+      <stop
+         offset="100%"
+         stop-color="#1d201e"
+         stop-opacity="0.04"
+         id="stop18" />
+    </linearGradient>
+    <linearGradient
+       id="arc1"
+       x1="860"
+       y1="0"
+       x2="1780"
+       y2="920"
+       gradientUnits="userSpaceOnUse"
+       gradientTransform="translate(72.221969,65.253513)">
+      <stop
+         offset="0%"
+         stop-color="#3d6b43"
+         stop-opacity="0.44"
+         id="stop19" />
+      <stop
+         offset="100%"
+         stop-color="#1e2d21"
+         stop-opacity="0.10"
+         id="stop20" />
+    </linearGradient>
+    <linearGradient
+       id="arc2"
+       x1="140"
+       y1="1180"
+       x2="980"
+       y2="340"
+       gradientUnits="userSpaceOnUse"
+       gradientTransform="translate(-279.23502,18.182749)">
+      <stop
+         offset="0%"
+         stop-color="#6f5039"
+         stop-opacity="0.46"
+         id="stop21" />
+      <stop
+         offset="100%"
+         stop-color="#2c241e"
+         stop-opacity="0.08"
+         id="stop22" />
+    </linearGradient>
+    <linearGradient
+       id="arc3"
+       x1="690"
+       y1="-80"
+       x2="1330"
+       y2="560"
+       gradientUnits="userSpaceOnUse"
+       gradientTransform="translate(-364.32614,-187.09899)">
+      <stop
+         offset="0%"
+         stop-color="#4e5550"
+         stop-opacity="0.40"
+         id="stop23" />
+      <stop
+         offset="100%"
+         stop-color="#232624"
+         stop-opacity="0.08"
+         id="stop24" />
+    </linearGradient>
+    <linearGradient
+       id="floor"
+       x1="0"
+       y1="0"
+       x2="0"
+       y2="1">
+      <stop
+         offset="0%"
+         stop-color="#141615"
+         stop-opacity="0"
+         id="stop25" />
+      <stop
+         offset="100%"
+         stop-color="#121413"
+         stop-opacity="0.72"
+         id="stop26" />
+    </linearGradient>
+  </defs>
+  <rect
+     width="1920"
+     height="1080"
+     fill="url(#base)"
+     id="rect26" />
+  <rect
+     width="1920"
+     height="1080"
+     fill="url(#halo)"
+     id="rect27" />
+  <rect
+     width="1920"
+     height="1080"
+     fill="url(#warmHalo)"
+     id="rect28" />
+  <polygon
+     points="180,0 440,0 260,1080 0,1080"
+     fill="url(#beam3)"
+     id="polygon28" />
+  <polygon
+     points="520,0 820,0 600,1080 300,1080"
+     fill="url(#beam2)"
+     id="polygon29" />
+  <polygon
+     points="940,0 1320,0 1070,1080 690,1080"
+     fill="url(#beam1)"
+     id="polygon30" />
+  <polygon
+     points="1410,0 1740,0 1510,1080 1180,1080"
+     fill="url(#beam3)"
+     id="polygon31" />
+  <circle
+     cx="1392.2219"
+     cy="525.25354"
+     r="460"
+     fill="url(#arc1)"
+     id="circle31"
+     style="fill:url(#arc1)" />
+  <circle
+     cx="280.76495"
+     cy="778.18274"
+     r="420"
+     fill="url(#arc2)"
+     id="circle32"
+     style="fill:url(#arc2)" />
+  <circle
+     cx="645.67389"
+     cy="52.901001"
+     r="320"
+     fill="url(#arc3)"
+     id="circle33"
+     style="fill:url(#arc3)" />
+  <circle
+     cx="1392.2219"
+     cy="525.25354"
+     r="460"
+     fill="none"
+     stroke="#85be80"
+     stroke-width="1.6"
+     opacity="0.3"
+     id="circle34" />
+  <circle
+     cx="280.76495"
+     cy="778.18274"
+     r="420"
+     fill="none"
+     stroke="#bd9878"
+     stroke-width="1.5"
+     opacity="0.28"
+     id="circle35" />
+  <circle
+     cx="645.67389"
+     cy="52.901001"
+     r="320"
+     fill="none"
+     stroke="#9aa39d"
+     stroke-width="1.2"
+     opacity="0.22"
+     id="circle36" />
+  <rect
+     x="0"
+     y="760"
+     width="1920"
+     height="320"
+     fill="url(#floor)"
+     id="rect36" />
+</svg>

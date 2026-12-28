@@ -60,6 +60,7 @@ void SettingsUpgradeManager::perform_upgrades(){
         {{0,12,0}, [this](){ this->upgrade_0_12_0(); }},
         {{0,13,0}, [this](){ this->upgrade_0_13_0(); }},
         {{0,16,0}, [this](){ this->upgrade_0_16_0(); }},
+        {{0,17,0}, [this](){ this->upgrade_0_17_0(); }},
     };
 
     // Get version of existing settings
@@ -597,4 +598,12 @@ void SettingsUpgradeManager::upgrade_0_16_0(){
 
     migrate_to_panel_groups(panel_settings);
     add_stretchers(panel_settings);
+}
+
+void SettingsUpgradeManager::upgrade_0_17_0(){
+    if (settings->value(QStringLiteral("desktop/wallpaper")).toString()
+        == QLatin1String("/usr/share/wallpapers/forest/forest.jpg")) {
+        settings->setValue(QStringLiteral("desktop/wallpaper"),
+                           QStringLiteral("/usr/share/wallpapers/forest/forest.svg"));
+    }
 }

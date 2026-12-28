@@ -25,6 +25,7 @@ private:
     void upgrade_0_12_0();
     void upgrade_0_13_0();
     void upgrade_0_16_0();
+    void upgrade_0_17_0();
 };
 
 #endif // SETTINGSUPGRADEMANAGER_H

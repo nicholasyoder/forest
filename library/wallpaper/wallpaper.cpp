@@ -6,12 +6,16 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QEasingCurve>
+#include <QImageReader>
 #include <QMetaObject>
 #include <QPainter>
 #include <QRandomGenerator>
+#include <QRgba64>
+#include <QSvgRenderer>
 #include <QThreadPool>
 #include <QtMath>
 #include <algorithm>
+#include <cmath>
 #include <numeric>
 
 namespace wallpaper {
@@ -21,24 +25,99 @@ namespace {
 constexpr int RescanDebounceMs = 500;
 constexpr int FadeDurationMs = 500;
 constexpr int WarmupFallbackMs = 120;
+constexpr qint64 MaxSvgPixels = 40'000'000;
 
 QColor opaque(const QColor &color)
 {
     return color.isValid() ? QColor(color.red(), color.green(), color.blue()) : QColor(Qt::black);
 }
 
+// Interleaved gradient noise in [0, 1); breaks up 8-bit bands without adding noise to flat colours.
+double ign(int x, int y)
+{
+    const double t = 0.06711056 * x + 0.00583715 * y;
+    const double v = 52.9829189 * (t - std::floor(t));
+    return v - std::floor(v);
+}
+
+bool isHighBitDepth(const QImage &img)
+{
+    return img.depth() > 32 || img.format() == QImage::Format_Grayscale16;
+}
+
+QImage loadSvg16(const QString &path)
+{
+    QSvgRenderer renderer(path);
+    if (!renderer.isValid())
+        return {};
+
+    QSize size = renderer.defaultSize();
+    if (!size.isValid() || size.isEmpty())
+        size = QSize(3840, 2160);
+    const qint64 pixels = qint64(size.width()) * size.height();
+    if (pixels > MaxSvgPixels) {
+        const double scale = std::sqrt(double(MaxSvgPixels) / double(pixels));
+        size = QSize(qMax(1, int(size.width() * scale)), qMax(1, int(size.height() * scale)));
+    }
+
+    // Keep 16-bit precision until render() so downscaling doesn't wash out dithering.
+    QImage img16(size, QImage::Format_RGBA64_Premultiplied);
+    if (img16.isNull())
+        return {};
+    img16.fill(Qt::transparent);
+
+    QPainter painter(&img16);
+    painter.setRenderHint(QPainter::Antialiasing, true);
+    renderer.render(&painter);
+    return img16;
+}
+
+QImage ditherToRgb32(const QImage &img16)
+{
+    QImage out(img16.size(), QImage::Format_RGB32);
+    if (out.isNull())
+        return {};
+
+    for (int y = 0; y < img16.height(); ++y) {
+        const auto *src = reinterpret_cast<const QRgba64 *>(img16.constScanLine(y));
+        auto *dst = reinterpret_cast<QRgb *>(out.scanLine(y));
+        for (int x = 0; x < img16.width(); ++x) {
+            const QRgba64 p = src[x];
+            const double d = ign(x, y);
+            const auto quant = [&](quint16 c) -> int {
+                return qBound(0, int(std::floor(c / 257.0 + d)), 255);
+            };
+            dst[x] = qRgb(quant(p.red()), quant(p.green()), quant(p.blue()));
+        }
+    }
+    return out;
+}
+
 } // namespace
+
+QImage loadImage(const QString &path)
+{
+    if (path.isEmpty())
+        return {};
+    const QByteArray fmt = QImageReader::imageFormat(path);
+    if (fmt == "svg" || fmt == "svgz")
+        return loadSvg16(path);
+    return QImage(path);
+}
 
 QImage render(const QImage &source, Mode mode, QSize targetSize, const QColor &background)
 {
     if (targetSize.isEmpty())
         return {};
 
-    QImage out(targetSize, QImage::Format_RGB32);
-    out.fill(opaque(background));
-    if (source.isNull())
+    const QColor bg = opaque(background);
+    if (source.isNull()) {
+        QImage out(targetSize, QImage::Format_RGB32);
+        out.fill(bg);
         return out;
+    }
 
+    const bool highBitDepth = isHighBitDepth(source);
     QImage image;
     QRectF target, src;
     const int tw = targetSize.width();
@@ -73,6 +152,17 @@ QImage render(const QImage &source, Mode mode, QSize targetSize, const QColor &b
     }
     }
 
+    if (highBitDepth) {
+        QImage out16(targetSize, QImage::Format_RGBX64);
+        out16.fill(bg);
+        QPainter painter(&out16);
+        painter.drawImage(target, image, src);
+        painter.end();
+        return ditherToRgb32(out16);
+    }
+
+    QImage out(targetSize, QImage::Format_RGB32);
+    out.fill(bg);
     QPainter painter(&out);
     painter.drawImage(target, image, src);
     return out;
@@ -238,7 +328,7 @@ void WallpaperSource::advanceAsync()
         for (int attempt = 0; attempt < n; ++attempt) {
             const int idx = (startIndex + attempt) % n;
             const QString &candidate = files[order[idx]];
-            QImage img(candidate);
+            QImage img = loadImage(candidate);
             if (!img.isNull()) {
                 foundIndex = idx;
                 foundPath = candidate;
@@ -270,7 +360,7 @@ void WallpaperSource::loadImageFile(const QString &path)
 {
     if (!path.isEmpty() && path == m_currentPath && !m_image.isNull())
         return;
-    QImage img = path.isEmpty() ? QImage() : QImage(path);
+    QImage img = loadImage(path);
     if (!img.isNull()) {
         m_currentPath = path;
         m_image = std::move(img);
@@ -288,7 +378,7 @@ void WallpaperSource::loadFallback()
     }
     if (m_currentPath == m_fallbackImage && !m_image.isNull())
         return;
-    m_image = QImage(m_fallbackImage);
+    m_image = loadImage(m_fallbackImage);
     m_currentPath = m_image.isNull() ? QString() : m_fallbackImage;
 }
 
@@ -340,7 +430,7 @@ void WallpaperSource::rescanDirectory(bool keepCurrent, bool emitIfChanged)
         if (fileIdx >= 0) {
             m_index = m_order.indexOf(fileIdx);
             if (m_image.isNull())
-                m_image = QImage(m_currentPath);
+                m_image = loadImage(m_currentPath);
             updateTimer();
             return;
         }
@@ -377,7 +467,7 @@ bool WallpaperSource::advance(bool emitSignal)
             }
         }
         const QString &candidate = m_files[m_order[m_index]];
-        QImage img(candidate);
+        QImage img = loadImage(candidate);
         if (!img.isNull()) {
             const bool pathChanged = (candidate != m_currentPath);
             m_currentPath = candidate;

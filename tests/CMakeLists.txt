@@ -289,6 +289,12 @@ target_include_directories(codecs_test PRIVATE ${CMAKE_SOURCE_DIR})
 target_link_libraries(codecs_test PRIVATE mounts volume_shared clipboard_shared Qt6::Core)
 add_test(NAME unit.codecs COMMAND codecs_test)
 
+add_executable(wallpaper_test wallpaper_test.cpp)
+target_include_directories(wallpaper_test PRIVATE ${CMAKE_SOURCE_DIR})
+target_compile_definitions(wallpaper_test PRIVATE FOREST_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_link_libraries(wallpaper_test PRIVATE wallpaper Qt6::Gui)
+add_test(NAME unit.wallpaper COMMAND wallpaper_test)
+
 add_executable(crashrecovery_test
     crashrecovery_test.cpp
     ${CMAKE_SOURCE_DIR}/services/services-app/crashrecovery/crashincident.cpp

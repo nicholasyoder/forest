@@ -14,7 +14,7 @@ namespace loginconfig {
 inline constexpr char confFile[] = "/etc/forest/Login.conf";
 inline constexpr char wallpaperDir[] = "/var/lib/forest/login";
 inline constexpr char wallpaperFile[] = "/var/lib/forest/login/wallpaper"; // absent = default wallpaper
-inline constexpr char defaultWallpaper[] = "/usr/share/wallpapers/forest/forest.jpg";
+using wallpaper::defaultWallpaper;
 inline constexpr char typeKey[] = "wallpaper/type";        // wallpaper::typeName (Image or SolidColor)
 inline constexpr char modeKey[] = "wallpaper/imagemode";   // wallpaper::modeName
 inline constexpr char colorKey[] = "wallpaper/color";      // #rrggbb
