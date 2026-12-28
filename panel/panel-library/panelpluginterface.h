@@ -26,6 +26,8 @@ struct PanelAppletContext
     ToplevelTracker *toplevelTracker = nullptr;
     // Host-owned index of installed applications.
     AppIndex *appIndex = nullptr;
+    // Panel UI scale (1.0 = 100%) for sizes set in C++.
+    qreal panelScale = 1.0;
 };
 
 // One live instance of a panel applet, created per Panel.conf entry.
@@ -48,6 +50,12 @@ public:
     {
         Q_UNUSED(edge);
         Q_UNUSED(orientation);
+    }
+
+    // Called when the panel's UI scale changes (1.0 = 100%).
+    virtual void onPanelScaleChanged(qreal scale)
+    {
+        Q_UNUSED(scale);
     }
 
     // Called by the host right before showing the applet's context menu.
@@ -107,7 +115,7 @@ AppletWidget *pickPanelAppletTarget(const QList<QPointer<AppletWidget>> &instanc
     return primaryMatch ? primaryMatch : first;
 }
 
-#define FOREST_PANEL_APPLET_FACTORY_IID "forest.panel.applet.factory/4"
+#define FOREST_PANEL_APPLET_FACTORY_IID "forest.panel.applet.factory/5"
 
 QT_BEGIN_NAMESPACE
 Q_DECLARE_INTERFACE(PanelAppletFactory, FOREST_PANEL_APPLET_FACTORY_IID)

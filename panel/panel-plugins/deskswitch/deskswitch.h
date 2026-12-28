@@ -20,6 +20,7 @@ public:
 
     QWidget *widget() override { return this; }
     void onPanelEdgeChanged(Qt::Edge edge, Qt::Orientation orientation) override;
+    void onPanelScaleChanged(qreal scale) override;
 
 signals:
     void activate(int desk);
@@ -33,6 +34,7 @@ private:
     QBoxLayout *baselayout = nullptr;
     QList<deskbutton*> dbuttons;
     WorkspaceTracker *workspaces = nullptr; // host-owned
+    qreal panelScale = 1.0;
 };
 
 class DeskSwitchFactory : public QObject, public PanelAppletFactory {

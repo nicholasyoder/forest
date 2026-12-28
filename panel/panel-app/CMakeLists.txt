@@ -12,6 +12,7 @@ forest_add_app_plugin(panel-app
         paneltooltip.h
     LIBS
         Qt6::DBus
+        ForestTheme::ForestTheme
         forestbus
         panel-library
         screentracker

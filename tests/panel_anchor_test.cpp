@@ -121,7 +121,7 @@ void testPluginLoaderRejectsNonPlugin()
     f.close();
 
     QString err;
-    const auto meta = pluginloader::readMetadata(bogus, QLatin1String("forest.panel.applet.factory/4"), &err);
+    const auto meta = pluginloader::readMetadata(bogus, QLatin1String(FOREST_PANEL_APPLET_FACTORY_IID), &err);
     EXPECT(!meta.has_value() && !err.isEmpty(), "readMetadata rejects non-plugin with error");
 }
 

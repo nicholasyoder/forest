@@ -13,6 +13,7 @@
 #include <QStringList>
 
 #include <algorithm>
+#include <cmath>
 #include <optional>
 
 // QSettings("Forest", "Panel") keys, defaults and codec, shared by the panel and Forest Settings:
@@ -40,6 +41,63 @@ constexpr char alignment_start[] = "start"; // left or top
 constexpr char alignment_center[] = "center";
 constexpr char alignment_end[] = "end";     // right or bottom
 constexpr const char *alignment_default = alignment_center;
+constexpr char size[] = "size";           // percent (min_size..max_size); absent = global UI size
+constexpr char text_size[] = "text_size"; // percent (min_size..max_size); absent = automatic
+constexpr int min_size = 75;
+constexpr int max_size = 250;
+constexpr int default_size = 100;
+
+// Keys in Forest.conf.
+constexpr char global_ui_size[] = "ui_size";
+constexpr char global_ui_text_size[] = "ui_text_size";
+
+struct PanelScale {
+    int uiPercent = default_size;
+    int textPercent = default_size;
+    bool matchesGlobal = true;
+
+    qreal uiScale() const { return uiPercent / 100.0; }
+    qreal textScale() const { return textPercent / 100.0; }
+};
+
+inline std::optional<int> readSize(const QSettings &settings, const char *key)
+{
+    if (!settings.contains(QLatin1String(key)))
+        return std::nullopt;
+    bool ok = false;
+    const int value = settings.value(QLatin1String(key)).toInt(&ok);
+    if (!ok || value <= 0)
+        return std::nullopt;
+    return std::clamp(value, min_size, max_size);
+}
+
+inline PanelScale readGlobalScale(const QSettings &forestSettings)
+{
+    const int ui = readSize(forestSettings, global_ui_size).value_or(default_size);
+    const int text = readSize(forestSettings, global_ui_text_size).value_or(ui);
+    return {ui, text, true};
+}
+
+inline PanelScale resolveScale(std::optional<int> panelSize, std::optional<int> panelTextSize,
+                               const PanelScale &global)
+{
+    const int ui = panelSize.value_or(global.uiPercent);
+    const int text = panelTextSize.value_or(panelSize.value_or(global.textPercent));
+    return {ui, text, ui == global.uiPercent && text == global.textPercent};
+}
+
+inline PanelScale resolveScale(const QSettings &panelSettings, const QSettings &forestSettings)
+{
+    return resolveScale(readSize(panelSettings, size), readSize(panelSettings, text_size),
+                        readGlobalScale(forestSettings));
+}
+
+inline int scalePx(int px, qreal scale)
+{
+    if (px <= 0)
+        return px;
+    return qMax(1, int(std::lround(px * scale)));
+}
 
 // Items built into the panel, any number of each.
 constexpr char separator_name[] = "separator";

@@ -12,10 +12,40 @@
 #include "panelconfig.h"
 #include "settings_plugin_interface.h"
 
+class QCheckBox;
 class QComboBox;
+class QLabel;
 class QMenu;
 class QPushButton;
+class QSlider;
+class QTimer;
 class SettingsBinder;
+
+// Horizontal percent slider (min_size..max_size) with live throttled drag updates.
+class PanelSizeSlider : public QWidget {
+    Q_OBJECT
+public:
+    explicit PanelSizeSlider(const QString &sliderName, const QString &valueName, QWidget *parent = nullptr);
+
+    int value() const;
+    void setValue(int percent);
+
+signals:
+    void liveChanged(int percent);
+    void committed(int percent);
+
+protected:
+    void hideEvent(QHideEvent *event) override;
+
+private:
+    void updateLabel(int percent);
+
+    QSlider *slider = nullptr;
+    QLabel *value_label = nullptr;
+    QTimer *throttle = nullptr;
+    int pending_value = -1;
+    bool dragging = false;
+};
 
 // Emits reordered() whenever QListWidget items are reordered via drag and drop.
 class ReorderListener : public QObject {
@@ -109,8 +139,11 @@ private:
 
     void scan_catalog();
     void load_applets();
+    void load_sizes();
     // Refreshes what depends on the other panels.
     void update_panels();
+    void write_size_live(const char *key, int percent);
+    void save_size(QWidget *row, const char *key, std::optional<int> percent);
     void populate_add_menu();
     void add_applet(const QString &name);
     void show_move_menu(const QString &id, const QPoint &global_pos);
@@ -130,6 +163,11 @@ private:
     QComboBox *length_select = nullptr;
     QComboBox *alignment_select = nullptr;
     settings_widget *alignment_row = nullptr;
+    QCheckBox *use_global_size = nullptr;
+    PanelSizeSlider *size_slider = nullptr;
+    QCheckBox *auto_text_size = nullptr;
+    settings_widget *auto_text_row = nullptr;
+    PanelSizeSlider *text_size_slider = nullptr;
     AppletDelegate *delegate = nullptr;
     ListWidget *applet_list_w = nullptr;
     ReorderListener *reorder_listener = nullptr;

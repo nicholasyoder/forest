@@ -93,6 +93,11 @@ signals:
     void leaveevent();
 
 protected:
+    void changeEvent(QEvent *event) override {
+        QFrame::changeEvent(event);
+        if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)
+            updateGeometry();
+    }
     void enterEvent(QEnterEvent *) override { setMouseOver(true); emit enterevent(); }
     void leaveEvent(QEvent *) override { setMouseOver(false); emit leaveevent(); }
     void mousePressEvent(QMouseEvent *) override { setDown(true); }

@@ -8,8 +8,11 @@
 #include <QDBusPendingCallWatcher>
 #include <QDir>
 #include <QFile>
+#include <QHBoxLayout>
 #include <QHelpEvent>
+#include <QHideEvent>
 #include <QJsonObject>
+#include <QLabel>
 #include <QMenu>
 #include <QMessageBox>
 #include <QMouseEvent>
@@ -18,8 +21,10 @@
 #include <QSet>
 #include <QSettings>
 #include <QSignalBlocker>
+#include <QSlider>
 #include <QSpinBox>
 #include <QStyleOptionToolButton>
+#include <QTimer>
 #include <QToolTip>
 
 #include <algorithm>
@@ -35,6 +40,7 @@
 
 namespace {
 constexpr int kButtonGap = 2;
+constexpr int kLiveThrottleMs = 35;
 
 // Runs accepted once the user agrees, unless context is gone by then.
 void ask(QWidget *parent, const QString &title, const QString &text, QObject *context, std::function<void()> accepted)
@@ -294,6 +300,91 @@ settings_page *PanelSettings::create_page(const panel_page_context &context)
     return page;
 }
 
+PanelSizeSlider::PanelSizeSlider(const QString &sliderName, const QString &valueName, QWidget *parent)
+    : QWidget(parent)
+{
+    auto *layout = new QHBoxLayout(this);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(10);
+
+    slider = new QSlider(Qt::Horizontal);
+    slider->setObjectName(sliderName);
+    slider->setRange(panelconfig::min_size, panelconfig::max_size);
+    slider->setSingleStep(5);
+    slider->setPageStep(25);
+    slider->setMinimumWidth(220);
+
+    value_label = new QLabel;
+    value_label->setObjectName(valueName);
+    value_label->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+    value_label->setMinimumWidth(44);
+
+    layout->addWidget(slider, 1);
+    layout->addWidget(value_label);
+
+    throttle = new QTimer(this);
+    throttle->setSingleShot(true);
+    throttle->setInterval(kLiveThrottleMs);
+    connect(throttle, &QTimer::timeout, this, [this] {
+        if (pending_value >= 0) {
+            const int val = pending_value;
+            pending_value = -1;
+            emit liveChanged(val);
+        }
+    });
+
+    connect(slider, &QSlider::sliderPressed, this, [this] { dragging = true; });
+    connect(slider, &QSlider::sliderMoved, this, [this](int val) {
+        updateLabel(val);
+        pending_value = val;
+        if (!throttle->isActive())
+            throttle->start();
+    });
+    connect(slider, &QSlider::sliderReleased, this, [this] {
+        dragging = false;
+        throttle->stop();
+        pending_value = -1;
+        updateLabel(slider->value());
+        emit committed(slider->value());
+    });
+    connect(slider, &QSlider::valueChanged, this, [this](int val) {
+        updateLabel(val);
+        if (!dragging)
+            emit committed(val);
+    });
+
+    setValue(panelconfig::default_size);
+}
+
+int PanelSizeSlider::value() const
+{
+    return slider->value();
+}
+
+void PanelSizeSlider::setValue(int percent)
+{
+    const int clamped = std::clamp(percent, panelconfig::min_size, panelconfig::max_size);
+    const QSignalBlocker blocker(slider);
+    slider->setValue(clamped);
+    updateLabel(clamped);
+}
+
+void PanelSizeSlider::hideEvent(QHideEvent *event)
+{
+    if (dragging) {
+        dragging = false;
+        throttle->stop();
+        pending_value = -1;
+        emit committed(slider->value());
+    }
+    QWidget::hideEvent(event);
+}
+
+void PanelSizeSlider::updateLabel(int percent)
+{
+    value_label->setText(QStringLiteral("%1%").arg(percent));
+}
+
 PanelPage::PanelPage(settings_page *page, const QString &panel_id)
     : QObject(page), page(page), panel_id(panel_id)
 {
@@ -305,6 +396,7 @@ PanelPage::PanelPage(settings_page *page, const QString &panel_id)
     });
     connect(page, &settings_page::opened, binder, &SettingsBinder::load);
     connect(page, &settings_page::opened, this, &PanelPage::load_applets);
+    connect(page, &settings_page::opened, this, &PanelPage::load_sizes);
 
     auto *behavior_group = new settings_widget_group(QStringLiteral("Behavior"));
     page->add_child(behavior_group);
@@ -358,6 +450,74 @@ PanelPage::PanelPage(settings_page *page, const QString &panel_id)
     connect(autohide_check, &QCheckBox::toggled, autohide_delay_input, &QWidget::setVisible);
     autohide_delay_input->setVisible(autohide_check->isChecked());
 
+    auto *size_group = new settings_widget_group(tr("Size"));
+    page->add_child(size_group);
+
+    use_global_size = new QCheckBox();
+    use_global_size->setObjectName(QStringLiteral("panelUseGlobalSize"));
+    size_group->add_child(new settings_widget(tr("Use global size"), QString(), use_global_size));
+
+    size_slider = new PanelSizeSlider(QStringLiteral("panelSizeSlider"), QStringLiteral("panelSizeValue"));
+    size_slider->setObjectName(QStringLiteral("panelSizeControl"));
+    size_group->add_child(new settings_widget(tr("Size"), QString(), size_slider));
+
+    auto_text_size = new QCheckBox();
+    auto_text_size->setObjectName(QStringLiteral("panelAutoTextSize"));
+    auto_text_row = new settings_widget(tr("Automatic text size"), QString(), auto_text_size);
+    size_group->add_child(auto_text_row);
+
+    text_size_slider = new PanelSizeSlider(QStringLiteral("panelTextSizeSlider"), QStringLiteral("panelTextSizeValue"));
+    text_size_slider->setObjectName(QStringLiteral("panelTextSizeControl"));
+    size_group->add_child(new settings_widget(tr("Text size"), QString(), text_size_slider));
+
+    connect(use_global_size, &QCheckBox::toggled, this, [this](bool useGlobal) {
+        QSettings forestSettings(QStringLiteral("Forest"), QStringLiteral("Forest"));
+        const panelconfig::PanelScale global = panelconfig::readGlobalScale(forestSettings);
+        size_slider->setVisible(!useGlobal);
+        auto_text_row->set_description(useGlobal ? tr("Follows the global setting") : tr("Follows the panel size"));
+        if (useGlobal) {
+            size_slider->setValue(global.uiPercent);
+            if (auto_text_size->isChecked())
+                text_size_slider->setValue(global.textPercent);
+            save_size(use_global_size, panelconfig::size, std::nullopt);
+        } else {
+            size_slider->setValue(global.uiPercent);
+            if (auto_text_size->isChecked())
+                text_size_slider->setValue(size_slider->value());
+            save_size(use_global_size, panelconfig::size, size_slider->value());
+        }
+    });
+    connect(size_slider, &PanelSizeSlider::liveChanged, this, [this](int percent) {
+        if (auto_text_size->isChecked())
+            text_size_slider->setValue(percent);
+        write_size_live(panelconfig::size, percent);
+    });
+    connect(size_slider, &PanelSizeSlider::committed, this, [this](int percent) {
+        if (auto_text_size->isChecked())
+            text_size_slider->setValue(percent);
+        save_size(size_slider, panelconfig::size, percent);
+    });
+    connect(auto_text_size, &QCheckBox::toggled, this, [this](bool autoText) {
+        text_size_slider->setVisible(!autoText);
+        if (autoText) {
+            QSettings forestSettings(QStringLiteral("Forest"), QStringLiteral("Forest"));
+            const panelconfig::PanelScale global = panelconfig::readGlobalScale(forestSettings);
+            text_size_slider->setValue(use_global_size->isChecked() ? global.textPercent : size_slider->value());
+            save_size(auto_text_size, panelconfig::text_size, std::nullopt);
+        } else {
+            QSettings forestSettings(QStringLiteral("Forest"), QStringLiteral("Forest"));
+            const panelconfig::PanelScale global = panelconfig::readGlobalScale(forestSettings);
+            text_size_slider->setValue(use_global_size->isChecked() ? global.textPercent : size_slider->value());
+            save_size(auto_text_size, panelconfig::text_size, text_size_slider->value());
+        }
+    });
+    connect(text_size_slider, &PanelSizeSlider::liveChanged, this, [this](int percent) {
+        write_size_live(panelconfig::text_size, percent);
+    });
+    connect(text_size_slider, &PanelSizeSlider::committed, this, [this](int percent) {
+        save_size(text_size_slider, panelconfig::text_size, percent);
+    });
+
     auto *applets_group = new settings_widget_group(QStringLiteral("Applets"));
     page->add_child(applets_group);
 
@@ -385,6 +545,57 @@ PanelPage::PanelPage(settings_page *page, const QString &panel_id)
     move_menu->setObjectName(QStringLiteral("moveAppletMenu"));
 
     load_applets();
+    load_sizes();
+}
+
+void PanelPage::load_sizes()
+{
+    QSettings forestSettings(QStringLiteral("Forest"), QStringLiteral("Forest"));
+    forestSettings.sync();
+    const panelconfig::PanelScale global = panelconfig::readGlobalScale(forestSettings);
+
+    QSettings settings(QStringLiteral("Forest"), QStringLiteral("Panel"));
+    settings.sync();
+    settings.beginGroup(panel_id);
+    const std::optional<int> ownSize = panelconfig::readSize(settings, panelconfig::size);
+    const std::optional<int> ownTextSize = panelconfig::readSize(settings, panelconfig::text_size);
+    settings.endGroup();
+
+    const bool useGlobal = !ownSize.has_value();
+    const bool autoText = !ownTextSize.has_value();
+
+    const QSignalBlocker b1(use_global_size);
+    const QSignalBlocker b2(auto_text_size);
+    const QSignalBlocker b3(size_slider);
+    const QSignalBlocker b4(text_size_slider);
+
+    use_global_size->setChecked(useGlobal);
+    size_slider->setValue(ownSize.value_or(global.uiPercent));
+    size_slider->setVisible(!useGlobal);
+
+    auto_text_size->setChecked(autoText);
+    auto_text_row->set_description(useGlobal ? tr("Follows the global setting") : tr("Follows the panel size"));
+    text_size_slider->setValue(ownTextSize.value_or(ownSize.value_or(global.textPercent)));
+    text_size_slider->setVisible(!autoText);
+}
+
+void PanelPage::write_size_live(const char *key, int percent)
+{
+    QSettings settings(QStringLiteral("Forest"), QStringLiteral("Panel"));
+    settings.setValue(panel_id + QLatin1Char('/') + QLatin1String(key), percent);
+    settings.sync();
+    if (settings.status() == QSettings::NoError)
+        forestbus::callAsync(forestbus::panel, QStringLiteral("reload"));
+}
+
+void PanelPage::save_size(QWidget *row, const char *key, std::optional<int> percent)
+{
+    binder->changed(row, [key, percent](QSettings &settings) {
+        if (percent)
+            settings.setValue(QLatin1String(key), *percent);
+        else
+            settings.remove(QLatin1String(key));
+    });
 }
 
 void PanelPage::scan_catalog()

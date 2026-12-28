@@ -8,6 +8,7 @@
 
 #include <QAbstractItemDelegate>
 #include <QApplication>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QElapsedTimer>
 #include <QFile>
@@ -16,6 +17,7 @@
 #include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QSlider>
 #include <QTemporaryDir>
 #include <QTreeView>
 
@@ -376,6 +378,87 @@ void testSeveralPanels()
     EXPECT(pages() == QStringList({"Panels", "  Top panel", "    Taskbar"}), "pages gone with their panel");
 }
 
+void testPanelSizeControls()
+{
+    QSettings forestSettings("Forest", "Forest");
+    forestSettings.clear();
+    forestSettings.sync();
+
+    QSettings settings("Forest", "Panel");
+    settings.clear();
+    panelconfig::writeApplets(settings, "panel-1", {{"clock", "clock-1"}});
+    settings.sync();
+
+    SettingsManager window;
+    window.load_settings_ui();
+    window.resize(1000, 800);
+    window.show();
+    window.open_path("panels/panel-1");
+    processFor(50);
+
+    auto *useGlobal = shownControl<QCheckBox>(window, "panelUseGlobalSize");
+    auto *autoText = shownControl<QCheckBox>(window, "panelAutoTextSize");
+    EXPECT(useGlobal && autoText, "size checkboxes present");
+    if (!useGlobal || !autoText)
+        return;
+
+    EXPECT(useGlobal->isChecked() && autoText->isChecked(), "defaults use global size and automatic text size");
+    EXPECT(!shownControl<QWidget>(window, "panelSizeControl") && !shownControl<QWidget>(window, "panelTextSizeControl"),
+           "sliders hidden by default");
+
+    useGlobal->setChecked(false);
+    processFor(50);
+    auto *sizeSlider = shownControl<QSlider>(window, "panelSizeSlider");
+    auto *sizeLabel = shownControl<QLabel>(window, "panelSizeValue");
+    EXPECT(sizeSlider && sizeLabel && sizeSlider->value() == 100 && sizeLabel->text() == "100%",
+           "unchecking global size reveals slider at global default");
+    settings.sync();
+    EXPECT(settings.value("panel-1/size").toInt() == 100 && !settings.contains("panel-1/text_size"),
+           "panel size written, text_size stays automatic");
+
+    sizeSlider->setValue(150);
+    processFor(50);
+    settings.sync();
+    EXPECT(sizeLabel->text() == "150%" && settings.value("panel-1/size").toInt() == 150
+           && !settings.contains("panel-1/text_size"), "size slider saves 150%");
+
+    // Unchecking automatic text size initializes to the panel's current size (150%), no jump.
+    autoText->setChecked(false);
+    processFor(50);
+    auto *textSlider = shownControl<QSlider>(window, "panelTextSizeSlider");
+    auto *textLabel = shownControl<QLabel>(window, "panelTextSizeValue");
+    EXPECT(textSlider && textLabel && textSlider->value() == 150 && textLabel->text() == "150%",
+           "text size slider starts at current panel size");
+    textSlider->setValue(120);
+    processFor(50);
+    settings.sync();
+    EXPECT(textLabel->text() == "120%" && settings.value("panel-1/text_size").toInt() == 120,
+           "text size slider saves 120%");
+
+    // Checking both back removes the overrides from Panel.conf.
+    autoText->setChecked(true);
+    useGlobal->setChecked(true);
+    processFor(50);
+    settings.sync();
+    EXPECT(!settings.contains("panel-1/size") && !settings.contains("panel-1/text_size"),
+           "re-enabling global/auto removes keys");
+    EXPECT(!shownControl<QWidget>(window, "panelSizeControl") && !shownControl<QWidget>(window, "panelTextSizeControl"),
+           "sliders hidden again");
+
+    // Reopening loads pre-existing values.
+    settings.setValue("panel-1/size", 175);
+    settings.setValue("panel-1/text_size", 110);
+    settings.sync();
+    window.open_path("panels");
+    processFor(20);
+    window.open_path("panels/panel-1");
+    processFor(50);
+    EXPECT(!useGlobal->isChecked() && !autoText->isChecked()
+           && shownControl<QSlider>(window, "panelSizeSlider")->value() == 175
+           && shownControl<QSlider>(window, "panelTextSizeSlider")->value() == 110,
+           "reopening loads saved panel sizes");
+}
+
 void testSearchPages()
 {
     const QHash<QString, panelpages::Module> modules{
@@ -409,5 +492,6 @@ int main(int argc, char **argv)
     testSearchPages();
     testLiveTree();
     testSeveralPanels();
+    testPanelSizeControls();
     return foresttest::finish("panel_settings_test");
 }

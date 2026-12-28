@@ -26,11 +26,12 @@ public:
     ~GraphMonitor() override;
 
     // Call once after construction so virtual hooks dispatch to the subclass.
-    void init();
+    void init(qreal scale = 1.0);
 
     QWidget *widget() override { return this; }
     void reloadSettings() override;
     void onPanelEdgeChanged(Qt::Edge edge, Qt::Orientation orientation) override;
+    void onPanelScaleChanged(qreal scale) override;
 
 protected:
     // Read subclass settings and return one color per series to plot.
@@ -62,6 +63,7 @@ private:
     QTimer *refreshTimer = nullptr;
     QColor backColor;
     QString clickedCommand;
+    qreal panelScale = 1.0;
 };
 
 #endif // GRAPHMONITOR_H

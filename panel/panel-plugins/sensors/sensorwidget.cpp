@@ -74,7 +74,7 @@ private:
 };
 
 SensorWidget::SensorWidget(const PanelAppletContext &context, QWidget *parent)
-    : panelbutton(Custom, parent), instanceId(context.instanceId)
+    : panelbutton(Custom, parent), instanceId(context.instanceId), panelScale(context.panelScale)
 {
     mSensors = new Sensors;
     mDetectedChips = mSensors->getDetectedChips();
@@ -134,6 +134,33 @@ void SensorWidget::onPanelEdgeChanged(Qt::Edge, Qt::Orientation orientation)
     loadSettings();
 }
 
+void SensorWidget::onPanelScaleChanged(qreal scale)
+{
+    if (qFuzzyCompare(panelScale, scale))
+        return;
+    panelScale = scale;
+    applyBarGeometry();
+    updateGeometry();
+}
+
+void SensorWidget::applyBarGeometry()
+{
+    const int scaledSpacing = panelconfig::scalePx(qMax(0, barspacing), panelScale);
+    const int scaledMargin = panelconfig::scalePx(qMax(0, margin), panelScale);
+    const int scaledWidth = panelconfig::scalePx(qMax(1, barwidth), panelScale);
+    barlayout->setSpacing(scaledSpacing);
+    if (barorientation == Qt::Vertical)
+        barlayout->setContentsMargins(scaledMargin, 0, scaledMargin, 0);
+    else
+        barlayout->setContentsMargins(0, scaledMargin, 0, scaledMargin);
+    for (SensorBar *bar : std::as_const(barlist)) {
+        if (barorientation == Qt::Vertical)
+            bar->setFixedWidth(scaledWidth);
+        else
+            bar->setFixedHeight(scaledWidth);
+    }
+}
+
 void SensorWidget::loadSettings()
 {
     namespace cfg = sensorsconfig;
@@ -164,13 +191,9 @@ void SensorWidget::loadSettings()
     tempLabel->setVisible(!showbars);
     bars->setVisible(showbars);
     bars->setStyleSheet(QStringLiteral("#sensorBars { background: %1; }").arg(backcolor.name(QColor::HexArgb)));
-    barlayout->setSpacing(barspacing);
-    if (barorientation == Qt::Vertical)
-        barlayout->setContentsMargins(margin, 0, margin, 0);
-    else
-        barlayout->setContentsMargins(0, margin, 0, margin);
     qDeleteAll(barlist); // rebuilt by updateSensor() with the new width
     barlist.clear();
+    applyBarGeometry();
 
     updateSensor();
 
@@ -252,12 +275,13 @@ void SensorWidget::updateSensor()
         if (barlist.size() != temps.size()) {
             qDeleteAll(barlist);
             barlist.clear();
+            const int scaledWidth = panelconfig::scalePx(qMax(1, barwidth), panelScale);
             for (int i = 0; i < temps.size(); ++i) {
                 auto *bar = new SensorBar(barorientation);
                 if (barorientation == Qt::Vertical)
-                    bar->setFixedWidth(barwidth);
+                    bar->setFixedWidth(scaledWidth);
                 else
-                    bar->setFixedHeight(barwidth);
+                    bar->setFixedHeight(scaledWidth);
                 barlayout->addWidget(bar);
                 barlist.append(bar);
             }

@@ -15,9 +15,12 @@
 #include "panelseparator.h"
 #include "styleproperties.h"
 #include "xdgactivation.h"
+#include <forest-theme/foresttheme.h>
 
-Panel::Panel(const QString &id, ToplevelTracker *toplevel_tracker, AppIndex *app_index)
-    : panel_id(id), toplevel_tracker(toplevel_tracker), app_index(app_index)
+Panel::Panel(const QString &id, ToplevelTracker *toplevel_tracker, AppIndex *app_index,
+             const QString &themes_dir)
+    : panel_id(id), themes_dir(themes_dir.isEmpty() ? foresttheme::defaultDir() : themes_dir),
+      toplevel_tracker(toplevel_tracker), app_index(app_index)
 {
     setAttribute(Qt::WA_TranslucentBackground);
     setWindowFlags(Qt::FramelessWindowHint);
@@ -108,11 +111,54 @@ void Panel::apply_settings(const QSettings &settings, Qt::Edge edge){
                 item.applet->onPanelEdgeChanged(edge, panelOrientation(edge));
         }
     }
+    own_size = panelconfig::readSize(settings, panelconfig::size);
+    own_text_size = panelconfig::readSize(settings, panelconfig::text_size);
+    apply_scale(/*force_stylesheet=*/false);
     vlayout->setAlignment(pframe, fit_contents ? frame_alignment() : Qt::Alignment());
     update_alignment();
     geometry_manager->set_fixed_size(desired_thickness());
     update_extent();
     geometry_manager->update_geometry();
+}
+
+void Panel::reload_stylesheet() {
+    apply_scale(/*force_stylesheet=*/true);
+    update_panel_size();
+    update_extent();
+}
+
+void Panel::apply_scale(bool force_stylesheet) {
+    QSettings forestSettings(QStringLiteral("Forest"), QStringLiteral("Forest"));
+    forestSettings.sync();
+    const panelconfig::PanelScale next =
+        panelconfig::resolveScale(own_size, own_text_size, panelconfig::readGlobalScale(forestSettings));
+    const bool scaleChanged = next.uiPercent != panel_scale.uiPercent;
+    panel_scale = next;
+
+    QString css;
+    if (!panel_scale.matchesGlobal) {
+        const QString theme = forestSettings.value(QStringLiteral("theme"), foresttheme::defaultTheme()).toString();
+        css = foresttheme::stylesheet(themes_dir, foresttheme::chain(themes_dir, theme),
+                                      {QStringLiteral("forest"), QStringLiteral("shared")},
+                                      panel_scale.uiScale(), panel_scale.textScale());
+    }
+
+    if (css.isEmpty()) {
+        if (!applied_stylesheet.isEmpty() || !pframe->styleSheet().isEmpty()) {
+            applied_stylesheet.clear();
+            pframe->setStyleSheet(QString());
+        }
+    } else if (force_stylesheet || css != applied_stylesheet) {
+        applied_stylesheet = css;
+        pframe->setStyleSheet(css);
+    }
+
+    if (scaleChanged) {
+        for (const LoadedItem &item : std::as_const(loaded_items)) {
+            if (item.applet)
+                item.applet->onPanelScaleChanged(panel_scale.uiScale());
+        }
+    }
 }
 
 void Panel::apply_orientation(){
@@ -215,6 +261,7 @@ Panel::LoadedItem Panel::create_item(const PanelItem &info){
     ctx.orientation = panelOrientation(edge());
     ctx.toplevelTracker = toplevel_tracker;
     ctx.appIndex = app_index;
+    ctx.panelScale = panel_scale.uiScale();
 
     PanelApplet *applet = info.factory->create(ctx, pframe);
     if (!applet) {
