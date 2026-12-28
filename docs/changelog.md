@@ -3,6 +3,7 @@ Changelog
 ============
 
 * Unreleased
+  - Size vertical panels to the same baseline thickness as horizontal ones, growing any panel when an applet needs more room
   - Replace the default wallpaper with a built-in abstract SVG (`forest.svg`) and render SVG wallpapers in 16-bit with dithering to eliminate dark-gradient banding
   - Add window shadows to all themes, lighter in the light ones (needs a Biome version with shadow support)
 

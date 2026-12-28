@@ -1,16 +1,12 @@
 #panel {
     background: palette(window);
-    min-height: 30;
-    max-height: 30;
+    min-height: 30px;
     padding: 3px;
 }
 
-/* Wide enough to read a clock or graph on. The 9999px undo a max-height or max-width. */
 #panel[orientation="vertical"] {
-    min-width: 50px;
-    max-width: 50px;
+    min-width: 30px;
     min-height: 0px;
-    max-height: 9999px;
 }
 
 #panelSeparator {
@@ -74,7 +70,7 @@
 }
 
 #panel[orientation="vertical"] #panelButton[buttontype="Text"] {
-    padding: 3px 0px;
+    padding: 3px;
     min-width: 0px;
 }
 

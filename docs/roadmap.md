@@ -17,8 +17,6 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 UI size ([design](ui-size-and-profiles.md#ui-size)): one setting that scales icons,
 padding, corners and text together, with the theme's CSS as the baseline. In order:
 
-- **Panel thickness from contents.** Same baseline thickness for vertical and
-  horizontal panels, growing when an applet needs more room.
 - **Size per panel.** Size and text size on each panel's settings page, applied live,
   including the sizes applets set in C++.
 - **Popup sizes to the theme.** Move sizes hard-coded in the panel popups to QSS or a

@@ -362,10 +362,18 @@ void testThemes()
 {
     const QString dir = QStringLiteral(TEST_THEMES_DIR);
     QSettings settings("Forest", "Panel");
-    for (const char *theme : {"Round-Dark", "Circle-Light"}) {
-        qApp->setStyleSheet(foresttheme::stylesheet(dir, foresttheme::chain(dir, theme), {"forest", "shared"}));
-        writePanel({{"clock", "clock-1"}, {"separator", "separator-1"}, {"quicklaunch", "quicklaunch-1"}});
+    const auto process = [] {
+        for (int i = 0; i < 5; ++i)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    };
+    const struct { const char *name; int baseline; } themes[] = {
+        {"Round-Dark", 36},
+        {"Circle-Light", 48},
+    };
+    for (const auto &theme : themes) {
+        qApp->setStyleSheet(foresttheme::stylesheet(dir, foresttheme::chain(dir, theme.name), {"forest", "shared"}));
         PanelHost host;
+        writePanel({{"quicklaunch", "quicklaunch-1"}, {"separator", "separator-1"}});
         host.setupPlug();
         QWidget *shell = host.panels().first()->window();
         const auto sizes = [&](const char *position) {
@@ -376,8 +384,7 @@ void testThemes()
                 shell->resize(shell->width(), 600);
             else
                 shell->resize(800, shell->height());
-            for (int i = 0; i < 5; ++i)
-                QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+            process();
             QList<QSize> list{host.panels().first()->findChild<QFrame *>("panel")->size()};
             for (const QWidget *widget : widgets(host.panels().first()))
                 list.append(widget->size());
@@ -390,14 +397,134 @@ void testThemes()
             list.append(button.maximumSize());
             return list;
         };
+
+        // Icon-only vertical panel matches horizontal baseline thickness.
+        const QList<QSize> iconBottom = sizes("Bottom");
+        const QList<QSize> iconLeft = sizes("Left");
+        EXPECT(iconBottom.at(0) == QSize(800, theme.baseline) && iconLeft.at(0) == QSize(theme.baseline, 600),
+               theme.name);
+
+        // Adding a clock widens a vertical panel when it needs more room; removing it shrinks back.
+        writePanel({{"clock", "clock-1"}, {"separator", "separator-1"}, {"quicklaunch", "quicklaunch-1"}});
         const QList<QSize> bottom = sizes("Bottom");
         const QList<QSize> left = sizes("Left");
-        EXPECT(left.at(0) == QSize(56, 600) && left.at(1).width() > 40 && left.at(2).height() < 12
-               && left.at(3).width() == left.at(1).width(), theme);
+        const int clockWidth = widgets(host.panels().first()).at(0)->sizeHint().width();
+        EXPECT(left.at(0).width() >= theme.baseline && left.at(0).width() >= clockWidth
+               && left.at(1).width() >= clockWidth && left.at(2).height() < 12
+               && left.at(3).width() == left.at(1).width(), theme.name);
         EXPECT(bottom.at(5).width() < 30 && left.at(5).width() > 100 && left.at(5).height() < 40, "workspace button");
         EXPECT(sizes("Top") == bottom, "nothing left over from the vertical one");
+
+        // Removing the clock shrinks the vertical panel back to baseline.
+        writePanel({{"quicklaunch", "quicklaunch-1"}});
+        const QList<QSize> shrunk = sizes("Left");
+        EXPECT(shrunk.at(0) == QSize(theme.baseline, 600), "vertical shrinks back to baseline");
         settings.clear();
     }
+    qApp->setStyleSheet({});
+}
+
+void testThicknessFromContents()
+{
+    const QString dir = QStringLiteral(TEST_THEMES_DIR);
+    QSettings settings("Forest", "Panel");
+    const auto process = [] {
+        for (int i = 0; i < 5; ++i)
+            QCoreApplication::processEvents(QEventLoop::AllEvents, 10);
+    };
+
+    const QString roundCss = foresttheme::stylesheet(dir, foresttheme::chain(dir, "Round-Dark"), {"forest", "shared"});
+    const QString circleCss = foresttheme::stylesheet(dir, foresttheme::chain(dir, "Circle-Light"), {"forest", "shared"});
+    qApp->setStyleSheet(roundCss);
+
+    writePanel({{"quicklaunch", "quicklaunch-1"}, {"clock", "clock-1"}});
+    settings.setValue("panel-1/position", "Left");
+    settings.sync();
+    PanelHost host;
+    host.setupPlug();
+    QWidget *shell = host.panels().first()->window();
+    shell->resize(shell->width(), 600);
+    process();
+
+    // Clock widens Round-Dark vertical panel beyond 36px and keeps steady thickness across ticks.
+    const int withClock = shell->width();
+    auto *clock = static_cast<panelbutton *>(widgets(host.panels().first()).at(1));
+    EXPECT(withClock > 36 && withClock >= clock->sizeHint().width() + 6, "clock widens vertical panel");
+    const QSize hintBefore = clock->sizeHint();
+    clock->setText(QStringLiteral("1:11\n01/01"));
+    process();
+    EXPECT(clock->sizeHint() == hintBefore && shell->width() == withClock, "narrow time tick keeps thickness");
+    clock->setText(QStringLiteral("23:59\n28/12"));
+    process();
+    EXPECT(clock->sizeHint() == hintBefore && shell->width() == withClock, "wide time tick keeps thickness");
+
+    // Removing the clock shrinks back to 36px; live theme switch grows to 48px and shrinks back to 36px.
+    writePanel({{"quicklaunch", "quicklaunch-1"}});
+    host.reload();
+    process();
+    EXPECT(shell->width() == 36, "vertical panel returns to 36px baseline without clock");
+
+    // Graphs, workspace switcher, and taskbar icons fit inside the baseline in both themes.
+    writePanel({{"cpumonitor", "cpumonitor-1"}, {"deskswitch", "deskswitch-1"}, {"taskbar", "taskbar-1"}});
+    host.reload();
+    process();
+    EXPECT(shell->width() == 36, "graphs, deskswitch and taskbar stay at Round-Dark 36px baseline");
+
+    qApp->setStyleSheet(circleCss);
+    process();
+    EXPECT(shell->width() == 48, "live switch to Circle-Light grows vertical panel to 48px");
+
+    qApp->setStyleSheet(roundCss);
+    process();
+    EXPECT(shell->width() == 36, "live switch back to Round-Dark shrinks vertical panel to 36px");
+
+    // Sensors text mode widens Round-Dark vertical panel and stays steady across reading changes.
+    writePanel({{"sensors", "sensors-1"}});
+    host.reload();
+    process();
+    const int withSensors = shell->width();
+    QWidget *sensorWidget = widgets(host.panels().first()).value(0);
+    QLabel *tempLabel = sensorWidget ? sensorWidget->findChild<QLabel *>() : nullptr;
+    EXPECT(tempLabel && withSensors > 36 && withSensors >= tempLabel->sizeHint().width() + 6,
+           "sensors text widens vertical panel");
+    if (tempLabel) {
+        const QSize sensorHint = tempLabel->sizeHint();
+        tempLabel->setText(QStringLiteral("41\u00B0C"));
+        process();
+        EXPECT(tempLabel->sizeHint() == sensorHint && shell->width() == withSensors, "narrow temp keeps thickness");
+        tempLabel->setText(QStringLiteral("88\u00B0C"));
+        process();
+        EXPECT(tempLabel->sizeHint() == sensorHint && shell->width() == withSensors, "wide temp keeps thickness");
+    }
+
+    // fit_contents vertical panel updates its input mask width when contents widen it.
+    writePanel({{"clock", "clock-1"}});
+    settings.setValue("panel-1/length", "contents");
+    settings.sync();
+    host.reload();
+    process();
+    EXPECT(shell->width() == withClock && shell->windowHandle()->mask().boundingRect().width() == withClock,
+           "fit_contents mask follows widened vertical panel");
+    settings.setValue("panel-1/length", "full");
+
+    // Horizontal panel grows when font makes contents taller than baseline, and shrinks back.
+    writePanel({{"clock", "clock-1"}});
+    settings.setValue("panel-1/position", "Bottom");
+    settings.sync();
+    host.reload();
+    shell->resize(800, shell->height());
+    process();
+    EXPECT(shell->height() == 36, "horizontal panel starts at 36px baseline");
+
+    qApp->setStyleSheet(roundCss + QStringLiteral("\n#panelButton { font-size: 32pt; }\n"));
+    process();
+    EXPECT(shell->height() > 36, "large font grows horizontal panel beyond baseline");
+
+    qApp->setStyleSheet(roundCss);
+    process();
+    EXPECT(shell->height() == 36, "restoring theme shrinks horizontal panel back to baseline");
+
+    settings.clear();
     qApp->setStyleSheet({});
 }
 
@@ -569,6 +696,7 @@ int main(int argc, char **argv)
     testLayout(home);
     testVertical();
     testThemes();
+    testThicknessFromContents();
     testThemeScaling();
     testTooltip();
     testNewIcons(home);

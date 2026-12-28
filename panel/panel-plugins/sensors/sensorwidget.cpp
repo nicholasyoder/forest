@@ -13,6 +13,14 @@ class SensorTempLabel : public QLabel
 public:
     using QLabel::QLabel;
 
+    void setFahrenheit(bool fahrenheit)
+    {
+        if (m_fahrenheit == fahrenheit)
+            return;
+        m_fahrenheit = fahrenheit;
+        updateGeometry();
+    }
+
     void setTempState(double temp, int warning, int critical)
     {
         m_temp = temp;
@@ -20,6 +28,30 @@ public:
         m_critical = critical;
         update();
     }
+
+    QSize sizeHint() const override
+    {
+        const QFontMetrics metrics = fontMetrics();
+        QChar widestDigit = QLatin1Char('0');
+        int digitW = -1;
+        for (int d = 0; d <= 9; ++d) {
+            const QChar c(QLatin1Char('0' + d));
+            const int w = metrics.horizontalAdvance(c);
+            if (w > digitW) {
+                digitW = w;
+                widestDigit = c;
+            }
+        }
+        const QString suffix = QString(QChar(0x00B0)) + (m_fahrenheit ? QLatin1Char('F') : QLatin1Char('C'));
+        const QString sample = QString(m_fahrenheit ? QLatin1Char('2') : QLatin1Char('1'))
+                               + QString(2, widestDigit) + suffix;
+        const int width = qMax(qMax(metrics.horizontalAdvance(sample),
+                                    metrics.horizontalAdvance(QStringLiteral("N/A"))),
+                               metrics.horizontalAdvance(text()));
+        return {width, metrics.height()};
+    }
+
+    QSize minimumSizeHint() const override { return sizeHint(); }
 
 protected:
     void paintEvent(QPaintEvent *) override
@@ -35,6 +67,7 @@ protected:
     }
 
 private:
+    bool m_fahrenheit = false;
     double m_temp = 0;
     int m_warning = 0;
     int m_critical = 0;
@@ -127,6 +160,7 @@ void SensorWidget::loadSettings()
         popupContent->configure(backcolor, maxtemp, warningtemp, criticaltemp, mFahrenheit, mTimeUpdat);
 
     const bool showbars = (displaytype == cfg::display_bars);
+    tempLabel->setFahrenheit(mFahrenheit);
     tempLabel->setVisible(!showbars);
     bars->setVisible(showbars);
     bars->setStyleSheet(QStringLiteral("#sensorBars { background: %1; }").arg(backcolor.name(QColor::HexArgb)));
@@ -232,7 +266,6 @@ void SensorWidget::updateSensor()
             barlist[i]->setValue(double(temps[i]) / maxtemp);
     } else {
         tempLabel->setText(anysensor ? formatTemp(iconTemp) : QStringLiteral("N/A"));
-        tempLabel->setFixedWidth(tempLabel->sizeHint().width());
         tempLabel->setTempState(iconTemp, warningtemp, criticaltemp);
     }
 }

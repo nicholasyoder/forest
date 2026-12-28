@@ -22,6 +22,9 @@ public:
     void reloadSettings() override { loadsettings(); }
     void onPanelEdgeChanged(Qt::Edge edge, Qt::Orientation orientation) override;
 
+protected:
+    QSize textSizeHint() const override;
+
 private slots:
     void loadsettings();
     void updatetime();

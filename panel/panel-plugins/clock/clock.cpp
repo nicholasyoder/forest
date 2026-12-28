@@ -47,6 +47,63 @@ void clockplug::loadsettings()
     if (vertical)
         time_format += QStringLiteral("\ndd/MM");
     updatetime();
+    updateGeometry();
+}
+
+QSize clockplug::textSizeHint() const
+{
+    const QFontMetrics metrics = fontMetrics();
+    const auto widestOf = [&](const QStringList &candidates) {
+        QString best;
+        int maxW = -1;
+        for (const QString &s : candidates) {
+            const int w = metrics.horizontalAdvance(s);
+            if (w > maxW) {
+                maxW = w;
+                best = s;
+            }
+        }
+        return best;
+    };
+    const auto widestDigit = [&](int from, int to) {
+        QChar best(QLatin1Char('0' + from));
+        int maxW = -1;
+        for (int d = from; d <= to; ++d) {
+            const QChar c(QLatin1Char('0' + d));
+            const int w = metrics.horizontalAdvance(c);
+            if (w > maxW) {
+                maxW = w;
+                best = c;
+            }
+        }
+        return best;
+    };
+
+    const QChar d09 = widestDigit(0, 9);
+    const QString mm = QString(widestDigit(0, 5)) + d09;
+    QStringList hours;
+    for (int h = twelvehour ? 1 : 0; h <= (twelvehour ? 12 : 23); ++h)
+        hours.append(QString::number(h));
+    const QString hour = widestOf(hours);
+    const QString ap = widestOf({QTime(0, 0).toString(QStringLiteral("AP")),
+                                 QTime(12, 0).toString(QStringLiteral("AP"))});
+
+    QString sample = hour + QLatin1Char(':') + mm;
+    if (orientation == Qt::Vertical) {
+        const QString dd = widestOf({QString(widestDigit(0, 2)) + d09, QStringLiteral("30"), QStringLiteral("31")});
+        const QString MM = widestOf({QString(QLatin1Char('0')) + d09, QStringLiteral("10"), QStringLiteral("11"), QStringLiteral("12")});
+        if (showseconds)
+            sample += QLatin1Char('\n') + mm;
+        if (twelvehour)
+            sample += QLatin1Char('\n') + ap;
+        sample += QLatin1Char('\n') + dd + QLatin1Char('/') + MM;
+    } else {
+        if (showseconds)
+            sample += QLatin1Char(':') + mm;
+        if (twelvehour)
+            sample += QLatin1Char(' ') + ap;
+    }
+    return textSize(sample).expandedTo(textSize(text()));
 }
 
 void clockplug::onPanelEdgeChanged(Qt::Edge, Qt::Orientation newOrientation)
