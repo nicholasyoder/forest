@@ -2,6 +2,7 @@
 
 add_executable(forest_theme_test forest_theme_test.cpp)
 target_include_directories(forest_theme_test PRIVATE ${CMAKE_SOURCE_DIR})
+target_compile_definitions(forest_theme_test PRIVATE TEST_THEMES_DIR="${CMAKE_SOURCE_DIR}/usr/share/forest/themes")
 target_link_libraries(forest_theme_test PRIVATE ForestTheme::ForestTheme Qt6::Core Qt6::Gui)
 add_test(NAME unit.forest_theme COMMAND forest_theme_test)
 

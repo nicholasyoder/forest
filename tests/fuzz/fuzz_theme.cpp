@@ -10,6 +10,8 @@
 #include <QSet>
 #include <QTemporaryDir>
 
+#include <limits>
+
 namespace {
 
 QString scratchDir() {
@@ -71,6 +73,13 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         FOREST_FUZZ_CHECK(!layer.contains('/') && !layer.contains('\\')
                           && layer != QLatin1String(".") && layer != QLatin1String(".."));
     }
+
+    // Fuzz the CSS scaling preprocessor across valid and edge-case scales.
+    const QString rawCss = QString::fromUtf8(reinterpret_cast<const char *>(data), static_cast<qsizetype>(size));
+    (void)foresttheme::scaleStylesheet(rawCss, 1.0, 1.0, 10.0);
+    (void)foresttheme::scaleStylesheet(rawCss, 1.5, 0.0, 10.0);
+    (void)foresttheme::scaleStylesheet(rawCss, 0.75, 1.25, 10.0);
+    (void)foresttheme::scaleStylesheet(rawCss, std::numeric_limits<double>::quiet_NaN(), -1.0, 0.0);
 
     return 0;
 }
