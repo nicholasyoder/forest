@@ -22,6 +22,8 @@
 #include <QToolTip>
 #include <QWindow>
 
+#include <cmath>
+
 namespace {
 
 void writePanel(const QList<panelconfig::PluginEntry> &applets)
@@ -399,6 +401,69 @@ void testThemes()
     qApp->setStyleSheet({});
 }
 
+// Every visible theme parses cleanly in Qt at multiple scales and cascades font sizes properly.
+void testThemeScaling()
+{
+    const QString dir = QStringLiteral(TEST_THEMES_DIR);
+    static QStringList qssWarnings;
+    qssWarnings.clear();
+    const QtMessageHandler prev = qInstallMessageHandler([](QtMsgType type, const QMessageLogContext &, const QString &msg) {
+        if (type == QtWarningMsg && msg.contains(QStringLiteral("stylesheet"), Qt::CaseInsensitive))
+            qssWarnings.append(msg);
+    });
+
+    const QList<foresttheme::Info> themes = foresttheme::list(dir);
+    EXPECT(themes.size() >= 4, "visible themes found for QSS check");
+    for (const foresttheme::Info &info : themes) {
+        const QStringList chain = foresttheme::chain(dir, info.id);
+        for (const double s : {0.75, 1.0, 1.5, 2.5}) {
+            for (const QString &comp : {QStringLiteral("forest"), QStringLiteral("settings"),
+                                        QStringLiteral("login"), QStringLiteral("logout"), QStringLiteral("biome")}) {
+                qApp->setStyleSheet(foresttheme::stylesheet(dir, chain, {comp, QStringLiteral("shared")}, s));
+                QWidget probe;
+                probe.ensurePolished();
+            }
+        }
+    }
+    EXPECT(qssWarnings.isEmpty(), "Qt parsed every scaled theme stylesheet without warnings");
+
+    // Verify * { font-size } scales unstyled labels while explicit theme font-size rules still win.
+    const double basePt = QApplication::font().pointSizeF() > 0.0
+        ? QApplication::font().pointSizeF() : foresttheme::defaultSystemFontSize();
+    const QStringList roundChain = foresttheme::chain(dir, QStringLiteral("Round-Dark"));
+    qApp->setStyleSheet(foresttheme::stylesheet(dir, roundChain, {QStringLiteral("forest"), QStringLiteral("shared")}, 1.5));
+    {
+        QLabel plain(QStringLiteral("Hello"));
+        QLabel badge(QStringLiteral("3"));
+        badge.setObjectName(QStringLiteral("taskbarBadge")); // forest.css sets font-size: 7pt
+        plain.ensurePolished();
+        badge.ensurePolished();
+        EXPECT(std::abs(plain.font().pointSizeF() - basePt * 1.5) < 0.1,
+               "universal rule scales plain label font to 150%");
+        EXPECT(std::abs(badge.font().pointSizeF() - 10.5) < 0.1,
+               "specific #taskbarBadge font-size beats * and scales 7pt -> 10.5pt");
+    }
+
+    // UI scale 150% with text scale 100% keeps label fonts unscaled while growing #panel.
+    qApp->setStyleSheet(foresttheme::stylesheet(dir, roundChain, {QStringLiteral("forest"), QStringLiteral("shared")}, 1.5, 1.0));
+    {
+        QLabel plain(QStringLiteral("Hello"));
+        QLabel badge(QStringLiteral("3"));
+        badge.setObjectName(QStringLiteral("taskbarBadge"));
+        QFrame panel;
+        panel.setObjectName(QStringLiteral("panel"));
+        plain.ensurePolished();
+        badge.ensurePolished();
+        panel.ensurePolished();
+        EXPECT(std::abs(plain.font().pointSizeF() - basePt) < 0.1, "textScale=1.0 keeps plain label font at 100%");
+        EXPECT(std::abs(badge.font().pointSizeF() - 7.0) < 0.1, "textScale=1.0 keeps #taskbarBadge at 7pt");
+        EXPECT(panel.minimumHeight() >= 45, "scale=1.5 grows #panel min-height from 30 to 45+");
+    }
+
+    qApp->setStyleSheet({});
+    qInstallMessageHandler(prev);
+}
+
 void testTooltip()
 {
     writePanel({{"quicklaunch", "quicklaunch-1"}, {"clock", "clock-1"}, {"clock", "clock-2"}});
@@ -504,6 +569,7 @@ int main(int argc, char **argv)
     testLayout(home);
     testVertical();
     testThemes();
+    testThemeScaling();
     testTooltip();
     testNewIcons(home);
     return foresttest::finish("panel_test");

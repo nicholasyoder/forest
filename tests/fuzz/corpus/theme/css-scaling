@@ -1,0 +1,10 @@
+#panel {
+    min-height: 30;
+    max-height: 9999px;
+    padding: fixed(4px) max(8px, fixed(6px));
+    margin: -4px 0px;
+    border: scaled(2px) solid palette(mid);
+    font-size: max(8.5pt, fixed(7pt));
+    qproperty-iconSize: 22px 22px;
+    background: qlineargradient(x1:0, y1:0, x2:1, y2:0, stop:0 rgba(0,0,0, 15%), stop:1 #27ae60);
+}

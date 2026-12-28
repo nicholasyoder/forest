@@ -17,8 +17,6 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 UI size ([design](ui-size-and-profiles.md#ui-size)): one setting that scales icons,
 padding, corners and text together, with the theme's CSS as the baseline. In order:
 
-- **Theme scaling.** Size and text size parameters in `foresttheme`, with `fixed()`,
-  `scaled()` and `max()` for themes, unit tests and theme checks. No visible change.
 - **Panel thickness from contents.** Same baseline thickness for vertical and
   horizontal panels, growing when an applet needs more room.
 - **Size per panel.** Size and text size on each panel's settings page, applied live,

@@ -12,10 +12,213 @@ COLOR_RE = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
 URL_RE = re.compile(r"url\(\s*['\"]?([^)'\"]+)['\"]?\s*\)")
 BIOME_ID_RE = re.compile(r"#(biome[A-Za-z0-9_]+)")
 ATTR_PROP_RE = re.compile(r"\[([A-Za-z_][A-Za-z0-9_-]*)\s*=")
+LENGTH_TOKEN_RE = re.compile(r"^[+-]?(?:\d+(?:\.\d+)?|\.\d+)(?:px|pt)?$", re.IGNORECASE)
+SCALING_FUNCS = {"fixed", "scaled", "max"}
+KNOWN_CSS_FUNCS = SCALING_FUNCS | {
+    "rgb", "rgba", "hsv", "hsva", "hsl", "hsla",
+    "qlineargradient", "qradialgradient", "qconicalgradient",
+    "palette", "url",
+}
 
 
 def strip_css_comments(text: str) -> str:
     return re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL)
+
+
+def _skip_string(text: str, i: int) -> int:
+    quote = text[i]
+    i += 1
+    while i < len(text):
+        if text[i] == "\\" and i + 1 < len(text):
+            i += 2
+            continue
+        if text[i] == quote:
+            return i + 1
+        i += 1
+    return len(text)
+
+
+def _find_matching_paren(text: str, open_idx: int) -> int:
+    depth = 1
+    i = open_idx + 1
+    while i < len(text):
+        c = text[i]
+        if c in ("'", '"'):
+            i = _skip_string(text, i)
+        elif c == "(":
+            depth += 1
+            i += 1
+        elif c == ")":
+            depth -= 1
+            if depth == 0:
+                return i
+            i += 1
+        else:
+            i += 1
+    return -1
+
+
+def _split_top_level_comma(text: str) -> list[str]:
+    parts: list[str] = []
+    depth = 0
+    start = 0
+    i = 0
+    while i < len(text):
+        c = text[i]
+        if c in ("'", '"'):
+            i = _skip_string(text, i)
+        elif c == "(":
+            depth += 1
+            i += 1
+        elif c == ")":
+            depth = max(0, depth - 1)
+            i += 1
+        elif c == "," and depth == 0:
+            parts.append(text[start:i])
+            start = i + 1
+            i += 1
+        else:
+            i += 1
+    parts.append(text[start:])
+    return parts
+
+
+def _validate_scaling_expr(expr: str, single_value: bool) -> str | None:
+    s = expr.strip()
+    if not s:
+        return "empty argument"
+    items = 0
+    i = 0
+    while i < len(s):
+        if s[i].isspace():
+            i += 1
+            continue
+        m = re.match(r"([A-Za-z_][A-Za-z0-9_-]*)\(", s[i:])
+        if m:
+            fn = m.group(1).lower()
+            open_idx = i + len(m.group(1))
+            close_idx = _find_matching_paren(s, open_idx)
+            if close_idx < 0:
+                return f"unclosed {m.group(1)}("
+            inner = s[open_idx + 1:close_idx]
+            if fn in ("fixed", "scaled"):
+                err = _validate_scaling_expr(inner, single_value=single_value)
+                if err:
+                    return f"in {fn}(): {err}"
+            elif fn == "max":
+                args = _split_top_level_comma(inner)
+                if len(args) < 2:
+                    return "max() requires at least 2 arguments"
+                for arg in args:
+                    err = _validate_scaling_expr(arg, single_value=True)
+                    if err:
+                        return f"in max(): {err}"
+            else:
+                return f"unexpected function {m.group(1)}() inside scaling expression"
+            items += 1
+            i = close_idx + 1
+        else:
+            j = i
+            while j < len(s) and not s[j].isspace() and s[j] not in "(),":
+                j += 1
+            tok = s[i:j]
+            if not tok or not LENGTH_TOKEN_RE.match(tok):
+                return f"invalid length token {tok!r}"
+            items += 1
+            i = j
+    if single_value and items != 1:
+        return f"expected a single length, got {items} items in {s!r}"
+    return None
+
+
+def check_css_functions(raw: str, rel_path: Path, errors: list[str]) -> None:
+    i = 0
+    while i < len(raw):
+        c = raw[i]
+        if c in ("'", '"'):
+            i = _skip_string(raw, i)
+            continue
+        if c != "{":
+            i += 1
+            continue
+        # Scan inside declaration block until matching '}'.
+        i += 1
+        block_start = i
+        while i < len(raw) and raw[i] != "}":
+            if raw[i] in ("'", '"'):
+                i = _skip_string(raw, i)
+            else:
+                i += 1
+        block = raw[block_start:i]
+        i += 1
+
+        # Split declarations on unquoted ';', then inspect value after first ':'.
+        decls: list[str] = []
+        d_start = 0
+        j = 0
+        while j < len(block):
+            if block[j] in ("'", '"'):
+                j = _skip_string(block, j)
+            elif block[j] == ";":
+                decls.append(block[d_start:j])
+                d_start = j + 1
+                j += 1
+            else:
+                j += 1
+        decls.append(block[d_start:])
+
+        for decl in decls:
+            if ":" not in decl:
+                continue
+            _, val = decl.split(":", 1)
+            k = 0
+            while k < len(val):
+                ch = val[k]
+                if ch in ("'", '"'):
+                    k = _skip_string(val, k)
+                    continue
+                if ch == "#":
+                    k += 1
+                    while k < len(val) and (val[k].isalnum() or val[k] in "_-"):
+                        k += 1
+                    continue
+                if ch.isalpha() or ch == "_" or (ch == "-" and k + 1 < len(val) and (val[k + 1].isalpha() or val[k + 1] in "_-")):
+                    start = k
+                    k += 1
+                    while k < len(val) and (val[k].isalnum() or val[k] in "_-"):
+                        k += 1
+                    ident = val[start:k]
+                    if k < len(val) and val[k] == "(":
+                        fn = ident.lower()
+                        close_idx = _find_matching_paren(val, k)
+                        if close_idx < 0:
+                            errors.append(f"{rel_path}: unclosed function call {ident}(")
+                            k += 1
+                            continue
+                        if fn not in KNOWN_CSS_FUNCS:
+                            errors.append(f"{rel_path}: unknown CSS function {ident}()")
+                        elif fn in SCALING_FUNCS:
+                            inner = val[k + 1:close_idx]
+                            if fn == "max":
+                                args = _split_top_level_comma(inner)
+                                if len(args) < 2:
+                                    errors.append(f"{rel_path}: max() requires at least 2 arguments")
+                                else:
+                                    for arg in args:
+                                        err = _validate_scaling_expr(arg, single_value=True)
+                                        if err:
+                                            errors.append(f"{rel_path}: invalid max() argument: {err}")
+                            else:
+                                err = _validate_scaling_expr(inner, single_value=False)
+                                if err:
+                                    errors.append(f"{rel_path}: invalid {fn}() expression: {err}")
+                        # Skip inside url() and already-validated scaling calls; descend into gradients for rgb/rgba.
+                        if fn == "url" or fn in SCALING_FUNCS:
+                            k = close_idx + 1
+                        else:
+                            k += 1
+                        continue
+                k += 1
 
 
 def extract_palette_keys(foresttheme_h: Path) -> set[str]:
@@ -100,16 +303,18 @@ def check_themes(repo: Path, errors: list[str]) -> None:
             if not has_forest_css:
                 errors.append(f"Visible theme {entry.name!r} resolves no forest.css in chain {chain}")
 
-        # Verify all CSS files in this layer have balanced braces and valid /usr/share/forest URLs.
+        # Verify all CSS files in this layer have balanced braces, valid functions, and valid /usr/share/forest URLs.
         for css_file in sorted(entry.glob("*.css")):
+            rel = css_file.relative_to(repo)
             raw = strip_css_comments(css_file.read_text(encoding="utf-8"))
             if raw.count("{") != raw.count("}"):
-                errors.append(f"{css_file.relative_to(repo)}: unbalanced CSS braces")
+                errors.append(f"{rel}: unbalanced CSS braces")
+            check_css_functions(raw, rel, errors)
             for url in URL_RE.findall(raw):
                 if url.startswith("/usr/share/forest/"):
                     target = repo / url.lstrip("/")
                     if not target.is_file():
-                        errors.append(f"{css_file.relative_to(repo)}: missing icon/asset {url}")
+                        errors.append(f"{rel}: missing icon/asset {url}")
 
     if visible_count == 0:
         errors.append("No visible themes found under usr/share/forest/themes")
