@@ -36,7 +36,7 @@ Panel::Panel(const QString &id, ToplevelTracker *toplevel_tracker, AppIndex *app
     pframe->setLayout(wlayout);
     vlayout->addWidget(pframe);
     apply_orientation();
-    connect(pframe, &panelQFrame::resized, this, &Panel::update_panel_size);
+    connect(pframe, &panelQFrame::resized, this, &Panel::update_extent);
 }
 
 Panel::~Panel(){
@@ -49,8 +49,25 @@ Panel::~Panel(){
 }
 
 QSize Panel::minimumSizeHint() const {
-    const QSize size = QWidget::minimumSizeHint();
-    return is_vertical() ? QSize(size.width(), 0) : QSize(0, size.height());
+    const int thickness = desired_thickness();
+    return is_vertical() ? QSize(thickness, 0) : QSize(0, thickness);
+}
+
+// Takes the larger of the theme's baseline (QSS min-width/height, which overrides
+// qSmartMinSize) and what the applets need, bounded by any explicit QSS max.
+int Panel::desired_thickness() const {
+    pframe->ensurePolished();
+    const QSize hint = pframe->sizeHint().expandedTo(pframe->minimumSizeHint())
+                           .boundedTo(pframe->maximumSize())
+                           .expandedTo(pframe->minimumSize());
+    return qMax(1, is_vertical() ? hint.width() : hint.height());
+}
+
+bool Panel::event(QEvent *event) {
+    const bool handled = QWidget::event(event);
+    if (event->type() == QEvent::LayoutRequest)
+        update_panel_size();
+    return handled;
 }
 
 void Panel::showsettings(){
@@ -85,24 +102,23 @@ void Panel::apply_settings(const QSettings &settings, Qt::Edge edge){
     geometry_manager->set_panel_edge(edge);
     if (orientationChanged)
         apply_orientation();
-    vlayout->setAlignment(pframe, fit_contents ? frame_alignment() : Qt::Alignment());
-    update_alignment();
-    update_extent();
-    geometry_manager->update_geometry();
-
     if (edgeChanged) {
         for (const LoadedItem &item : std::as_const(loaded_items)) {
             if (item.applet)
                 item.applet->onPanelEdgeChanged(edge, panelOrientation(edge));
         }
     }
+    vlayout->setAlignment(pframe, fit_contents ? frame_alignment() : Qt::Alignment());
+    update_alignment();
+    geometry_manager->set_fixed_size(desired_thickness());
+    update_extent();
+    geometry_manager->update_geometry();
 }
 
 void Panel::apply_orientation(){
     const bool vertical = is_vertical();
     wlayout->setDirection(vertical ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
     setStyleProperties(pframe, {{"orientation", vertical ? QStringLiteral("vertical") : QStringLiteral("horizontal")}});
-    geometry_manager->set_fixed_size(0); // the theme's thickness differs
 }
 
 Qt::Alignment Panel::frame_alignment() const {
@@ -170,6 +186,7 @@ void Panel::set_items(const QList<PanelItem> &items){
     }
     wlayout->addStretch();
     update_alignment();
+    update_panel_size();
 }
 
 void Panel::update_alignment(){
@@ -293,11 +310,9 @@ void Panel::showContextMenu(QWidget *clicked){
 }
 
 void Panel::update_panel_size() {
-    update_extent();
-    const int thickness = is_vertical() ? pframe->width() : pframe->height();
+    const int thickness = desired_thickness();
     if (thickness == geometry_manager->fixed_size())
         return;
-    // Hacky way to make the panel size change when the theme changes
     geometry_manager->set_fixed_size(thickness);
     geometry_manager->update_geometry();
 }

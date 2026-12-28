@@ -49,23 +49,28 @@ public:
 
     QSize sizeHint() const override {
         if (bttype == Text) {
+            ensurePolished();
             QStyleOptionButton option;
             option.initFrom(this);
             option.text = bttext;
-            return style()->sizeFromContents(QStyle::CT_PushButton, &option, textSize(), this);
+            return style()->sizeFromContents(QStyle::CT_PushButton, &option, textSizeHint(), this);
+        }
+        if (bttype == Icon) {
+            ensurePolished();
+            return bticonsize.grownBy(contentsMargins());
         }
         return QFrame::sizeHint();
     }
 
     QSize minimumSizeHint() const override {
-        return bttype == Text ? sizeHint() : QFrame::minimumSizeHint();
+        return (bttype == Text || bttype == Icon) ? sizeHint() : QFrame::minimumSizeHint();
     }
 
     void setText(const QString &text){
         if (text == bttext) return;
-        const QSize oldSize = bttype == Text ? textSize() : QSize();
+        const QSize oldSize = bttype == Text ? textSizeHint() : QSize();
         bttext = text;
-        if (bttype == Text && textSize() != oldSize)
+        if (bttype == Text && textSizeHint() != oldSize)
             updateGeometry();
         update();
     }
@@ -133,9 +138,11 @@ protected:
         style()->drawControl(QStyle::CE_PushButton, &option, painter, this);
     }
 
-private:
-    QSize textSize() const {
-        const QStringList lines = bttext.split(QLatin1Char('\n'));
+    // Override to reserve a stable maximum text size so ticks don't resize the panel.
+    virtual QSize textSizeHint() const { return textSize(bttext); }
+
+    QSize textSize(const QString &text) const {
+        const QStringList lines = text.split(QLatin1Char('\n'));
         const QFontMetrics metrics = fontMetrics();
         int width = 0;
         for (const QString &line : lines)
@@ -143,6 +150,7 @@ private:
         return {width, metrics.height() + int(lines.size() - 1) * metrics.lineSpacing()};
     }
 
+private:
     Type bttype;
     QString bttext;
     QIcon bticon;

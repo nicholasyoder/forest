@@ -90,11 +90,13 @@ public:
     QSize minimumSizeHint() const override;
 
 protected:
+    bool event(QEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
 
 private slots:
     void showsettings();
     void update_panel_size();
+    void update_extent();
 
 private:
     struct LoadedItem {
@@ -108,10 +110,10 @@ private:
     const LoadedItem *itemForWidget(const QWidget *widget) const;
     void showContextMenu(QWidget *clicked);
     bool is_vertical() const { return panelOrientation(edge()) == Qt::Vertical; }
+    int desired_thickness() const;
     void apply_orientation();
     Qt::Alignment frame_alignment() const;
     void update_alignment();
-    void update_extent();
 
     QString panel_id;
     ToplevelTracker *toplevel_tracker = nullptr;
