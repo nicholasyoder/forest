@@ -10,7 +10,6 @@
 #include <QFile>
 #include <QHBoxLayout>
 #include <QHelpEvent>
-#include <QHideEvent>
 #include <QJsonObject>
 #include <QLabel>
 #include <QMenu>
@@ -21,10 +20,8 @@
 #include <QSet>
 #include <QSettings>
 #include <QSignalBlocker>
-#include <QSlider>
 #include <QSpinBox>
 #include <QStyleOptionToolButton>
-#include <QTimer>
 #include <QToolTip>
 
 #include <algorithm>
@@ -40,7 +37,6 @@
 
 namespace {
 constexpr int kButtonGap = 2;
-constexpr int kLiveThrottleMs = 35;
 
 // Runs accepted once the user agrees, unless context is gone by then.
 void ask(QWidget *parent, const QString &title, const QString &text, QObject *context, std::function<void()> accepted)
@@ -300,91 +296,6 @@ settings_page *PanelSettings::create_page(const panel_page_context &context)
     return page;
 }
 
-PanelSizeSlider::PanelSizeSlider(const QString &sliderName, const QString &valueName, QWidget *parent)
-    : QWidget(parent)
-{
-    auto *layout = new QHBoxLayout(this);
-    layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(10);
-
-    slider = new QSlider(Qt::Horizontal);
-    slider->setObjectName(sliderName);
-    slider->setRange(panelconfig::min_size, panelconfig::max_size);
-    slider->setSingleStep(5);
-    slider->setPageStep(25);
-    slider->setMinimumWidth(220);
-
-    value_label = new QLabel;
-    value_label->setObjectName(valueName);
-    value_label->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-    value_label->setMinimumWidth(44);
-
-    layout->addWidget(slider, 1);
-    layout->addWidget(value_label);
-
-    throttle = new QTimer(this);
-    throttle->setSingleShot(true);
-    throttle->setInterval(kLiveThrottleMs);
-    connect(throttle, &QTimer::timeout, this, [this] {
-        if (pending_value >= 0) {
-            const int val = pending_value;
-            pending_value = -1;
-            emit liveChanged(val);
-        }
-    });
-
-    connect(slider, &QSlider::sliderPressed, this, [this] { dragging = true; });
-    connect(slider, &QSlider::sliderMoved, this, [this](int val) {
-        updateLabel(val);
-        pending_value = val;
-        if (!throttle->isActive())
-            throttle->start();
-    });
-    connect(slider, &QSlider::sliderReleased, this, [this] {
-        dragging = false;
-        throttle->stop();
-        pending_value = -1;
-        updateLabel(slider->value());
-        emit committed(slider->value());
-    });
-    connect(slider, &QSlider::valueChanged, this, [this](int val) {
-        updateLabel(val);
-        if (!dragging)
-            emit committed(val);
-    });
-
-    setValue(panelconfig::default_size);
-}
-
-int PanelSizeSlider::value() const
-{
-    return slider->value();
-}
-
-void PanelSizeSlider::setValue(int percent)
-{
-    const int clamped = std::clamp(percent, panelconfig::min_size, panelconfig::max_size);
-    const QSignalBlocker blocker(slider);
-    slider->setValue(clamped);
-    updateLabel(clamped);
-}
-
-void PanelSizeSlider::hideEvent(QHideEvent *event)
-{
-    if (dragging) {
-        dragging = false;
-        throttle->stop();
-        pending_value = -1;
-        emit committed(slider->value());
-    }
-    QWidget::hideEvent(event);
-}
-
-void PanelSizeSlider::updateLabel(int percent)
-{
-    value_label->setText(QStringLiteral("%1%").arg(percent));
-}
-
 PanelPage::PanelPage(settings_page *page, const QString &panel_id)
     : QObject(page), page(page), panel_id(panel_id)
 {
@@ -457,7 +368,7 @@ PanelPage::PanelPage(settings_page *page, const QString &panel_id)
     use_global_size->setObjectName(QStringLiteral("panelUseGlobalSize"));
     size_group->add_child(new settings_widget(tr("Use global size"), QString(), use_global_size));
 
-    size_slider = new PanelSizeSlider(QStringLiteral("panelSizeSlider"), QStringLiteral("panelSizeValue"));
+    size_slider = new SizeSlider(QStringLiteral("panelSizeSlider"), QStringLiteral("panelSizeValue"));
     size_slider->setObjectName(QStringLiteral("panelSizeControl"));
     size_group->add_child(new settings_widget(tr("Size"), QString(), size_slider));
 
@@ -466,7 +377,7 @@ PanelPage::PanelPage(settings_page *page, const QString &panel_id)
     auto_text_row = new settings_widget(tr("Automatic text size"), QString(), auto_text_size);
     size_group->add_child(auto_text_row);
 
-    text_size_slider = new PanelSizeSlider(QStringLiteral("panelTextSizeSlider"), QStringLiteral("panelTextSizeValue"));
+    text_size_slider = new SizeSlider(QStringLiteral("panelTextSizeSlider"), QStringLiteral("panelTextSizeValue"));
     text_size_slider->setObjectName(QStringLiteral("panelTextSizeControl"));
     size_group->add_child(new settings_widget(tr("Text size"), QString(), text_size_slider));
 
@@ -487,12 +398,12 @@ PanelPage::PanelPage(settings_page *page, const QString &panel_id)
             save_size(use_global_size, panelconfig::size, size_slider->value());
         }
     });
-    connect(size_slider, &PanelSizeSlider::liveChanged, this, [this](int percent) {
+    connect(size_slider, &SizeSlider::liveChanged, this, [this](int percent) {
         if (auto_text_size->isChecked())
             text_size_slider->setValue(percent);
         write_size_live(panelconfig::size, percent);
     });
-    connect(size_slider, &PanelSizeSlider::committed, this, [this](int percent) {
+    connect(size_slider, &SizeSlider::committed, this, [this](int percent) {
         if (auto_text_size->isChecked())
             text_size_slider->setValue(percent);
         save_size(size_slider, panelconfig::size, percent);
@@ -511,10 +422,10 @@ PanelPage::PanelPage(settings_page *page, const QString &panel_id)
             save_size(auto_text_size, panelconfig::text_size, text_size_slider->value());
         }
     });
-    connect(text_size_slider, &PanelSizeSlider::liveChanged, this, [this](int percent) {
+    connect(text_size_slider, &SizeSlider::liveChanged, this, [this](int percent) {
         write_size_live(panelconfig::text_size, percent);
     });
-    connect(text_size_slider, &PanelSizeSlider::committed, this, [this](int percent) {
+    connect(text_size_slider, &SizeSlider::committed, this, [this](int percent) {
         save_size(text_size_slider, panelconfig::text_size, percent);
     });
 

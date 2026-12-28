@@ -3,6 +3,7 @@
 #include "listwidget.h"
 
 #include <QApplication>
+#include <QEvent>
 #include <QPainter>
 #include <QStyle>
 #include <forest-theme/foresttheme.h>
@@ -33,6 +34,13 @@ ListWidget::ListWidget(QWidget *parent)
     connect(model(), &QAbstractItemModel::rowsInserted, this, scheduleResize);
     connect(model(), &QAbstractItemModel::rowsRemoved, this, scheduleResize);
     connect(model(), &QAbstractItemModel::modelReset, this, scheduleResize);
+}
+
+void ListWidget::changeEvent(QEvent *event)
+{
+    QListWidget::changeEvent(event);
+    if (event->type() == QEvent::StyleChange || event->type() == QEvent::FontChange)
+        QTimer::singleShot(0, this, &ListWidget::resize_widget);
 }
 
 void ListWidget::paintCheckmark(QPainter *painter, const QRectF &indicatorRect,

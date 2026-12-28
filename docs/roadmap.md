@@ -14,12 +14,6 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 
 ## 0.17.0 — UI size & desktop profiles (with Biome 0.9.0)
 
-UI size ([design](ui-size-and-profiles.md#ui-size)): one setting that scales icons,
-padding, corners and text together, with the theme's CSS as the baseline. In order:
-
-- **Global UI size.** Size and text size on the Appearance pages, for panels, popups,
-  menus, notifications, Forest's other windows and Biome's decorations.
-
 Desktop profiles ([design](ui-size-and-profiles.md#desktop-profiles)), in order:
 
 - **Save and switch profiles.** Save the current look and panel layout, and switch

@@ -47,6 +47,9 @@ public:
 signals:
     void itemExclusivlySelected(QListWidgetItem *item);
 
+protected:
+    void changeEvent(QEvent *event) override;
+
 private slots:
     void resize_widget() {
         const int height = count() > 0 ? count() * sizeHintForRow(0) : 0;

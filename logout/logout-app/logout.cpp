@@ -13,6 +13,7 @@
 
 #include <LayerShellQt/Window>
 
+#include "fstyleloader.h"
 #include "screentracker.h"
 
 struct ActionData {
@@ -84,24 +85,26 @@ void logoutmanager::setup(){
     titlelabel->setObjectName("logoutTitle");
     closehlayout->addWidget(titlelabel);
     closehlayout->addStretch(5);
-    iconbutton *closebt = new iconbutton(QIcon::fromTheme("dialog-close"), 16, 16);
+    const int closePx = fstyleloader::scalePx(16);
+    const int actionPx = fstyleloader::scalePx(48);
+    iconbutton *closebt = new iconbutton(QIcon::fromTheme("dialog-close"), closePx, closePx);
     closebt->setObjectName("logoutCloseButton");
     connect(closebt, &iconbutton::clicked, this, &logoutmanager::cancel);
     closehlayout->addWidget(closebt);
     basevlayout->addLayout(closehlayout);
     QHBoxLayout *actionshlayout = new QHBoxLayout;
     actionshlayout->setSpacing(0);
-    iconbutton *shutdownbt = new iconbutton(QIcon::fromTheme("system-shutdown"), 48, 48, true, "Shutdown");
+    iconbutton *shutdownbt = new iconbutton(QIcon::fromTheme("system-shutdown"), actionPx, actionPx, true, "Shutdown");
     actionshlayout->addWidget(shutdownbt);
-    iconbutton *rebootbt = new iconbutton(QIcon::fromTheme("system-reboot"), 48, 48, true, "Reboot");
+    iconbutton *rebootbt = new iconbutton(QIcon::fromTheme("system-reboot"), actionPx, actionPx, true, "Reboot");
     actionshlayout->addWidget(rebootbt);
-    iconbutton *logoutbt = new iconbutton(QIcon::fromTheme("system-log-out"), 48, 48, true, "Logout");
+    iconbutton *logoutbt = new iconbutton(QIcon::fromTheme("system-log-out"), actionPx, actionPx, true, "Logout");
     actionshlayout->addWidget(logoutbt);
-    iconbutton *suspendbt = new iconbutton(QIcon::fromTheme("system-suspend"), 48, 48, true, "Suspend");
+    iconbutton *suspendbt = new iconbutton(QIcon::fromTheme("system-suspend"), actionPx, actionPx, true, "Suspend");
     actionshlayout->addWidget(suspendbt);
-    iconbutton *hibernatebt = new iconbutton(QIcon::fromTheme("system-suspend-hibernate"), 48, 48, true, "Hibernate");
+    iconbutton *hibernatebt = new iconbutton(QIcon::fromTheme("system-suspend-hibernate"), actionPx, actionPx, true, "Hibernate");
     actionshlayout->addWidget(hibernatebt);
-    iconbutton *lockbt = new iconbutton(QIcon::fromTheme("system-lock-screen"), 48, 48, true, "Lock");
+    iconbutton *lockbt = new iconbutton(QIcon::fromTheme("system-lock-screen"), actionPx, actionPx, true, "Lock");
     actionshlayout->addWidget(lockbt);
     basevlayout->addLayout(actionshlayout);
     QFrame *mainframe = new QFrame;

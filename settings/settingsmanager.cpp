@@ -207,8 +207,6 @@ SettingsManager::SettingsManager(){
     tree->setHeaderHidden(true);
     tree->setEditTriggers(QAbstractItemView::NoEditTriggers);
     tree->setExpandsOnDoubleClick(false);
-    tree->setIconSize(QSize(22, 22));
-    tree->setMinimumWidth(200);
     tree->setItemDelegate(new UntintedIconDelegate(tree));
     tree->viewport()->installEventFilter(this);
     connect(tree, &QTreeView::clicked, this, &SettingsManager::open_index);

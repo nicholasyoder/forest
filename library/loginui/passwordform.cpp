@@ -17,6 +17,7 @@
 #include <QtWaylandClient/private/qwaylandinputdevice_p.h>
 #include <QtWaylandClient/private/qwaylandwindow_p.h>
 
+#include "fstyleloader.h"
 #include "loginui.h"
 
 namespace loginui {
@@ -41,14 +42,15 @@ bool capsLockOn(QWidget *widget)
 PasswordForm::PasswordForm(QWidget *parent)
     : QWidget(parent)
 {
+    const int sp = fstyleloader::scalePx(8);
     auto *layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(8);
+    layout->setSpacing(sp);
 
     m_header = new QWidget;
     auto *headerLayout = new QVBoxLayout(m_header);
     headerLayout->setContentsMargins(0, 0, 0, 0);
-    headerLayout->setSpacing(8);
+    headerLayout->setSpacing(sp);
     m_avatar = new QLabel;
     m_avatar->setObjectName("loginPasswordAvatar");
     m_avatar->setAlignment(Qt::AlignCenter);
@@ -75,7 +77,7 @@ PasswordForm::PasswordForm(QWidget *parent)
     layout->addWidget(m_capsLockLabel);
 
     m_extraRows = new QVBoxLayout;
-    m_extraRows->setSpacing(8);
+    m_extraRows->setSpacing(sp);
     layout->addLayout(m_extraRows);
 
     m_buttonRow = new QHBoxLayout;
@@ -107,7 +109,7 @@ PasswordForm::PasswordForm(QWidget *parent)
 
 void PasswordForm::setUser(const QString &displayName, const QString &avatarPath)
 {
-    m_avatar->setPixmap(circularAvatar(avatarPath, 96, displayName));
+    m_avatar->setPixmap(circularAvatar(avatarPath, fstyleloader::scalePx(96), displayName));
     m_nameLabel->setText(displayName);
 }
 

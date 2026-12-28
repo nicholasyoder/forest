@@ -469,5 +469,38 @@ int main(int argc, char **argv) {
         }
     }
 
+    // Global UI scale config parsing and pixel scaling helpers.
+    {
+        const QString iniPath = dir + QStringLiteral("/ui-scale.ini");
+        QSettings conf(iniPath, QSettings::IniFormat);
+        const foresttheme::UiScale def = foresttheme::readUiScale(conf);
+        EXPECT(def.uiPercent == 100 && def.textPercent == 100, "missing ui_size defaults to 100/100");
+        EXPECT(!foresttheme::readUiSizePercent(conf, QStringLiteral("ui_size")).has_value(), "absent key is nullopt");
+
+        conf.setValue("ui_size", 150);
+        const foresttheme::UiScale autoText = foresttheme::readUiScale(conf);
+        EXPECT(autoText.uiPercent == 150 && autoText.textPercent == 150, "auto ui_text_size follows ui_size");
+
+        conf.setValue("ui_text_size", 125);
+        const foresttheme::UiScale customText = foresttheme::readUiScale(conf);
+        EXPECT(customText.uiPercent == 150 && customText.textPercent == 125, "explicit ui_text_size overrides auto");
+
+        conf.setValue("ui_size", 10);
+        conf.setValue("ui_text_size", 999);
+        const foresttheme::UiScale clamped = foresttheme::readUiScale(conf);
+        EXPECT(clamped.uiPercent == foresttheme::kMinUiSize && clamped.textPercent == foresttheme::kMaxUiSize,
+               "out-of-range ui_size and ui_text_size clamp to bounds");
+
+        conf.setValue("ui_size", "bogus");
+        conf.setValue("ui_text_size", -5);
+        const foresttheme::UiScale invalid = foresttheme::readUiScale(conf);
+        EXPECT(invalid.uiPercent == 100 && invalid.textPercent == 100, "invalid/non-positive values fall back to default");
+
+        EXPECT(foresttheme::scalePx(0, 1.5) == 0, "scalePx preserves zero");
+        EXPECT(foresttheme::scalePx(-4, 1.5) == -4, "scalePx preserves negative");
+        EXPECT(foresttheme::scalePx(32, 1.5) == 48, "scalePx scales 32 * 1.5 to 48");
+        EXPECT(foresttheme::scalePx(1, 0.75) == 1, "scalePx floors positive lengths at 1");
+    }
+
     return foresttest::finish("forest_theme");
 }

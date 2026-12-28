@@ -19,6 +19,7 @@ public:
 signals:
     void colorChanged(const QColor &color);
 protected:
+    void changeEvent(QEvent *event) override;
     void paintEvent(QPaintEvent *event) override;
 private:
     void pick();

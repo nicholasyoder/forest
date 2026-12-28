@@ -15,12 +15,16 @@
 #include <LayerShellQt/Window>
 #include <qt6xdg/XdgDesktopFile>
 
+#include "fstyleloader.h"
 #include "screentracker.h"
 #include "../../notificationsconfig.h"
 
 namespace {
-constexpr int icon_size = 32;
-constexpr int image_size = 48;
+constexpr int kBaseIconSize = 32;
+constexpr int kBaseImageSize = 48;
+
+int scaled_icon_size() { return fstyleloader::scalePx(kBaseIconSize); }
+int scaled_image_size() { return fstyleloader::scalePx(kBaseImageSize); }
 
 notifypopup::Urgency parse_urgency(const QVariantMap &hints){
     const auto it = hints.constFind(QStringLiteral("urgency"));
@@ -47,7 +51,7 @@ QString urgency_property(notifypopup::Urgency u){
 QPixmap pixmap_from_image(const QImage &img, int max_logical, qreal dpr){
     if (img.isNull())
         return {};
-    const int logical = qBound(icon_size, qMax(img.width(), img.height()), max_logical);
+    const int logical = qBound(scaled_icon_size(), qMax(img.width(), img.height()), max_logical);
     const int target = qRound(logical * dpr);
     QPixmap pm = QPixmap::fromImage(img.scaled(target, target, Qt::KeepAspectRatio, Qt::SmoothTransformation));
     pm.setDevicePixelRatio(dpr);
@@ -377,6 +381,17 @@ int notifypopup::read_stack_overlap() const{
 }
 
 // Timers start when mapped: popups can be held back during startup.
+void notifypopup::changeEvent(QEvent *event){
+    QWidget::changeEvent(event);
+    if (event->type() == QEvent::StyleChange) {
+        const int next_overlap = read_stack_overlap();
+        if (next_overlap != overlap) {
+            overlap = next_overlap;
+            emit heightChanged();
+        }
+    }
+}
+
 void notifypopup::showEvent(QShowEvent *){
     if (started) return;
     started = true;
@@ -392,42 +407,44 @@ void notifypopup::resizeEvent(QResizeEvent *){
 QPixmap notifypopup::resolve_icon(const QString &app_icon, const QString &app_name, const QVariantMap &hints,
                                   const XdgDesktopFile *desktop, const QString &category) const{
     const qreal dpr = windowHandle() ? windowHandle()->devicePixelRatio() : devicePixelRatioF();
+    const int icon_px = scaled_icon_size();
+    const int image_px = scaled_image_size();
 
     QImage img = notifyhelpers::decode_image_data(hints.value(QStringLiteral("image-data")));
     if (img.isNull())
         img = notifyhelpers::decode_image_data(hints.value(QStringLiteral("image_data")));
     if (!img.isNull())
-        return pixmap_from_image(img, image_size, dpr);
+        return pixmap_from_image(img, image_px, dpr);
 
     QString image_path = hints.value(QStringLiteral("image-path")).toString();
     if (image_path.isEmpty())
         image_path = hints.value(QStringLiteral("image_path")).toString();
-    if (QPixmap pm = load_icon_or_image(image_path, dpr, image_size, icon_size); !pm.isNull())
+    if (QPixmap pm = load_icon_or_image(image_path, dpr, image_px, icon_px); !pm.isNull())
         return pm;
 
-    if (QPixmap pm = load_icon_or_image(app_icon, dpr, icon_size, icon_size); !pm.isNull())
+    if (QPixmap pm = load_icon_or_image(app_icon, dpr, icon_px, icon_px); !pm.isNull())
         return pm;
 
     if (QImage icon_img = notifyhelpers::decode_image_data(hints.value(QStringLiteral("icon_data"))); !icon_img.isNull())
-        return pixmap_from_image(icon_img, image_size, dpr);
+        return pixmap_from_image(icon_img, image_px, dpr);
 
     if (desktop) {
-        if (QPixmap pm = load_icon_or_image(desktop->iconName(), dpr, icon_size, icon_size); !pm.isNull())
+        if (QPixmap pm = load_icon_or_image(desktop->iconName(), dpr, icon_px, icon_px); !pm.isNull())
             return pm;
     }
 
     if (!app_name.isEmpty()) {
         if (QIcon icon = XdgIcon::fromTheme(app_name); !icon.isNull())
-            return icon.pixmap(QSize(icon_size, icon_size), dpr);
+            return icon.pixmap(QSize(icon_px, icon_px), dpr);
         const QString lower = app_name.toLower();
         if (lower != app_name) {
             if (QIcon icon = XdgIcon::fromTheme(lower); !icon.isNull())
-                return icon.pixmap(QSize(icon_size, icon_size), dpr);
+                return icon.pixmap(QSize(icon_px, icon_px), dpr);
         }
         if (!desktop) {
             XdgDesktopFile by_name;
             if (load_desktop_entry(app_name, by_name)) {
-                if (QPixmap pm = load_icon_or_image(by_name.iconName(), dpr, icon_size, icon_size); !pm.isNull())
+                if (QPixmap pm = load_icon_or_image(by_name.iconName(), dpr, icon_px, icon_px); !pm.isNull())
                     return pm;
             }
         }
@@ -437,14 +454,14 @@ QPixmap notifypopup::resolve_icon(const QString &app_icon, const QString &app_na
         const QStringList names = category_icon_names(category);
         if (!names.isEmpty()) {
             if (QIcon icon = XdgIcon::fromTheme(names); !icon.isNull())
-                return icon.pixmap(QSize(icon_size, icon_size), dpr);
+                return icon.pixmap(QSize(icon_px, icon_px), dpr);
         }
     }
 
     const QStringList fallback = (urgency_ == Urgency::Critical)
         ? QStringList{QStringLiteral("dialog-error"), QStringLiteral("dialog-warning"), QStringLiteral("dialog-information"), QStringLiteral("unknown")}
         : QStringList{QStringLiteral("dialog-information"), QStringLiteral("unknown")};
-    return XdgIcon::fromTheme(fallback).pixmap(QSize(icon_size, icon_size), dpr);
+    return XdgIcon::fromTheme(fallback).pixmap(QSize(icon_px, icon_px), dpr);
 }
 
 void notifypopup::enterEvent(QEnterEvent *){

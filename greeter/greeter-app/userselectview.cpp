@@ -10,6 +10,7 @@
 #include <QStyle>
 #include <QMouseEvent>
 
+#include "fstyleloader.h"
 #include "loginui.h"
 
 class UserTile : public QFrame {
@@ -23,13 +24,15 @@ public:
         setCursor(Qt::PointingHandCursor);
 
         auto *lay = new QHBoxLayout(this);
-        lay->setContentsMargins(8, 8, 8, 8);
-        lay->setSpacing(12);
+        const int pad = fstyleloader::scalePx(8);
+        lay->setContentsMargins(pad, pad, pad, pad);
+        lay->setSpacing(fstyleloader::scalePx(12));
 
+        const int avatarPx = fstyleloader::scalePx(48);
         auto *avatar = new QLabel;
         avatar->setObjectName("loginUserTileAvatar");
-        avatar->setPixmap(loginui::circularAvatar(iconPath, 48, isOther ? "?" : name));
-        avatar->setFixedSize(48, 48);
+        avatar->setPixmap(loginui::circularAvatar(iconPath, avatarPx, isOther ? "?" : name));
+        avatar->setFixedSize(avatarPx, avatarPx);
         lay->addWidget(avatar);
 
         auto *nameLabel = new QLabel(name);

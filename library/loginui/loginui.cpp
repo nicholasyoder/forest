@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
+#include "fstyleloader.h"
 #include "loginui.h"
 
 #include <QDateTime>
@@ -152,7 +153,7 @@ Card::Card(QWidget *parent)
 {
     setObjectName("loginCard");
     new QVBoxLayout(this);
-    layout()->setSpacing(8);
+    layout()->setSpacing(fstyleloader::scalePx(8));
 }
 
 void Card::addWidget(QWidget *widget)

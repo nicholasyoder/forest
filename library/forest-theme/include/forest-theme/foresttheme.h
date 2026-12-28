@@ -23,6 +23,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 namespace foresttheme {
 
@@ -35,6 +36,48 @@ inline QString defaultFixedFontFamily() { return QStringLiteral("JetBrains Mono"
 inline constexpr double defaultFixedFontSize() { return 10.0; }
 inline constexpr double kMinFontSize = 6.0;
 inline constexpr double kMaxFontSize = 36.0;
+
+inline constexpr int kMinUiSize = 75;
+inline constexpr int kMaxUiSize = 250;
+inline constexpr int kDefaultUiSize = 100;
+inline constexpr double kMinUiScale = kMinUiSize / 100.0;
+inline constexpr double kMaxUiScale = kMaxUiSize / 100.0;
+inline constexpr char kUiSizeKey[] = "ui_size";
+inline constexpr char kUiTextSizeKey[] = "ui_text_size";
+
+struct UiScale {
+    int uiPercent = kDefaultUiSize;
+    int textPercent = kDefaultUiSize;
+
+    double uiScale() const { return uiPercent / 100.0; }
+    double textScale() const { return textPercent / 100.0; }
+    bool operator==(const UiScale &other) const {
+        return uiPercent == other.uiPercent && textPercent == other.textPercent;
+    }
+    bool operator!=(const UiScale &other) const { return !(*this == other); }
+};
+
+inline std::optional<int> readUiSizePercent(const QSettings &conf, const QString &key) {
+    if (!conf.contains(key))
+        return std::nullopt;
+    bool ok = false;
+    const int value = conf.value(key).toInt(&ok);
+    if (!ok || value <= 0)
+        return std::nullopt;
+    return std::clamp(value, kMinUiSize, kMaxUiSize);
+}
+
+inline UiScale readUiScale(const QSettings &conf) {
+    const int ui = readUiSizePercent(conf, QLatin1String(kUiSizeKey)).value_or(kDefaultUiSize);
+    const int text = readUiSizePercent(conf, QLatin1String(kUiTextSizeKey)).value_or(ui);
+    return {ui, text};
+}
+
+inline int scalePx(int px, double scale) {
+    if (px <= 0)
+        return px;
+    return std::max(1, static_cast<int>(std::lround(px * scale)));
+}
 
 struct FontSpec {
     QString family;
