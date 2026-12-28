@@ -2,6 +2,7 @@
 
 #include "menulist.h"
 #include "menumodel.h"
+#include "popupscale.h"
 
 #include <QApplication>
 #include <QLabel>
@@ -43,7 +44,8 @@ public:
         const QFontMetrics detailMetrics(m_detailStyle->font());
         const QRect textRect = style->subElementRect(QStyle::SE_ItemViewItemText, &opt, m_list);
         const int detailWidth = qMin(detailMetrics.horizontalAdvance(detail) + 1, textRect.width() / 2);
-        opt.text = opt.fontMetrics.elidedText(opt.text, Qt::ElideRight, textRect.width() - detailWidth - kDetailGap);
+        opt.text = opt.fontMetrics.elidedText(opt.text, Qt::ElideRight,
+                                              textRect.width() - detailWidth - popupscale::px(kDetailGap));
         style->drawControl(QStyle::CE_ItemViewItem, &opt, painter, m_list);
 
         painter->save();

@@ -15,6 +15,7 @@
 #include "panelanchor.h"
 #include "panelconfig.h"
 #include "popup.h"
+#include "popupscale.h"
 #include "xdgactivation.h"
 
 GraphMonitor::GraphMonitor(const QString &instanceId, QWidget *parent)
@@ -47,13 +48,12 @@ void GraphMonitor::init(qreal scale)
     if (QWidget *popupContent = createPopupContent()) {
         auto *popupLayout = new QVBoxLayout;
         popupLayout->setContentsMargins(0, 0, 0, 0);
-        popupLayout->setSpacing(6);
+        popupscale::setSpacing(popupLayout, 6);
         popupLayout->addWidget(popupContent);
 
         commandButton = new QPushButton;
         commandButton->setObjectName(QStringLiteral("monitorCommandButton"));
         commandButton->setIcon(QIcon::fromTheme(QStringLiteral("utilities-system-monitor")));
-        commandButton->setIconSize(QSize(16, 16));
         commandButton->hide();
         connect(commandButton, &QPushButton::clicked, this, [this] {
             runCommand();

@@ -17,6 +17,7 @@
 #include <QtGui/qguiapplication_platform.h>
 
 #include "panelanchor.h"
+#include "popupscale.h"
 #include "xdgactivation.h"
 
 class popup : public QWidget
@@ -101,6 +102,12 @@ public slots:
 protected:
     void keyPressEvent(QKeyEvent *event){emit keypressed(event);}//so the object controlling the popup can use keystokes
     void mouseReleaseEvent(QMouseEvent *event){emit mousereleased(event);}//and mouse clicks
+
+    void changeEvent(QEvent *e) override {
+        QWidget::changeEvent(e);
+        if (e->type() == QEvent::StyleChange)
+            syncScale();
+    }
 
     void showEvent(QShowEvent *e) override {
         idleReleaseTimer.stop();
@@ -191,6 +198,14 @@ private:
         handle->setProperty("_q_waylandPopupGravity", QVariant::fromValue(anchor.gravity));
     }
 
+    void syncScale() {
+        const qreal cur = popupscale::scale();
+        if (!qFuzzyCompare(cur, m_appliedScale)) {
+            m_appliedScale = cur;
+            popupscale::rescaleTree(this);
+        }
+    }
+
     void finishShow(){
         cancelPendingShow();
         if (!launcherwidget) return;
@@ -198,6 +213,7 @@ private:
         const Qt::WindowType type = grabbing && token.isEmpty() && hasInputSeat() ? Qt::Popup : Qt::ToolTip;
         if (windowType() != type)
             setWindowFlags(type);
+        syncScale();
         adjustSize(); // fit current content; a hidden-time resize() would otherwise stick
         positionOnLauncher();
         show();
@@ -229,6 +245,7 @@ private:
     PositionpPolicy pospolicy;
     bool lastPressOnLauncher = false;
     bool grabbing;
+    qreal m_appliedScale = popupscale::scale();
     PressCloseGuard pressGuard{this};
 };
 

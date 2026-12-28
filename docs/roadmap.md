@@ -17,8 +17,6 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 UI size ([design](ui-size-and-profiles.md#ui-size)): one setting that scales icons,
 padding, corners and text together, with the theme's CSS as the baseline. In order:
 
-- **Popup sizes to the theme.** Move sizes hard-coded in the panel popups to QSS or a
-  shared helper. No visible change; can be done a few popups at a time.
 - **Global UI size.** Size and text size on the Appearance pages, for panels, popups,
   menus, notifications, Forest's other windows and Biome's decorations.
 

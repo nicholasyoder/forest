@@ -5,6 +5,7 @@
 #include "foreigntoplevelhandle.h"
 #include "forestbus.h"
 #include "panelpages.h"
+#include "popupscale.h"
 #include "topleveltracker.h"
 #include "xdgactivation.h"
 
@@ -431,7 +432,8 @@ void mainmenu::drag(MenuList *list, int row){
     data->setData(fileops::trustedLauncherMime, QByteArray());
     auto *drag = new QDrag(this);
     drag->setMimeData(data);
-    const QPixmap pixmap = entry->file.icon().pixmap(48, 48);
+    const int dragIconPx = popupscale::px(48);
+    const QPixmap pixmap = entry->file.icon().pixmap(dragIconPx, dragIconPx);
     if (!pixmap.isNull()) {
         drag->setPixmap(pixmap);
         drag->setHotSpot(QPoint(pixmap.width()/2, pixmap.height()/2) / pixmap.devicePixelRatio());

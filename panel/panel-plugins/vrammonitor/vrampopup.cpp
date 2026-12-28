@@ -9,17 +9,17 @@
 #include <QVBoxLayout>
 
 #include "graphwidget.h"
+#include "popupscale.h"
+#include "popupwidgets.h"
 
 namespace {
 
-constexpr int kPopupWidth = 340;
-constexpr int kGraphHeight = 52;
 constexpr double kTempWarningC = 75.0;
 constexpr double kTempCriticalC = 90.0;
 
-QFrame *makeGraphFrame(graphwidget *graph, int height, QWidget *parent)
+QFrame *makeGraphFrame(graphwidget *graph, QWidget *parent)
 {
-    graph->setFixedHeight(height);
+    graph->setObjectName(QStringLiteral("monitorGraph"));
     graph->setSampleStep(2.0);
     graph->setHistoryCapacity(240);
     graph->setShowGrid(true);
@@ -57,11 +57,11 @@ QString formatUsageLine(quint64 used, quint64 total)
 VramPopup::VramPopup(QWidget *parent) : QWidget(parent)
 {
     setObjectName(QStringLiteral("monitorPopup"));
-    setFixedWidth(kPopupWidth);
+    popupscale::watch(this);
 
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
-    root->setSpacing(6);
+    popupscale::setSpacing(root, 6);
 
     m_emptyLabel = new QLabel(tr("No supported GPU found"), this);
     m_emptyLabel->setObjectName(QStringLiteral("monitorEmptyLabel"));
@@ -72,12 +72,12 @@ VramPopup::VramPopup(QWidget *parent) : QWidget(parent)
     m_vramCard = new QFrame(this);
     m_vramCard->setObjectName(QStringLiteral("monitorRow"));
     auto *vramLayout = new QVBoxLayout(m_vramCard);
-    vramLayout->setContentsMargins(6, 4, 6, 4);
-    vramLayout->setSpacing(4);
+    vramLayout->setContentsMargins(0, 0, 0, 0);
+    popupscale::setSpacing(vramLayout, 4);
 
     auto *vramTop = new QHBoxLayout;
     vramTop->setContentsMargins(0, 0, 0, 0);
-    vramTop->setSpacing(8);
+    popupscale::setSpacing(vramTop, 8);
 
     m_vramTitle = new QLabel(tr("VRAM"), m_vramCard);
     m_vramTitle->setObjectName(QStringLiteral("monitorTitle"));
@@ -89,25 +89,25 @@ VramPopup::VramPopup(QWidget *parent) : QWidget(parent)
     vramTop->addWidget(m_vramValue, 0);
     vramLayout->addLayout(vramTop);
 
-    m_vramSubtitle = new QLabel(m_vramCard);
+    m_vramSubtitle = new ElidedLabel(QString(), Qt::ElideRight, m_vramCard);
     m_vramSubtitle->setObjectName(QStringLiteral("monitorSubtitle"));
     m_vramSubtitle->hide();
     vramLayout->addWidget(m_vramSubtitle);
 
     m_vramGraph = new graphwidget(m_vramCard);
     m_vramGraph->setupgraphs({m_vramColor}, m_bgColor);
-    vramLayout->addWidget(makeGraphFrame(m_vramGraph, kGraphHeight, m_vramCard));
+    vramLayout->addWidget(makeGraphFrame(m_vramGraph, m_vramCard));
     root->addWidget(m_vramCard);
 
     m_gttCard = new QFrame(this);
     m_gttCard->setObjectName(QStringLiteral("monitorRow"));
     auto *gttLayout = new QVBoxLayout(m_gttCard);
-    gttLayout->setContentsMargins(6, 4, 6, 4);
-    gttLayout->setSpacing(4);
+    gttLayout->setContentsMargins(0, 0, 0, 0);
+    popupscale::setSpacing(gttLayout, 4);
 
     auto *gttTop = new QHBoxLayout;
     gttTop->setContentsMargins(0, 0, 0, 0);
-    gttTop->setSpacing(8);
+    popupscale::setSpacing(gttTop, 8);
 
     auto *gttTitle = new QLabel(tr("Shared (GTT)"), m_gttCard);
     gttTitle->setObjectName(QStringLiteral("monitorTitle"));
@@ -125,15 +125,15 @@ VramPopup::VramPopup(QWidget *parent) : QWidget(parent)
 
     m_gttGraph = new graphwidget(m_gttCard);
     m_gttGraph->setupgraphs({m_gttColor}, m_bgColor);
-    gttLayout->addWidget(makeGraphFrame(m_gttGraph, kGraphHeight, m_gttCard));
+    gttLayout->addWidget(makeGraphFrame(m_gttGraph, m_gttCard));
     m_gttCard->hide();
     root->addWidget(m_gttCard);
 
     m_detailsCard = new QFrame(this);
     m_detailsCard->setObjectName(QStringLiteral("monitorRow"));
     auto *detailsLayout = new QVBoxLayout(m_detailsCard);
-    detailsLayout->setContentsMargins(6, 4, 6, 4);
-    detailsLayout->setSpacing(3);
+    detailsLayout->setContentsMargins(0, 0, 0, 0);
+    popupscale::setSpacing(detailsLayout, 3);
 
     m_memClockRow = makeDetailRow(tr("Memory Clock"), m_detailsCard);
     m_memBusyRow = makeDetailRow(tr("Memory Controller"), m_detailsCard);
@@ -156,7 +156,7 @@ VramPopup::DetailRow VramPopup::makeDetailRow(const QString &label, QWidget *par
     dr.row = new QWidget(parent);
     auto *layout = new QHBoxLayout(dr.row);
     layout->setContentsMargins(0, 0, 0, 0);
-    layout->setSpacing(8);
+    popupscale::setSpacing(layout, 8);
 
     auto *name = new QLabel(label, dr.row);
     name->setObjectName(QStringLiteral("monitorItemTitle"));
@@ -256,11 +256,8 @@ bool VramPopup::applyPrimaryAndGtt(const QString &deviceName, const gpumetrics::
     }
 
     const bool hasSub = !subtitle.isEmpty();
-    if (hasSub) {
-        const QString elided = m_vramSubtitle->fontMetrics().elidedText(subtitle, Qt::ElideRight, kPopupWidth - 20);
-        m_vramSubtitle->setText(elided);
-        m_vramSubtitle->setToolTip(elided != subtitle ? subtitle : QString());
-    }
+    if (hasSub)
+        m_vramSubtitle->setFullText(subtitle);
     if (m_vramSubtitle->isHidden() == hasSub) {
         m_vramSubtitle->setVisible(hasSub);
         changed = true;

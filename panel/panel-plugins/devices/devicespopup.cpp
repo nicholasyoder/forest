@@ -2,15 +2,15 @@
 
 #include "devicespopup.h"
 #include "mountsconfig.h"
+#include "popupscale.h"
+#include "popupwidgets.h"
 
-#include <QEvent>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QLabel>
 #include <QMouseEvent>
 #include <QProgressBar>
-#include <QScrollArea>
 #include <QToolButton>
 #include <QVBoxLayout>
 
@@ -24,44 +24,6 @@ QIcon firstThemeIcon(const QStringList &names) {
     return QIcon();
 }
 
-// Re-elides on QSS font/style changes so bold/resized labels measure with their final font.
-class ElidedLabel : public QLabel {
-public:
-    ElidedLabel(const QString &fullText, Qt::TextElideMode mode, int maxWidth, QWidget *parent = nullptr)
-        : QLabel(parent), m_fullText(fullText), m_mode(mode), m_maxWidth(maxWidth) {
-        updateElision();
-    }
-
-    void setAutoToolTip(bool enable) {
-        m_autoToolTip = enable;
-        if (m_autoToolTip)
-            setToolTip(m_elided ? m_fullText : QString());
-    }
-
-protected:
-    void changeEvent(QEvent *event) override {
-        QLabel::changeEvent(event);
-        if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)
-            updateElision();
-    }
-
-private:
-    void updateElision() {
-        const QString elided = fontMetrics().elidedText(m_fullText, m_mode, m_maxWidth);
-        m_elided = (elided != m_fullText);
-        if (text() != elided)
-            setText(elided);
-        if (m_autoToolTip)
-            setToolTip(m_elided ? m_fullText : QString());
-    }
-
-    QString m_fullText;
-    Qt::TextElideMode m_mode;
-    int m_maxWidth;
-    bool m_elided = false;
-    bool m_autoToolTip = false;
-};
-
 class DeviceRow : public QFrame {
     Q_OBJECT
 
@@ -74,46 +36,44 @@ public:
             setCursor(Qt::PointingHandCursor);
 
         auto *row = new QHBoxLayout(this);
-        row->setContentsMargins(8, 6, 8, 6);
-        row->setSpacing(10);
+        row->setContentsMargins(0, 0, 0, 0);
+        popupscale::setSpacing(row, 10);
 
-        auto *iconLabel = new QLabel(this);
-        iconLabel->setFixedSize(24, 24);
+        auto *iconWidget = new PopupIcon(this);
+        iconWidget->setObjectName(QStringLiteral("deviceIcon"));
         const QIcon devIcon = firstThemeIcon({
             item.icon,
             item.isNetwork() ? QStringLiteral("folder-remote") : QStringLiteral("drive-removable-media"),
             QStringLiteral("drive-harddisk")
         });
-        iconLabel->setPixmap(devIcon.pixmap(24, 24));
-        row->addWidget(iconLabel, 0, Qt::AlignVCenter);
+        iconWidget->setIcon(devIcon);
+        row->addWidget(iconWidget, 0, Qt::AlignVCenter);
 
         auto *textCol = new QVBoxLayout;
         textCol->setContentsMargins(0, 0, 0, 0);
-        textCol->setSpacing(2);
+        popupscale::setSpacing(textCol, 2);
 
-        auto *nameLabel = new ElidedLabel(item.name, Qt::ElideRight, 210, this);
+        auto *nameLabel = new ElidedLabel(item.name, Qt::ElideRight, this);
         nameLabel->setObjectName(QStringLiteral("deviceName"));
-        nameLabel->setAutoToolTip(true);
         textCol->addWidget(nameLabel);
 
         const QString subText = item.busy ? tr("Working...") : item.subtitle;
         if (!subText.isEmpty()) {
             const Qt::TextElideMode mode = item.isNetwork() ? Qt::ElideMiddle : Qt::ElideRight;
-            auto *subLabel = new ElidedLabel(subText, mode, 210, this);
-            subLabel->setObjectName(QStringLiteral("deviceSubtitle"));
+            QString customTip;
             if (item.kind == QLatin1String("sshfs")) {
                 const QString target = !item.mountPath.isEmpty() ? item.mountPath : item.configuredMountPoint;
                 if (!item.uri.isEmpty() && !target.isEmpty())
-                    subLabel->setToolTip(QStringLiteral("%1 → %2").arg(item.uri, target));
+                    customTip = QStringLiteral("%1 → %2").arg(item.uri, target);
                 else if (!item.uri.isEmpty())
-                    subLabel->setToolTip(item.uri);
-                else
-                    subLabel->setAutoToolTip(true);
+                    customTip = item.uri;
             } else if (item.isNetwork() && !item.mounted && !item.uri.isEmpty()) {
-                subLabel->setToolTip(mounts::sanitizeUri(item.uri));
-            } else {
-                subLabel->setAutoToolTip(true);
+                customTip = mounts::sanitizeUri(item.uri);
             }
+            auto *subLabel = new ElidedLabel(subText, mode, this);
+            subLabel->setObjectName(QStringLiteral("deviceSubtitle"));
+            if (!customTip.isEmpty())
+                subLabel->setFullText(subText, customTip);
             textCol->addWidget(subLabel);
         }
 
@@ -125,7 +85,6 @@ public:
             bar->setRange(0, 100);
             bar->setValue(pct);
             bar->setTextVisible(false);
-            bar->setFixedHeight(4);
             textCol->addWidget(bar);
         }
 
@@ -137,7 +96,6 @@ public:
             btn->setObjectName(QStringLiteral("deviceActionButton"));
             btn->setAutoRaise(true);
             btn->setIcon(firstThemeIcon(icons));
-            btn->setIconSize(QSize(16, 16));
             btn->setToolTip(tip);
             btn->setEnabled(enabled && !item.busy);
             btn->setCursor(Qt::ArrowCursor);
@@ -200,29 +158,25 @@ private:
 
 DevicesPopup::DevicesPopup(QWidget *parent) : QWidget(parent) {
     setObjectName(QStringLiteral("devicesPopup"));
-    setMinimumWidth(300);
+    popupscale::watch(this);
 
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
-    root->setSpacing(4);
+    popupscale::setSpacing(root, 4);
 
     m_emptyLabel = new QLabel(tr("No devices connected"), this);
     m_emptyLabel->setObjectName(QStringLiteral("devicesEmptyLabel"));
     m_emptyLabel->setAlignment(Qt::AlignCenter);
     root->addWidget(m_emptyLabel);
 
-    m_scroll = new QScrollArea(this);
+    m_scroll = new PopupScrollArea(this);
     m_scroll->setObjectName(QStringLiteral("devicesScroll"));
-    m_scroll->setFrameShape(QFrame::NoFrame);
-    m_scroll->setWidgetResizable(true);
-    m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_scroll->setMaximumHeight(380);
 
     m_listContainer = new QWidget(m_scroll);
     m_listContainer->setObjectName(QStringLiteral("devicesList"));
     m_listLayout = new QVBoxLayout(m_listContainer);
     m_listLayout->setContentsMargins(0, 0, 0, 0);
-    m_listLayout->setSpacing(2);
+    popupscale::setSpacing(m_listLayout, 2);
     m_scroll->setWidget(m_listContainer);
 
     root->addWidget(m_scroll);
@@ -272,8 +226,6 @@ void DevicesPopup::setItems(const QList<mounts::MountItem> &items) {
     m_scroll->show();
     m_listLayout->invalidate();
     m_listLayout->activate();
-    const int contentHeight = m_listLayout->sizeHint().height();
-    m_scroll->setFixedHeight(qBound(1, contentHeight + 4, 380));
     m_scroll->updateGeometry();
     updateGeometry();
     adjustSize();

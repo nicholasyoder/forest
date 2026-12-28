@@ -90,10 +90,9 @@
 }
 
 #mainMenuList::item, #mainMenuCategories::item {
-    min-height: 18px;
-    max-height: 18px;
+    min-height: 22px;
     border-radius: 16px;
-    padding: 6px;
+    padding: 4px 6px;
 }
 
 #mainMenuSearch {

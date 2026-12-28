@@ -3,6 +3,7 @@
 #include "taskbarpreview.h"
 
 #include "popup.h"
+#include "popupscale.h"
 #include "taskbarbutton.h"
 
 #include <QBoxLayout>
@@ -65,7 +66,7 @@ TaskbarPreviewItem::TaskbarPreviewItem(TaskbarWindow *window, const QIcon &icon,
         // So the image stands out from a similar background. QSS can't do shadows,
         // but its margins have to leave room for this one.
         auto *shadow = new QGraphicsDropShadowEffect(m_image);
-        shadow->setBlurRadius(14);
+        shadow->setBlurRadius(popupscale::px(14));
         shadow->setOffset(0, 0);
         shadow->setColor(QColor(0, 0, 0, 150));
         m_image->setGraphicsEffect(shadow);
@@ -297,7 +298,8 @@ void TaskbarPreview::releaseItem(TaskbarPreviewItem *item)
 
 QSize TaskbarPreview::available() const
 {
-    QSize size = m_button->screen()->size() - QSize(screenMargin, screenMargin);
+    const int margin = popupscale::px(screenMargin);
+    QSize size = m_button->screen()->size() - QSize(margin, margin);
     const QWidget *panel = m_button->window();
     if (panelOrientation(panelEdge(panel)) == Qt::Vertical)
         size.rwidth() -= panel->width();
@@ -310,10 +312,12 @@ int TaskbarPreview::fittingImageWidth(int count) const
 {
     if (!m_enabled)
         return 0;
+    const int scaledWidth = popupscale::px(m_imageWidth);
+    const int scaledMin = popupscale::px(minImageWidth);
     const TaskbarPreviewItem probe(m_button->windows().first(), {}, QSize(1, 1), 1);
     const int itemWidth = available().width() / count;
-    const int imageWidth = qMin(m_imageWidth, itemWidth - probe.imageMargins());
-    return itemWidth < probe.minimumWidth() || imageWidth < qMin(m_imageWidth, minImageWidth) ? 0 : imageWidth;
+    const int imageWidth = qMin(scaledWidth, itemWidth - probe.imageMargins());
+    return itemWidth < probe.minimumWidth() || imageWidth < qMin(scaledWidth, scaledMin) ? 0 : imageWidth;
 }
 
 // Always a new popup: resizing or moving a visible one shows.

@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "batterypopup.h"
+#include "popupscale.h"
+#include "popupwidgets.h"
 
-#include <QEvent>
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QIcon>
 #include <QLabel>
 #include <QProgressBar>
-#include <QScrollArea>
 #include <QVBoxLayout>
 #include <QtMath>
 
@@ -21,33 +21,6 @@ QIcon firstThemeIcon(const QStringList &names) {
     }
     return QIcon();
 }
-
-// Re-elides on QSS font/style changes so bold labels measure with their final font.
-class ElidedLabel : public QLabel {
-public:
-    ElidedLabel(const QString &fullText, int maxWidth, QWidget *parent = nullptr)
-        : QLabel(parent), m_fullText(fullText), m_maxWidth(maxWidth) {
-        updateElision();
-    }
-
-protected:
-    void changeEvent(QEvent *event) override {
-        QLabel::changeEvent(event);
-        if (event->type() == QEvent::FontChange || event->type() == QEvent::StyleChange)
-            updateElision();
-    }
-
-private:
-    void updateElision() {
-        const QString elided = fontMetrics().elidedText(m_fullText, Qt::ElideRight, m_maxWidth);
-        if (text() != elided)
-            setText(elided);
-        setToolTip(elided != m_fullText ? m_fullText : QString());
-    }
-
-    QString m_fullText;
-    int m_maxWidth;
-};
 
 QString barLevelProperty(const BatteryInfo &info, int lowThreshold, int criticalThreshold) {
     if (info.isCharging() || info.isFullyCharged())
@@ -74,24 +47,23 @@ public:
         setObjectName(QStringLiteral("batteryRow"));
 
         auto *row = new QHBoxLayout(this);
-        row->setContentsMargins(8, 6, 8, 6);
-        row->setSpacing(10);
+        row->setContentsMargins(0, 0, 0, 0);
+        popupscale::setSpacing(row, 10);
 
-        auto *iconLabel = new QLabel(this);
-        iconLabel->setFixedSize(24, 24);
-        const QIcon icon = firstThemeIcon(info.deviceIconCandidates());
-        iconLabel->setPixmap(icon.pixmap(24, 24));
-        row->addWidget(iconLabel, 0, Qt::AlignVCenter);
+        auto *iconWidget = new PopupIcon(this);
+        iconWidget->setObjectName(QStringLiteral("batteryIcon"));
+        iconWidget->setIcon(firstThemeIcon(info.deviceIconCandidates()));
+        row->addWidget(iconWidget, 0, Qt::AlignVCenter);
 
         auto *textCol = new QVBoxLayout;
         textCol->setContentsMargins(0, 0, 0, 0);
-        textCol->setSpacing(3);
+        popupscale::setSpacing(textCol, 3);
 
         auto *topLine = new QHBoxLayout;
         topLine->setContentsMargins(0, 0, 0, 0);
-        topLine->setSpacing(8);
+        popupscale::setSpacing(topLine, 8);
 
-        auto *nameLabel = new ElidedLabel(info.displayName(systemIndex, systemCount), 185, this);
+        auto *nameLabel = new ElidedLabel(info.displayName(systemIndex, systemCount), Qt::ElideRight, this);
         nameLabel->setObjectName(QStringLiteral("batteryName"));
         topLine->addWidget(nameLabel, 1);
 
@@ -115,7 +87,6 @@ public:
         bar->setRange(0, 100);
         bar->setValue(qBound(0, qRound(info.effectivePercentage()), 100));
         bar->setTextVisible(false);
-        bar->setFixedHeight(4);
         textCol->addWidget(bar);
 
         row->addLayout(textCol, 1);
@@ -126,29 +97,25 @@ public:
 
 BatteryPopup::BatteryPopup(QWidget *parent) : QWidget(parent) {
     setObjectName(QStringLiteral("batteryPopup"));
-    setMinimumWidth(280);
+    popupscale::watch(this);
 
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
-    root->setSpacing(4);
+    popupscale::setSpacing(root, 4);
 
     m_emptyLabel = new QLabel(tr("No batteries found"), this);
     m_emptyLabel->setObjectName(QStringLiteral("batteryEmptyLabel"));
     m_emptyLabel->setAlignment(Qt::AlignCenter);
     root->addWidget(m_emptyLabel);
 
-    m_scroll = new QScrollArea(this);
+    m_scroll = new PopupScrollArea(this);
     m_scroll->setObjectName(QStringLiteral("batteryScroll"));
-    m_scroll->setFrameShape(QFrame::NoFrame);
-    m_scroll->setWidgetResizable(true);
-    m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_scroll->setMaximumHeight(360);
 
     m_listContainer = new QWidget(m_scroll);
     m_listContainer->setObjectName(QStringLiteral("batteryList"));
     m_listLayout = new QVBoxLayout(m_listContainer);
     m_listLayout->setContentsMargins(0, 0, 0, 0);
-    m_listLayout->setSpacing(2);
+    popupscale::setSpacing(m_listLayout, 2);
     m_scroll->setWidget(m_listContainer);
 
     root->addWidget(m_scroll);
@@ -192,8 +159,6 @@ void BatteryPopup::setDevices(const QList<BatteryInfo> &systemBatteries,
     m_scroll->show();
     m_listLayout->invalidate();
     m_listLayout->activate();
-    const int contentHeight = m_listLayout->sizeHint().height();
-    m_scroll->setFixedHeight(qBound(1, contentHeight + 4, 360));
     m_scroll->updateGeometry();
     updateGeometry();
     adjustSize();

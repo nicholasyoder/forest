@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "clipboardpopup.h"
+#include "popupscale.h"
 
 #include <QAbstractListModel>
 #include <QCache>
@@ -31,29 +32,18 @@
 
 namespace {
 
-constexpr int kPopupWidth = 340;
-constexpr int kMaxScrollHeight = 420;
 constexpr int kSearchDebounceMs = 100;
 constexpr int kThumbMaxW = 160;
 constexpr int kThumbMaxH = 88;
 constexpr int kThumbCacheMaxBytes = 4 * 1024 * 1024;
 
-constexpr int kRowVMargin = 1; // 2px gap between adjacent rows
-constexpr int kRowPadLeft = 8;
-constexpr int kRowPadTop = 6;
-constexpr int kRowPadRight = 6;
-constexpr int kRowPadBottom = 6;
-constexpr int kRowBorder = 1;
+constexpr int kRowGap = 2;
 constexpr int kContentActionsGap = 8;
 constexpr int kContentMetaGap = 3;
 constexpr int kActionBtnGap = 2;
-constexpr int kActionIconPx = 14;
 constexpr int kFileIconPx = 18;
 constexpr int kFileIconGap = 6;
-constexpr int kHeaderPadLeft = 6;
-constexpr int kHeaderPadTop = 4;
-constexpr int kHeaderPadRight = 6;
-constexpr int kHeaderPadBottom = 2;
+constexpr int kScrollbarGap = 4;
 
 QIcon firstThemeIcon(const QStringList &names) {
     for (const QString &name : names) {
@@ -63,12 +53,11 @@ QIcon firstThemeIcon(const QStringList &names) {
     return QIcon();
 }
 
-QToolButton *makeToolButton(const QString &objectName, int iconPx, const QString &tip,
+QToolButton *makeToolButton(const QString &objectName, const QString &tip,
                             QWidget *parent, const QIcon &icon = QIcon()) {
     auto *btn = new QToolButton(parent);
     btn->setObjectName(objectName);
     btn->setAutoRaise(true);
-    btn->setIconSize(QSize(iconPx, iconPx));
     btn->setFocusPolicy(Qt::NoFocus);
     if (!icon.isNull())
         btn->setIcon(icon);
@@ -247,7 +236,7 @@ public:
         m_metaProto->setObjectName(QStringLiteral("clipboardMeta"));
         m_metaProto->hide();
 
-        m_actionBtnProto = makeToolButton(QStringLiteral("clipboardActionButton"), kActionIconPx, {}, vp);
+        m_actionBtnProto = makeToolButton(QStringLiteral("clipboardActionButton"), {}, vp);
         m_actionBtnProto->hide();
 
         refreshIcons();
@@ -292,14 +281,20 @@ public:
         const auto *entry = m_model->entryAt(row);
         if (!entry)
             return 0;
+        const int rowGap = popupscale::px(kRowGap);
         if (entry->isHeader) {
             m_headerProto->ensurePolished();
+            const QMargins hm = m_headerProto->contentsMargins();
             const QFontMetrics fm(m_headerProto->font());
-            return kHeaderPadTop + fm.height() + kHeaderPadBottom + 2 * kRowVMargin;
+            return hm.top() + fm.height() + hm.bottom() + rowGap;
         }
 
+        m_rowNormal->ensurePolished();
+        m_thumbProto->ensurePolished();
         m_previewProto->ensurePolished();
         m_metaProto->ensurePolished();
+        const QMargins rm = m_rowNormal->contentsMargins();
+        const QMargins tm = m_thumbProto->contentsMargins();
         const QFontMetrics previewFm(m_previewProto->font());
         const QFontMetrics metaFm(m_metaProto->font());
 
@@ -308,7 +303,7 @@ public:
         if (item.isImage()) {
             const QSize thumbSize = expectedThumbSize(item);
             if (thumbSize.isValid()) {
-                contentTopHeight = thumbSize.height() + 2 * kRowBorder;
+                contentTopHeight = thumbSize.height() + tm.top() + tm.bottom();
             } else {
                 const int lines = previewLineCount(item.preview);
                 contentTopHeight = lines == 2 ? previewFm.lineSpacing() + previewFm.height()
@@ -318,17 +313,17 @@ public:
             const int lines = previewLineCount(item.preview);
             const int textH = lines == 2 ? previewFm.lineSpacing() + previewFm.height()
                                          : previewFm.height();
-            contentTopHeight = qMax(kFileIconPx, textH);
+            contentTopHeight = qMax(popupscale::px(kFileIconPx), textH);
         } else {
             const int lines = previewLineCount(item.preview);
             contentTopHeight = lines == 2 ? previewFm.lineSpacing() + previewFm.height()
                                           : previewFm.height();
         }
 
-        const int contentColH = contentTopHeight + kContentMetaGap + metaFm.height();
+        const int contentColH = contentTopHeight + popupscale::px(kContentMetaGap) + metaFm.height();
         const int btnH = actionButtonSize().height();
         const int innerH = qMax(contentColH, btnH);
-        return kRowBorder * 2 + kRowPadTop + innerH + kRowPadBottom + 2 * kRowVMargin;
+        return rm.top() + innerH + rm.bottom() + rowGap;
     }
 
     QSize sizeHint(const QStyleOptionViewItem &option, const QModelIndex &index) const override {
@@ -373,10 +368,11 @@ public:
                           isHovered && m_hoveredButton == HitButton::Delete,
                           m_pressedRow == index.row() && m_pressedButton == HitButton::Delete);
 
-        const int contentLeft = frameRect.left() + kRowBorder + kRowPadLeft;
-        const int contentRight = pinRect.left() - kContentActionsGap;
+        const QMargins rm = rowProto->contentsMargins();
+        const int contentLeft = frameRect.left() + rm.left();
+        const int contentRight = pinRect.left() - popupscale::px(kContentActionsGap);
         const int contentWidth = qMax(1, contentRight - contentLeft);
-        int y = frameRect.top() + kRowBorder + kRowPadTop;
+        int y = frameRect.top() + rm.top();
 
         m_previewProto->ensurePolished();
         m_metaProto->ensurePolished();
@@ -387,15 +383,26 @@ public:
         if (item.isImage()) {
             const QPixmap *pix = loadThumbnail(item.thumbnailPath, index);
             if (pix && !pix->isNull()) {
-                const QRect thumbOuter(contentLeft, y, pix->width() + 2 * kRowBorder,
-                                       pix->height() + 2 * kRowBorder);
                 m_thumbProto->ensurePolished();
+                const QMargins tm = m_thumbProto->contentsMargins();
+                const QSize dispSize = scaledThumbSize(pix->size());
+                const QRect thumbOuter(contentLeft, y, dispSize.width() + tm.left() + tm.right(),
+                                       dispSize.height() + tm.top() + tm.bottom());
                 QStyleOption thumbOpt;
                 thumbOpt.initFrom(m_thumbProto);
                 thumbOpt.rect = thumbOuter;
                 thumbOpt.state = QStyle::State_Enabled;
                 m_thumbProto->style()->drawPrimitive(QStyle::PE_Widget, &thumbOpt, painter, m_thumbProto);
-                painter->drawPixmap(thumbOuter.topLeft() + QPoint(kRowBorder, kRowBorder), *pix);
+                const QRect imgRect(thumbOuter.left() + tm.left(), thumbOuter.top() + tm.top(),
+                                    dispSize.width(), dispSize.height());
+                if (dispSize == pix->size()) {
+                    painter->drawPixmap(imgRect.topLeft(), *pix);
+                } else {
+                    painter->save();
+                    painter->setRenderHint(QPainter::SmoothPixmapTransform, true);
+                    painter->drawPixmap(imgRect, *pix);
+                    painter->restore();
+                }
                 y += thumbOuter.height();
             } else {
                 y += paintPreviewLines(painter, QRect(contentLeft, y, contentWidth, 0),
@@ -403,13 +410,14 @@ public:
             }
         } else if (item.isFiles()) {
             const QIcon &icon = item.fileCount > 1 ? m_multiFileIcon : m_singleFileIcon;
-            const int textLeft = contentLeft + kFileIconPx + kFileIconGap;
+            const int fileIconPx = popupscale::px(kFileIconPx);
+            const int textLeft = contentLeft + fileIconPx + popupscale::px(kFileIconGap);
             const int textW = qMax(1, contentRight - textLeft);
             const QStringList lines = elidedPreviewLines(item.preview, previewFm, textW);
             const int textH = lines.size() == 2 ? previewFm.lineSpacing() + previewFm.height()
                                                 : previewFm.height();
-            const int rowH = qMax(kFileIconPx, textH);
-            const QRect iconRect(contentLeft, y + (rowH - kFileIconPx) / 2, kFileIconPx, kFileIconPx);
+            const int rowH = qMax(fileIconPx, textH);
+            const QRect iconRect(contentLeft, y + (rowH - fileIconPx) / 2, fileIconPx, fileIconPx);
             icon.paint(painter, iconRect, Qt::AlignCenter);
             paintLinesAt(painter, textLeft, y + (rowH - textH) / 2, textW, lines,
                          previewFont, previewColor, previewFm);
@@ -419,7 +427,7 @@ public:
                                    item.preview, previewFont, previewColor, previewFm);
         }
 
-        y += kContentMetaGap;
+        y += popupscale::px(kContentMetaGap);
         const QFont metaFont = m_metaProto->font();
         const QFontMetrics metaFm(metaFont);
         painter->setFont(metaFont);
@@ -548,29 +556,41 @@ private:
     }
 
     QRect rowFrameRect(const QRect &itemRect) const {
-        const int rightPad = m_view->verticalScrollBar()->isVisible() ? 4 : 0;
-        return itemRect.adjusted(0, kRowVMargin, -rightPad, -kRowVMargin);
+        const int rowGap = popupscale::px(kRowGap);
+        const int topMargin = rowGap / 2;
+        const int bottomMargin = rowGap - topMargin;
+        const int rightPad = m_view->verticalScrollBar()->isVisible() ? popupscale::px(kScrollbarGap) : 0;
+        return itemRect.adjusted(0, topMargin, -rightPad, -bottomMargin);
     }
 
     QRect deleteButtonRect(const QRect &frameRect) const {
+        m_rowNormal->ensurePolished();
         const QSize sz = actionButtonSize();
-        const int x = frameRect.right() - kRowBorder - kRowPadRight - sz.width() + 1;
+        const int x = frameRect.right() - m_rowNormal->contentsMargins().right() - sz.width() + 1;
         const int y = frameRect.center().y() - sz.height() / 2;
         return QRect(QPoint(x, y), sz);
     }
 
     QRect pinButtonRect(const QRect &frameRect) const {
         const QRect del = deleteButtonRect(frameRect);
-        return QRect(QPoint(del.left() - kActionBtnGap - del.width(), del.top()), del.size());
+        return QRect(QPoint(del.left() - popupscale::px(kActionBtnGap) - del.width(), del.top()), del.size());
+    }
+
+    static QSize scaledThumbSize(const QSize &rawSize) {
+        if (!rawSize.isValid())
+            return {};
+        const QSize bounds(popupscale::px(kThumbMaxW), popupscale::px(kThumbMaxH));
+        return QSize(popupscale::px(rawSize.width()), popupscale::px(rawSize.height())).boundedTo(bounds);
     }
 
     QSize expectedThumbSize(const clipboard::ClipboardItem &item) const {
         if (item.thumbnailPath.isEmpty())
             return {};
         if (const QPixmap *cached = m_thumbCache.object(item.thumbnailPath))
-            return cached->isNull() ? QSize() : cached->size();
+            return cached->isNull() ? QSize() : scaledThumbSize(cached->size());
         if (item.imageWidth > 0 && item.imageHeight > 0)
-            return QSize(item.imageWidth, item.imageHeight).scaled(kThumbMaxW, kThumbMaxH, Qt::KeepAspectRatio);
+            return QSize(item.imageWidth, item.imageHeight)
+                .scaled(popupscale::px(kThumbMaxW), popupscale::px(kThumbMaxH), Qt::KeepAspectRatio);
         return {};
     }
 
@@ -598,10 +618,14 @@ private:
 
     void paintHeader(QPainter *painter, const QRect &rect, const QString &title) const {
         m_headerProto->ensurePolished();
+        const QMargins hm = m_headerProto->contentsMargins();
+        const int rowGap = popupscale::px(kRowGap);
+        const int topMargin = rowGap / 2;
+        const int bottomMargin = rowGap - topMargin;
         painter->setFont(m_headerProto->font());
         painter->setPen(m_headerProto->palette().color(QPalette::WindowText));
-        const QRect textRect = rect.adjusted(kHeaderPadLeft, kRowVMargin + kHeaderPadTop,
-                                             -kHeaderPadRight, -(kRowVMargin + kHeaderPadBottom));
+        const QRect textRect = rect.adjusted(hm.left(), topMargin + hm.top(),
+                                             -hm.right(), -(bottomMargin + hm.bottom()));
         painter->drawText(textRect, Qt::AlignLeft | Qt::AlignVCenter, title);
     }
 
@@ -617,7 +641,7 @@ private:
         if (pressed)
             opt.state |= QStyle::State_Sunken;
         opt.icon = icon;
-        opt.iconSize = QSize(kActionIconPx, kActionIconPx);
+        opt.iconSize = m_actionBtnProto->iconSize();
         opt.toolButtonStyle = Qt::ToolButtonIconOnly;
         opt.features = QStyleOptionToolButton::None;
         m_actionBtnProto->style()->drawComplexControl(QStyle::CC_ToolButton, &opt, painter, m_actionBtnProto);
@@ -714,17 +738,53 @@ private:
     HitButton m_pressedButton = HitButton::None;
 };
 
+namespace {
+
+class ClipboardListView : public QListView {
+public:
+    ClipboardListView(ClipboardListModel *model, QWidget *parent = nullptr)
+        : QListView(parent), m_model(model) {
+        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    }
+
+    void setClipboardDelegate(ClipboardDelegate *delegate) { m_delegate = delegate; }
+
+    QSize sizeHint() const override {
+        ensurePolished();
+        if (!m_delegate || !m_model)
+            return QListView::sizeHint();
+        const int maxH = maximumHeight();
+        int totalHeight = 0;
+        const int count = m_model->rowCount();
+        for (int i = 0; i < count && (maxH >= QWIDGETSIZE_MAX || totalHeight < maxH); ++i)
+            totalHeight += m_delegate->rowHeight(i);
+        const QMargins m = contentsMargins();
+        const int h = qMax(1, totalHeight + 2 * frameWidth() + m.top() + m.bottom() + 2);
+        return QSize(QListView::sizeHint().width(), h);
+    }
+
+    QSize minimumSizeHint() const override {
+        return QSize(0, sizeHint().height());
+    }
+
+private:
+    ClipboardListModel *m_model = nullptr;
+    ClipboardDelegate *m_delegate = nullptr;
+};
+
+} // namespace
+
 ClipboardPopup::ClipboardPopup(QWidget *parent) : QWidget(parent) {
     setObjectName(QStringLiteral("clipboardPopup"));
-    setFixedWidth(kPopupWidth);
+    popupscale::watch(this);
 
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
-    root->setSpacing(6);
+    popupscale::setSpacing(root, 6);
 
     auto *header = new QHBoxLayout;
     header->setContentsMargins(0, 0, 0, 0);
-    header->setSpacing(4);
+    popupscale::setSpacing(header, 4);
 
     m_searchTimer.setSingleShot(true);
     m_searchTimer.setInterval(kSearchDebounceMs);
@@ -747,12 +807,12 @@ ClipboardPopup::ClipboardPopup(QWidget *parent) : QWidget(parent) {
     });
     header->addWidget(m_searchEdit, 1);
 
-    m_pauseBtn = makeToolButton(QStringLiteral("clipboardHeaderButton"), 16, QString(), this);
+    m_pauseBtn = makeToolButton(QStringLiteral("clipboardHeaderButton"), QString(), this);
     m_pauseBtn->setCheckable(true);
     connect(m_pauseBtn, &QToolButton::toggled, this, &ClipboardPopup::pauseToggled);
     header->addWidget(m_pauseBtn);
 
-    m_clearBtn = makeToolButton(QStringLiteral("clipboardHeaderButton"), 16,
+    m_clearBtn = makeToolButton(QStringLiteral("clipboardHeaderButton"),
                                 tr("Clear unpinned history"), this,
                                 firstThemeIcon({QStringLiteral("edit-clear-history"),
                                                 QStringLiteral("edit-clear-all"),
@@ -775,7 +835,8 @@ ClipboardPopup::ClipboardPopup(QWidget *parent) : QWidget(parent) {
 
     m_model = new ClipboardListModel(this);
 
-    m_listView = new QListView(this);
+    auto *listView = new ClipboardListView(m_model, this);
+    m_listView = listView;
     m_listView->setObjectName(QStringLiteral("clipboardList"));
     m_listView->setFrameShape(QFrame::NoFrame);
     m_listView->viewport()->setAutoFillBackground(false);
@@ -783,10 +844,10 @@ ClipboardPopup::ClipboardPopup(QWidget *parent) : QWidget(parent) {
     m_listView->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     m_listView->setSelectionMode(QAbstractItemView::NoSelection);
     m_listView->setFocusPolicy(Qt::NoFocus);
-    m_listView->setMaximumHeight(kMaxScrollHeight);
     m_listView->setModel(m_model);
 
     m_delegate = new ClipboardDelegate(m_listView, m_model);
+    listView->setClipboardDelegate(m_delegate);
     m_listView->setItemDelegate(m_delegate);
     connect(m_delegate, &ClipboardDelegate::itemActivated, this, &ClipboardPopup::selectRequested);
     connect(m_delegate, &ClipboardDelegate::pinClicked, this, &ClipboardPopup::pinRequested);
@@ -900,11 +961,6 @@ void ClipboardPopup::setItems(const QList<clipboard::ClipboardItem> &items, bool
 void ClipboardPopup::updateListHeight() {
     if (m_listView->isHidden())
         return;
-    int totalHeight = 0;
-    const int count = m_model->rowCount();
-    for (int i = 0; i < count && totalHeight < kMaxScrollHeight; ++i)
-        totalHeight += m_delegate->rowHeight(i);
-    m_listView->setFixedHeight(qBound(1, totalHeight + 2, kMaxScrollHeight));
     m_listView->updateGeometry();
     updateGeometry();
     adjustSize();

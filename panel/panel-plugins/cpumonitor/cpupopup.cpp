@@ -6,20 +6,20 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QScrollArea>
 #include <QVBoxLayout>
 
 #include "graphwidget.h"
+#include "popupscale.h"
+#include "popupwidgets.h"
+#include "styleproperties.h"
 
 namespace {
 
-constexpr int kMaxScrollHeight = 340;
-constexpr int kTotalGraphHeight = 52;
-constexpr int kCoreGraphHeight = 34;
-
-QFrame *makeGraphFrame(graphwidget *graph, int height, int historyCap, QWidget *parent)
+QFrame *makeGraphFrame(graphwidget *graph, const char *sizeVariant, int historyCap, QWidget *parent)
 {
-    graph->setFixedHeight(height);
+    graph->setObjectName(QStringLiteral("monitorGraph"));
+    if (sizeVariant)
+        graph->setProperty("variant", QLatin1String(sizeVariant));
     graph->setSampleStep(2.0);
     graph->setHistoryCapacity(historyCap);
     graph->setShowGrid(true);
@@ -42,15 +42,6 @@ int columnCountForCores(int count)
     return 2;
 }
 
-int popupWidthForColumns(int columns)
-{
-    if (columns >= 4)
-        return 440;
-    if (columns == 3)
-        return 390;
-    return 340;
-}
-
 QString formatPercent(qreal fraction)
 {
     return QStringLiteral("%1%").arg(qBound(0, qRound(fraction * 100.0), 100));
@@ -61,21 +52,22 @@ QString formatPercent(qreal fraction)
 CpuPopup::CpuPopup(QWidget *parent) : QWidget(parent)
 {
     setObjectName(QStringLiteral("monitorPopup"));
-    setFixedWidth(popupWidthForColumns(2));
+    setProperty("columns", 2);
+    popupscale::watch(this);
 
     auto *root = new QVBoxLayout(this);
     root->setContentsMargins(0, 0, 0, 0);
-    root->setSpacing(6);
+    popupscale::setSpacing(root, 6);
 
     auto *totalCard = new QFrame(this);
     totalCard->setObjectName(QStringLiteral("monitorRow"));
     auto *totalLayout = new QVBoxLayout(totalCard);
-    totalLayout->setContentsMargins(6, 4, 6, 4);
-    totalLayout->setSpacing(4);
+    totalLayout->setContentsMargins(0, 0, 0, 0);
+    popupscale::setSpacing(totalLayout, 4);
 
     auto *topLine = new QHBoxLayout;
     topLine->setContentsMargins(0, 0, 0, 0);
-    topLine->setSpacing(8);
+    popupscale::setSpacing(topLine, 8);
 
     auto *title = new QLabel(tr("CPU"), totalCard);
     title->setObjectName(QStringLiteral("monitorTitle"));
@@ -94,7 +86,7 @@ CpuPopup::CpuPopup(QWidget *parent) : QWidget(parent)
 
     m_totalGraph = new graphwidget(totalCard);
     m_totalGraph->setupgraphs({m_fgColor}, m_bgColor);
-    totalLayout->addWidget(makeGraphFrame(m_totalGraph, kTotalGraphHeight, 240, totalCard));
+    totalLayout->addWidget(makeGraphFrame(m_totalGraph, nullptr, 240, totalCard));
 
     root->addWidget(totalCard);
 
@@ -104,19 +96,15 @@ CpuPopup::CpuPopup(QWidget *parent) : QWidget(parent)
     m_coresHeader->hide();
     root->addWidget(m_coresHeader);
 
-    m_scroll = new QScrollArea(this);
-    m_scroll->setFrameShape(QFrame::NoFrame);
-    m_scroll->setWidgetResizable(true);
-    m_scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    m_scroll->setVerticalScrollBarPolicy(Qt::ScrollBarAsNeeded);
+    m_scroll = new PopupScrollArea(this);
+    m_scroll->setObjectName(QStringLiteral("cpuCoresScroll"));
     m_scroll->hide();
 
     m_coresContainer = new QWidget(m_scroll);
     m_coresContainer->setObjectName(QStringLiteral("monitorList"));
     m_coresGrid = new QGridLayout(m_coresContainer);
-    m_coresGrid->setContentsMargins(6, 2, 6, 4);
-    m_coresGrid->setHorizontalSpacing(8);
-    m_coresGrid->setVerticalSpacing(8);
+    popupscale::setMargins(m_coresGrid, 6, 2, 6, 4);
+    popupscale::setGridSpacing(m_coresGrid, 8, 8);
     m_scroll->setWidget(m_coresContainer);
 
     root->addWidget(m_scroll);
@@ -155,13 +143,13 @@ void CpuPopup::rebuildCores(const QList<int> &coreIds)
     if (coreIds.size() <= 1) {
         m_coresHeader->hide();
         m_scroll->hide();
-        setFixedWidth(popupWidthForColumns(2));
+        setStyleProperties(this, {{"columns", 2}});
         adjustSize();
         return;
     }
 
     const int cols = columnCountForCores(coreIds.size());
-    setFixedWidth(popupWidthForColumns(cols));
+    setStyleProperties(this, {{"columns", cols}});
     m_coresHeader->setText(tr("Cores (%1)").arg(coreIds.size()));
     m_coresHeader->show();
 
@@ -171,11 +159,11 @@ void CpuPopup::rebuildCores(const QList<int> &coreIds)
 
         auto *cardLayout = new QVBoxLayout(card);
         cardLayout->setContentsMargins(0, 0, 0, 0);
-        cardLayout->setSpacing(3);
+        popupscale::setSpacing(cardLayout, 3);
 
         auto *header = new QHBoxLayout;
         header->setContentsMargins(0, 0, 0, 0);
-        header->setSpacing(4);
+        popupscale::setSpacing(header, 4);
 
         auto *nameLabel = new QLabel(tr("Core %1").arg(coreId), card);
         nameLabel->setObjectName(QStringLiteral("monitorItemTitle"));
@@ -189,7 +177,7 @@ void CpuPopup::rebuildCores(const QList<int> &coreIds)
 
         auto *g = new graphwidget(card);
         g->setupgraphs({m_fgColor}, m_bgColor);
-        cardLayout->addWidget(makeGraphFrame(g, kCoreGraphHeight, 160, card));
+        cardLayout->addWidget(makeGraphFrame(g, "core", 160, card));
 
         m_coresGrid->addWidget(card, i / cols, i % cols);
         m_coreTiles.insert(coreId, {valLabel, g});
@@ -206,8 +194,6 @@ void CpuPopup::updateScrollHeight()
 {
     m_coresGrid->invalidate();
     m_coresGrid->activate();
-    const int contentHeight = m_coresContainer->sizeHint().height();
-    m_scroll->setFixedHeight(qBound(1, contentHeight + 2, kMaxScrollHeight));
     m_scroll->updateGeometry();
     updateGeometry();
     adjustSize();

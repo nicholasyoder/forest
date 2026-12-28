@@ -6,11 +6,15 @@ target_link_libraries(panelconfig INTERFACE pluginutills)
 add_library(panel-library STATIC
     panelbutton.cpp
     panelanchor.cpp
+    popupscale.cpp
+    popupwidgets.cpp
     styleproperties.cpp
     graphwidget.cpp
     graphmonitor.cpp
     panelpluginterface.h
     popup.h
+    popupscale.h
+    popupwidgets.h
     panelanchor.h
     panelconfig.h
     panelpages.h

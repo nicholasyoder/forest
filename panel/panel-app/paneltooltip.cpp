@@ -9,6 +9,7 @@
 
 #include "menuanchor.h"
 #include "panelanchor.h"
+#include "popupscale.h"
 
 namespace {
 
@@ -143,13 +144,14 @@ void PanelTooltip::updateText()
 
 void PanelTooltip::setText(const QString &text)
 {
+    const int maxW = popupscale::px(maximumWidth);
     label->setWordWrap(false);
     label->setMinimumWidth(0);
     label->setText(text);
     label->ensurePolished();
-    if (label->sizeHint().width() > maximumWidth) {
+    if (label->sizeHint().width() > maxW) {
         label->setWordWrap(true);
-        label->setMinimumWidth(maximumWidth);
+        label->setMinimumWidth(maxW);
     }
 }
 

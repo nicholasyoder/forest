@@ -95,7 +95,7 @@ target_compile_definitions(mainmenu_test PRIVATE
     TEST_MAINMENU_APPLET_PATH="$<TARGET_FILE:mainmenu>"
     TEST_THEMES_DIR="${CMAKE_SOURCE_DIR}/usr/share/forest/themes"
 )
-target_link_libraries(mainmenu_test PRIVATE appindex toplevels pluginutills fstyleloader Qt6::Widgets Qt6::Test)
+target_link_libraries(mainmenu_test PRIVATE appindex toplevels pluginutills fstyleloader panel-library Qt6::Widgets Qt6::Test)
 add_dependencies(mainmenu_test mainmenu)
 add_test(NAME unit.mainmenu COMMAND mainmenu_test)
 set_tests_properties(unit.mainmenu PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
@@ -325,6 +325,63 @@ add_executable(settings_portal_test
 target_include_directories(settings_portal_test PRIVATE ${CMAKE_SOURCE_DIR})
 target_link_libraries(settings_portal_test PRIVATE ForestTheme::ForestTheme Qt6::Core Qt6::Gui Qt6::DBus)
 add_test(NAME unit.settings_portal COMMAND settings_portal_test)
+
+set(BATTERY_POPUP_DIR ${CMAKE_SOURCE_DIR}/panel/panel-plugins/batterymonitor)
+set(DEVICES_POPUP_DIR ${CMAKE_SOURCE_DIR}/panel/panel-plugins/devices)
+set(VOLUME_POPUP_DIR ${CMAKE_SOURCE_DIR}/panel/panel-plugins/volume)
+set(CLIPBOARD_POPUP_DIR ${CMAKE_SOURCE_DIR}/panel/panel-plugins/clipboard)
+set(CPU_POPUP_DIR ${CMAKE_SOURCE_DIR}/panel/panel-plugins/cpumonitor)
+set(MEM_POPUP_DIR ${CMAKE_SOURCE_DIR}/panel/panel-plugins/memorymonitor)
+set(GPU_POPUP_DIR ${CMAKE_SOURCE_DIR}/panel/panel-plugins/gpumonitor)
+set(VRAM_POPUP_DIR ${CMAKE_SOURCE_DIR}/panel/panel-plugins/vrammonitor)
+set(SENSORS_POPUP_DIR ${CMAKE_SOURCE_DIR}/panel/panel-plugins/sensors)
+add_executable(popup_scale_test
+    popup_scale_test.cpp
+    ${BATTERY_POPUP_DIR}/batterypopup.cpp
+    ${BATTERY_POPUP_DIR}/batterypopup.h
+    ${BATTERY_POPUP_DIR}/upowerbackend.cpp
+    ${BATTERY_POPUP_DIR}/upowerbackend.h
+    ${DEVICES_POPUP_DIR}/devicespopup.cpp
+    ${DEVICES_POPUP_DIR}/devicespopup.h
+    ${VOLUME_POPUP_DIR}/volumepopup.cpp
+    ${VOLUME_POPUP_DIR}/volumepopup.h
+    ${CLIPBOARD_POPUP_DIR}/clipboardpopup.cpp
+    ${CLIPBOARD_POPUP_DIR}/clipboardpopup.h
+    ${CPU_POPUP_DIR}/cpupopup.cpp
+    ${CPU_POPUP_DIR}/cpupopup.h
+    ${MEM_POPUP_DIR}/memorypopup.cpp
+    ${MEM_POPUP_DIR}/memorypopup.h
+    ${GPU_POPUP_DIR}/gpupopup.cpp
+    ${GPU_POPUP_DIR}/gpupopup.h
+    ${VRAM_POPUP_DIR}/vrampopup.cpp
+    ${VRAM_POPUP_DIR}/vrampopup.h
+    ${SENSORS_POPUP_DIR}/sensorspopup.cpp
+    ${SENSORS_POPUP_DIR}/sensorspopup.h
+    ${MAINMENU_DIR}/menulist.cpp
+    ${MAINMENU_DIR}/menulist.h
+    ${MAINMENU_DIR}/menumodel.cpp
+    ${MAINMENU_DIR}/menumodel.h
+)
+target_include_directories(popup_scale_test PRIVATE
+    ${CMAKE_SOURCE_DIR}
+    ${BATTERY_POPUP_DIR}
+    ${DEVICES_POPUP_DIR}
+    ${VOLUME_POPUP_DIR}
+    ${CLIPBOARD_POPUP_DIR}
+    ${CPU_POPUP_DIR}
+    ${MEM_POPUP_DIR}
+    ${GPU_POPUP_DIR}
+    ${VRAM_POPUP_DIR}
+    ${SENSORS_POPUP_DIR}
+    ${MAINMENU_DIR}
+)
+target_compile_definitions(popup_scale_test PRIVATE TEST_THEMES_DIR="${CMAKE_SOURCE_DIR}/usr/share/forest/themes")
+target_link_libraries(popup_scale_test PRIVATE
+    panel-library ForestTheme::ForestTheme fstyleloader mounts volume_shared clipboard_shared gpumetrics
+    Qt6::Widgets Qt6::DBus
+)
+add_test(NAME unit.popup_scale COMMAND popup_scale_test)
+set_tests_properties(unit.popup_scale PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
 
 add_subdirectory(fuzz)
 

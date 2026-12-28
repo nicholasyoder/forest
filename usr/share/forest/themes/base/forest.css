@@ -425,6 +425,59 @@ QScrollArea {
     background: transparent;
 }
 
+#batteryPopup {
+    min-width: 280px;
+}
+
+#devicesPopup {
+    min-width: 300px;
+}
+
+#volumePopup {
+    min-width: 300px;
+    max-width: 300px;
+}
+
+#clipboardPopup {
+    min-width: 340px;
+    max-width: 340px;
+}
+
+#monitorPopup {
+    min-width: 340px;
+    max-width: 340px;
+}
+
+#monitorPopup[columns="3"] {
+    min-width: 390px;
+    max-width: 390px;
+}
+
+#monitorPopup[columns="4"] {
+    min-width: 440px;
+    max-width: 440px;
+}
+
+#batteryScroll {
+    max-height: 360px;
+}
+
+#devicesScroll {
+    max-height: 380px;
+}
+
+#volumeScroll, #clipboardList {
+    max-height: 420px;
+}
+
+#cpuCoresScroll {
+    max-height: 340px;
+}
+
+#sensorsScroll {
+    max-height: 400px;
+}
+
 #devicesSectionHeader, #batterySectionHeader, #volumeSectionHeader, #clipboardSectionHeader {
     font-size: 8.5pt;
     font-weight: bold;
@@ -442,12 +495,34 @@ QScrollArea {
     background: transparent;
 }
 
-#deviceRow, #batteryRow, #volumeRow, #clipboardRow {
+#deviceRow, #batteryRow {
     border: 1px solid transparent;
+    padding: 6px 8px;
+}
+
+/* Narrower left padding offsets #volumeMuteButton's transparent hover area so
+   the icon and radio align with #volumeSectionHeader and match the right edge. */
+#volumeRow {
+    border: none;
+    padding: 6px 8px 6px 2px;
+}
+
+#clipboardRow {
+    border: 1px solid transparent;
+    padding: 6px 6px 6px 8px;
 }
 
 #monitorRow {
     border: none;
+    padding: 4px 6px;
+}
+
+#monitorRow[compact="true"] {
+    padding: 2px 6px 4px 6px;
+}
+
+#deviceIcon, #batteryIcon {
+    qproperty-iconSize: 24px 24px;
 }
 
 #deviceName, #batteryName, #batteryPercent, #volumeName, #volumePercent, #monitorTitle, #monitorValue, #monitorSectionHeader {
@@ -485,14 +560,32 @@ QScrollArea {
     border: 1px solid palette(mid);
 }
 
+#monitorGraph {
+    min-height: 52px;
+    max-height: 52px;
+}
+
+#monitorGraph[variant="core"] {
+    min-height: 34px;
+    max-height: 34px;
+}
+
+#monitorGraph[variant="sensor"] {
+    min-height: 36px;
+    max-height: 36px;
+}
+
 #monitorCommandButton {
     border: 1px solid transparent;
     color: palette(text);
     padding: 5px 10px;
     margin: 2px 6px 2px 6px;
+    qproperty-iconSize: 16px 16px;
 }
 
 #deviceUsageBar, #batteryBar {
+    min-height: 4px;
+    max-height: 4px;
     border: none;
     border-radius: 2px;
     background: palette(mid);
@@ -511,9 +604,16 @@ QScrollArea {
     background: rgb(215, 65, 65);
 }
 
-#deviceActionButton, #volumeMuteButton, #clipboardActionButton, #clipboardHeaderButton {
+#deviceActionButton, #volumeMuteButton, #clipboardHeaderButton {
     border: 1px solid transparent;
     padding: 4px;
+    qproperty-iconSize: 16px 16px;
+}
+
+#clipboardActionButton {
+    border: 1px solid transparent;
+    padding: 4px;
+    qproperty-iconSize: 14px 14px;
 }
 
 #clipboardSearch {
