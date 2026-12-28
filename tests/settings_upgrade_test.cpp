@@ -527,5 +527,29 @@ int main(int argc, char **argv) {
                "default pins");
     }
 
+    // 12. 0.16.0 -> 0.17.0 switches the old default wallpaper path to forest.svg, leaving custom paths alone.
+    {
+        QDir(cfgRoot.filePath("Forest")).removeRecursively();
+        writeDefaults(defaultsDir.path(), QStringLiteral("0.17.0"));
+        const QString dir = cfgRoot.filePath("Forest");
+
+        writeFile(dir + "/Forest.conf",
+            "[General]\nversion=0.16.0\n\n[desktop]\nwallpaper=/usr/share/wallpapers/forest/forest.jpg\n");
+        SettingsUpgradeManager(nullptr, defaultsDir.path()).perform_upgrades();
+        QSettings migrated("Forest", "Forest");
+        EXPECT(migrated.value("version").toString() == "0.17.0", "version bumped to 0.17.0");
+        EXPECT(migrated.value("desktop/wallpaper").toString() == "/usr/share/wallpapers/forest/forest.svg",
+               "default forest.jpg migrated to forest.svg");
+
+        // Custom wallpaper stays untouched.
+        writeFile(dir + "/Forest.conf",
+            "[General]\nversion=0.16.0\n\n[desktop]\nwallpaper=/home/user/custom.jpg\n");
+        SettingsUpgradeManager(nullptr, defaultsDir.path()).perform_upgrades();
+        QSettings custom("Forest", "Forest");
+        custom.sync();
+        EXPECT(custom.value("desktop/wallpaper").toString() == "/home/user/custom.jpg",
+               "custom wallpaper untouched by 0.17.0 upgrade");
+    }
+
     return foresttest::finish("settings_upgrade");
 }

@@ -16,7 +16,7 @@ namespace wallpaper {
 enum class Type { Image, Slideshow, SolidColor };
 enum class Mode { Fill, Fit, Stretch, Center };
 
-inline constexpr char defaultWallpaper[] = "/usr/share/wallpapers/forest/forest.jpg";
+inline constexpr char defaultWallpaper[] = "/usr/share/wallpapers/forest/forest.svg";
 inline constexpr int minIntervalSeconds = 10;
 inline constexpr int maxIntervalSeconds = 86400;
 inline constexpr int defaultIntervalSeconds = 900;

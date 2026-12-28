@@ -23,7 +23,10 @@ namespace wallpaper {
 
 class FadeOverlay;
 
-// Image of exact targetSize filled with background and source painted according to mode.
+// Loads path; SVGs are rasterized in 16-bit so render() can dither after scaling.
+QImage loadImage(const QString &path);
+
+// Renders source at targetSize over background; high-bit-depth sources stay 16-bit through scaling and are dithered to 8-bit.
 QImage render(const QImage &source, Mode mode, QSize targetSize, const QColor &background = Qt::black);
 
 // Decodes the active wallpaper once and drives slideshow cycling so all screens stay in sync.

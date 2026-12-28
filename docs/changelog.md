@@ -3,6 +3,7 @@ Changelog
 ============
 
 * Unreleased
+  - Replace the default wallpaper with a built-in abstract SVG (`forest.svg`) and render SVG wallpapers in 16-bit with dithering to eliminate dark-gradient banding
   - Add window shadows to all themes, lighter in the light ones (needs a Biome version with shadow support)
 
 * Release 0.16.0 - 2026-12-24

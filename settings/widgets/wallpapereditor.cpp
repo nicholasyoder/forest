@@ -350,7 +350,7 @@ void WallpaperEditor::updatePreview()
 
     if (sourcePath != m_previewPath) {
         m_previewPath = sourcePath;
-        m_previewSource = sourcePath.isEmpty() ? QImage() : QImage(sourcePath);
+        m_previewSource = wallpaper::loadImage(sourcePath);
     }
 
     m_preview->setPixmap(QPixmap::fromImage(

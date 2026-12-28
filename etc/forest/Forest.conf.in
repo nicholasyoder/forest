@@ -8,7 +8,7 @@ version=@PROJECT_VERSION@
 iconsize=48
 imagemode=0
 showicons=true
-wallpaper=/usr/share/wallpapers/forest/forest.jpg
+wallpaper=/usr/share/wallpapers/forest/forest.svg
 
 [hotkeys]
 1\action="DBUS:bus=Session,service=org.forest,path=/org/forest/panel/mainmenu,interface=org.forest.panel.mainmenu,method=showmenu"

@@ -15,4 +15,4 @@ qt6_generate_wayland_protocol_client_sources(wallpaper FILES
 # WaylandClientPrivate for QWaylandWindow::wlSurface() and QWaylandDisplay::shm().
 target_include_directories(wallpaper PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(wallpaper PUBLIC Qt6::Core Qt6::Gui Qt6::Widgets
-    PRIVATE Qt6::WaylandClient Qt6::WaylandClientPrivate waylandutil)
+    PRIVATE Qt6::Svg Qt6::WaylandClient Qt6::WaylandClientPrivate waylandutil)
