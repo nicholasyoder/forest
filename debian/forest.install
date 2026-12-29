@@ -24,6 +24,7 @@ usr/share/applications
 usr/share/icons/hicolor/scalable/apps/org.forest.Forest.svg
 usr/share/forest/power-manager.desktop
 usr/share/forest/startforest-wayland
+usr/share/forest/profiles
 usr/share/forest/themes
 usr/share/wallpapers/forest
 usr/share/themes

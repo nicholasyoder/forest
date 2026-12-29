@@ -344,6 +344,12 @@ std::optional<ProfileInfo> readProfileInfo(const QString &id, const QString &dir
         info.name = info.isPrevious ? QObject::tr("Previous setup") : id;
     info.description = conf.value(QStringLiteral("description")).toString().trimmed();
     info.version = conf.value(QStringLiteral("version")).toString().trimmed();
+    if (conf.contains(QStringLiteral("order"))) {
+        bool ok = false;
+        const int ord = conf.value(QStringLiteral("order")).toInt(&ok);
+        if (ok)
+            info.order = ord;
+    }
     info.isSnapshot = conf.value(QStringLiteral("snapshot"), false).toBool();
     info.includesFonts = conf.value(QStringLiteral("includes_fonts"), false).toBool();
     info.includesWallpaper = conf.value(QStringLiteral("includes_wallpaper"), false).toBool();
@@ -546,13 +552,18 @@ QList<ProfileInfo> list(const Paths &paths)
         const int cmp = a.name.localeAwareCompare(b.name);
         return cmp != 0 ? cmp < 0 : a.id < b.id;
     };
-    std::sort(builtins.begin(), builtins.end(), byName);
+    auto byOrderThenName = [&](const ProfileInfo &a, const ProfileInfo &b) {
+        if (a.order != b.order)
+            return a.order < b.order;
+        return byName(a, b);
+    };
+    std::sort(builtins.begin(), builtins.end(), byOrderThenName);
     std::sort(users.begin(), users.end(), byName);
 
     QList<ProfileInfo> all;
-    all.reserve(builtins.size() + users.size() + (previous ? 1 : 0));
-    all += builtins;
+    all.reserve(users.size() + builtins.size() + (previous ? 1 : 0));
     all += users;
+    all += builtins;
     if (previous)
         all.append(*previous);
     return all;
