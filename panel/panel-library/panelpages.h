@@ -57,17 +57,6 @@ inline QString panelTitle(const panelconfig::PanelEntry &panel)
                       : QStringLiteral("Hidden panel");
 }
 
-// As shown in Forest Settings: from the top edge to the bottom one.
-inline QList<panelconfig::PanelEntry> ordered(QList<panelconfig::PanelEntry> panels)
-{
-    const auto rank = [](const panelconfig::PanelEntry &panel) {
-        const QList<Qt::Edge> edges{Qt::TopEdge, Qt::LeftEdge, Qt::RightEdge, Qt::BottomEdge};
-        return panel.edge ? edges.indexOf(*panel.edge) : edges.size();
-    };
-    std::stable_sort(panels.begin(), panels.end(), [rank](const auto &a, const auto &b) { return rank(a) < rank(b); });
-    return panels;
-}
-
 // "Clock 2" if the panel has several clocks, otherwise "Clock".
 inline QString appletTitle(const QString &displayName, const QList<panelconfig::PluginEntry> &applets, int index)
 {
@@ -102,18 +91,18 @@ inline QHash<QString, Module> scanModules(const QString &dir)
     return modules;
 }
 
-// The list of panels, then each panel's page, followed by those of its applets in panel order.
-inline QList<Page> pages(const QList<panelconfig::PanelEntry> &config, const QHash<QString, Module> &modules)
+// The list of panels, then each panel's page in `panels` order, followed by its applets.
+inline QList<Page> pages(const QList<panelconfig::PanelEntry> &panels, const QHash<QString, Module> &modules)
 {
     QList<Page> list;
-    const QList<panelconfig::PanelEntry> panels = ordered(config);
     const Module panelModule = modules.value(QString());
     if (!panelModule.file.isEmpty()) {
         const QString path = QLatin1String(root);
         const QString icon = QStringLiteral("cairo-dock"); // Papirus has it, other themes may not
         list.append({{path, {}, {}},
                      {path, settingspages::categoryTitle(path), QIcon::hasThemeIcon(icon) ? icon : panelModule.info.icon, 0,
-                      {QStringLiteral("panel"), QStringLiteral("dock"), QStringLiteral("add"), QStringLiteral("remove")}},
+                      {QStringLiteral("panel"), QStringLiteral("dock"), QStringLiteral("add"), QStringLiteral("remove"),
+                       QStringLiteral("corner"), QStringLiteral("order")}},
                      panelModule.file, {}});
     }
     for (int p = 0; p < panels.size(); ++p) {

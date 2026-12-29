@@ -82,6 +82,8 @@ public:
 
     // settings is in the panel's group.
     void apply_settings(const QSettings &settings, Qt::Edge edge);
+    void unmap();
+    void handle_screen_change();
     void reload_stylesheet();
     void remove_all_except(const QList<PanelItem> &items);
     // Creates the missing items and puts all in order. Call remove_all_except() first.

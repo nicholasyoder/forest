@@ -714,7 +714,7 @@ void PanelPage::show_move_menu(const QString &id, const QPoint &global_pos)
 {
     move_menu->clear();
     QSettings settings(QStringLiteral("Forest"), QStringLiteral("Panel"));
-    for (const panelconfig::PanelEntry &panel : panelpages::ordered(panelconfig::readPanels(settings))) {
+    for (const panelconfig::PanelEntry &panel : panelconfig::readPanels(settings)) {
         const QString target = panel.id;
         if (target != panel_id)
             move_menu->addAction(tr("Move to %1").arg(panelpages::panelTitle(panel)), this,
@@ -773,6 +773,9 @@ PanelListPage::PanelListPage(settings_page *page) : QObject(page), page(page)
         open(item->data(AppletDelegate::InstanceIdRole).toString());
     });
     connect(delegate, &AppletDelegate::removeClicked, this, &PanelListPage::confirm_remove);
+    reorder_listener = new ReorderListener(list);
+    connect(reorder_listener, &ReorderListener::reordered, this, &PanelListPage::save_order);
+    list->installEventFilter(reorder_listener);
     group->add_child(new settings_widget(QString(), QString(), list));
 
     add_button = new QPushButton(QIcon::fromTheme(QStringLiteral("list-add")), tr("Add"));
@@ -780,13 +783,20 @@ PanelListPage::PanelListPage(settings_page *page) : QObject(page), page(page)
     connect(add_button, &QPushButton::clicked, this, &PanelListPage::add_panel);
     group->add_child(new settings_widget(tr("Add panel"), tr("Each screen edge can have one"), add_button));
 
+    note_label = new QLabel(tr("Drag panels to reorder. Where two panels meet, the one listed higher owns the corner."));
+    note_label->setObjectName(QStringLiteral("settingsNoteLabel"));
+    note_label->setWordWrap(true);
+    page->add_child(new settings_widget(QString(), QString(), note_label, true));
+
     load();
 }
 
 void PanelListPage::load()
 {
+    QSignalBlocker listBlocker(list);
+    QSignalBlocker reorderBlocker(reorder_listener);
     QSettings settings(QStringLiteral("Forest"), QStringLiteral("Panel"));
-    const QList<panelconfig::PanelEntry> panels = panelpages::ordered(panelconfig::readPanels(settings));
+    const QList<panelconfig::PanelEntry> panels = panelconfig::readPanels(settings);
     list->clear();
     for (const panelconfig::PanelEntry &panel : panels) {
         auto *item = new QListWidgetItem(panelpages::panelTitle(panel));
@@ -794,8 +804,24 @@ void PanelListPage::load()
         item->setData(AppletDelegate::InstanceIdRole, panel.id);
         list->addItem(item);
     }
-    delegate->set_can_remove(panels.size() > 1);
+    const bool multi = panels.size() > 1;
+    delegate->set_can_remove(multi);
+    list->setDragDropMode(multi ? QAbstractItemView::InternalMove : QAbstractItemView::NoDragDrop);
+    note_label->setVisible(multi);
     add_button->setEnabled(panelconfig::freeEdge(panels).has_value());
+}
+
+void PanelListPage::save_order()
+{
+    QStringList ids;
+    ids.reserve(list->count());
+    for (int i = 0; i < list->count(); ++i)
+        ids.append(list->item(i)->data(AppletDelegate::InstanceIdRole).toString());
+    if (ids.isEmpty())
+        return;
+    QSettings settings(QStringLiteral("Forest"), QStringLiteral("Panel"));
+    panelconfig::writePanelIds(settings, ids);
+    apply(page, settings, list);
 }
 
 void PanelListPage::add_panel()

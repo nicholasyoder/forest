@@ -314,12 +314,18 @@ inline void writeApplets(QSettings &settings, const QString &panelId, const QLis
     settings.endGroup();
 }
 
+inline void writePanelIds(QSettings &settings, const QStringList &ids)
+{
+    settings.setValue(QLatin1String(panels), ids);
+}
+
 inline void writePanelIds(QSettings &settings, const QList<PanelEntry> &list)
 {
     QStringList ids;
+    ids.reserve(list.size());
     for (const PanelEntry &panel : list)
         ids.append(panel.id);
-    settings.setValue(QLatin1String(panels), ids);
+    writePanelIds(settings, ids);
 }
 
 inline void writePosition(QSettings &settings, const QString &panelId, Qt::Edge edge)

@@ -15,12 +15,6 @@
 
 GeometryManager::GeometryManager(QWidget *panel) : panel_widget(panel) {
     build_shell();
-
-    ScreenTracker *tracker = new ScreenTracker(this);
-    // Only rebuild if the panel's screen changed: a rebuild remaps the panel, which briefly doubles its exclusive zone.
-    connect(tracker, &ScreenTracker::screens_replaced, this, &GeometryManager::handle_geometry_change);
-    connect(tracker, &ScreenTracker::geometry_changed, this, &GeometryManager::handle_geometry_change);
-    connect(tracker, &ScreenTracker::primary_changed, this, &GeometryManager::handle_geometry_change);
 }
 
 // panel_widget is never the top-level itself: LayerShellQt only attaches the
@@ -55,10 +49,15 @@ void GeometryManager::rebuild_shell() {
 }
 
 void GeometryManager::handle_geometry_change() {
+    // Only rebuild if the panel's screen changed: a rebuild remaps the panel, which briefly doubles its exclusive zone.
     if (ScreenTracker::primary() != shell_screen)
         rebuild_shell();
     else
         update_geometry();
+}
+
+void GeometryManager::unmap() {
+    shell->hide();
 }
 
 GeometryManager::~GeometryManager(){

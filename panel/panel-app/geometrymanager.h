@@ -23,6 +23,8 @@ public slots:
     void set_panel_edge(Qt::Edge edge);
     void set_reserve_screen_space(bool reserve);
     void update_geometry();
+    void handle_geometry_change();
+    void unmap();
     void set_collapsed(bool collapsed);
     // How much of its edge the panel takes up, and where; the rest is click-through
     // unless collapsed. 0 for all of it.
@@ -40,7 +42,6 @@ protected:
 private:
     void build_shell();
     void rebuild_shell();
-    void handle_geometry_change();
     void apply_collapsed();
     void update_input_region();
 

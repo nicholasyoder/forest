@@ -305,7 +305,13 @@ void SettingsManager::OpenPage(const QString &path, const QString &activation_to
         } else {
             search_field->clear();
             sync_panel_pages(); // Panel.conf may have been edited by hand
+            const QModelIndex before = shown_index;
             open_path(path);
+            if (shown_index == before) {
+                if (settings_page *page = page_hash.value(shown_index.data(PageIdRole).toUuid()))
+                    if (panel_pages.values().contains(page))
+                        page->notify_opened();
+            }
         }
     }
     if (isMinimized())

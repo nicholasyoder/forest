@@ -34,11 +34,6 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 - **Closer ready-made profiles.** True centring of applets on a panel (stretchers
   only centre between equally long sides), and window buttons on the left (with
   Biome).
-- **Panel corner priority.** Let users reorder panels in Panel Settings to
-  choose which panel owns shared corners, remap kept panels in `panels` order on
-  reload, and iterate `layer.surfaces` oldest-first in Biome's
-  `arrange_layers()` (matching sway) so the first panel wins the corner instead
-  of the newest.
 - **Per-panel theme styles.** Let themes provide multiple panel styles (e.g. a
   flat bar alongside a translucent or shelf-like dock) and let each panel pick a
   style, with ready-made presets able to select a theme and per-panel styles.
