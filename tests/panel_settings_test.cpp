@@ -191,7 +191,7 @@ void testLiveTree()
         panelconfig::writeApplets(settings, "panel-2", {{"clock", "clock-1"}, {"sensors", "sensors-1"}});
     }
     window.OpenPage("panels/panel-2/clock-1", {});
-    EXPECT(pages() == QStringList({"Panels", "  Top panel", "    Clock", "    Sensor Monitor", "  Bottom panel", "    Taskbar"}),
+    EXPECT(pages() == QStringList({"Panels", "  Bottom panel", "    Taskbar", "  Top panel", "    Clock", "    Sensor Monitor"}),
            "pages move between panels");
     EXPECT(current() == "Clock", "moved page opens");
     window.open_path("panels/panel-2/sensors-1");
@@ -248,17 +248,23 @@ void testSeveralPanels()
         EXPECT(false, "list of panels");
         return;
     }
-    EXPECT(current() == "Panels" && panels() == QStringList{"Bottom panel"} && addButton()->isEnabled(), "one panel");
+    const auto noteVisible = [&] {
+        QLabel *note = shownControl<QLabel>(window, "settingsNoteLabel");
+        return note != nullptr;
+    };
+    EXPECT(current() == "Panels" && panels() == QStringList{"Bottom panel"} && addButton()->isEnabled()
+           && !noteVisible(), "one panel");
     shoot(window, "panels-1");
 
     addButton()->click();
     processFor(50);
-    EXPECT(pages() == QStringList({"Panels", "  Top panel", "  Bottom panel", "    Taskbar", "    Clock"}), "panel added");
+    EXPECT(pages() == QStringList({"Panels", "  Bottom panel", "    Taskbar", "    Clock", "  Top panel"}), "panel added");
     EXPECT(current() == "Top panel" && list() && list()->count() == 0, "new panel opens");
     EXPECT(positions() == QStringList({"Top", "Top", "Bottom (swaps the panels)"}), "occupied edge");
     window.open_path("panels");
     processFor(50);
-    EXPECT(panels() == QStringList({"Top panel", "Bottom panel"}) && addButton()->isEnabled(), "two panels");
+    EXPECT(panels() == QStringList({"Bottom panel", "Top panel"}) && addButton()->isEnabled()
+           && noteVisible(), "two panels");
     addButton()->click();
     processFor(50);
     EXPECT(current() == "Left panel" && shownControl<QComboBox>(window, "panelLength")->itemText(0) == "Full height"
@@ -271,13 +277,42 @@ void testSeveralPanels()
     processFor(50);
     window.open_path("panels");
     processFor(50);
-    EXPECT(panels() == QStringList({"Top panel", "Left panel", "Right panel", "Bottom panel"}) && !addButton()->isEnabled(), "no edge left");
+    EXPECT(panels() == QStringList({"Bottom panel", "Top panel", "Left panel", "Right panel"}) && !addButton()->isEnabled(), "no edge left");
     for (const char *id : {"panel-3", "panel-4"})
         panelconfig::removePanel(settings, id);
     settings.sync();
     window.OpenPage("panels", {});
     processFor(50);
     shoot(window, "panels-2");
+
+    // Reordering panels in Panel Settings updates Panel.conf and the sidebar tree.
+    QListWidget *panelList = list("panelList");
+    panelList->insertItem(0, panelList->takeItem(1));
+    for (QObject *child : panelList->children()) {
+        if (qstrcmp(child->metaObject()->className(), "ReorderListener") == 0)
+            QMetaObject::invokeMethod(child, "reordered");
+    }
+    processFor(50);
+    settings.sync();
+    EXPECT(settings.value("panels").toStringList() == QStringList({"panel-2", "panel-1"}), "panel order saved");
+    EXPECT(pages() == QStringList({"Panels", "  Top panel", "  Bottom panel", "    Taskbar", "    Clock"}),
+           "sidebar follows panel order");
+    window.open_path("panels/panel-1");
+    processFor(20);
+    window.open_path("panels");
+    processFor(50);
+    EXPECT(panels() == QStringList({"Top panel", "Bottom panel"}), "panel order persists on reopen");
+
+    // Restore panel-1 first for the swap/remove checks below.
+    panelList = list("panelList");
+    panelList->insertItem(0, panelList->takeItem(1));
+    for (QObject *child : panelList->children()) {
+        if (qstrcmp(child->metaObject()->className(), "ReorderListener") == 0)
+            QMetaObject::invokeMethod(child, "reordered");
+    }
+    processFor(50);
+    settings.sync();
+    EXPECT(settings.value("panels").toStringList() == QStringList({"panel-1", "panel-2"}), "panel order restored");
 
     QMetaObject::invokeMethod(list("panelList")->itemDelegate(), "gearClicked", Q_ARG(QString, "panel-1"));
     processFor(50);
@@ -361,7 +396,7 @@ void testSeveralPanels()
     box->accept();
     processFor(600);
     EXPECT(pages() == QStringList({"Panels", "  Top panel", "    Taskbar"}) && current() == "Panels"
-           && panels() == QStringList{"Top panel"} && addButton()->isEnabled(), "panel removed");
+           && panels() == QStringList{"Top panel"} && addButton()->isEnabled() && !noteVisible(), "panel removed");
     EXPECT(savedIds() == QStringList{"taskbar-1"} && !QFile::exists(panelconfig::instanceFile("clock-1")), "applets and settings removed");
     settings.sync();
     EXPECT(!settings.childGroups().contains("panel-2"), "no leftovers");
@@ -474,9 +509,9 @@ void testSearchPages()
                == QStringList({"panels=Panels", "panels/panel-1=Bottom panel", "panels/panel-1/clock-1=Clock 1",
                                "panels/panel-1/clock-3=Clock 2"}), "one panel");
     EXPECT(names({{"panel-3", clocks, Qt::BottomEdge}, {"panel-1", {{"clock", "clock-2"}}, Qt::TopEdge}})
-               == QStringList({"panels=Panels", "panels/panel-1=Top panel", "panels/panel-1/clock-2=Clock – Top panel",
-                               "panels/panel-3=Bottom panel", "panels/panel-3/clock-1=Clock 1 – Bottom panel",
-                               "panels/panel-3/clock-3=Clock 2 – Bottom panel"}), "several panels");
+               == QStringList({"panels=Panels", "panels/panel-3=Bottom panel", "panels/panel-3/clock-1=Clock 1 – Bottom panel",
+                               "panels/panel-3/clock-3=Clock 2 – Bottom panel", "panels/panel-1=Top panel",
+                               "panels/panel-1/clock-2=Clock – Top panel"}), "several panels");
 }
 
 } // namespace

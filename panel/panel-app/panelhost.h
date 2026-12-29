@@ -40,6 +40,7 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+    void handle_screen_change();
     // Loads the applets' factories. Adds single-instance ones to used_singles, and skips those already in it.
     QList<PanelItem> resolve_items(const QList<panelconfig::PluginEntry> &entries, QSet<QString> &used_singles) const;
 

@@ -191,6 +191,95 @@ void testReload()
     settings.clear();
 }
 
+void testCornerPriorityRemap()
+{
+    struct MapLog : QObject {
+        QHash<QWidget *, QString> shells;
+        QStringList events;
+        bool eventFilter(QObject *obj, QEvent *event) override {
+            if (event->type() != QEvent::Show && event->type() != QEvent::Hide)
+                return false;
+            const auto it = shells.constFind(qobject_cast<QWidget *>(obj));
+            if (it != shells.cend())
+                events.append((event->type() == QEvent::Show ? QStringLiteral("show:") : QStringLiteral("hide:")) + *it);
+            return false;
+        }
+    } log;
+    qApp->installEventFilter(&log);
+
+    QSettings settings("Forest", "Panel");
+    settings.clear();
+    settings.setValue("panels", QStringList{"panel-1", "panel-2"});
+    settings.setValue("panel-1/position", "Top");
+    settings.setValue("panel-2/position", "Left");
+    panelconfig::writeApplets(settings, "panel-1", {{"clock", "clock-1"}});
+    panelconfig::writeApplets(settings, "panel-2", {{"quicklaunch", "quicklaunch-1"}});
+    settings.sync();
+
+    PanelHost host;
+    host.setupPlug();
+    EXPECT(host.panels().size() == 2, "two panels created");
+    if (host.panels().size() != 2) {
+        qApp->removeEventFilter(&log);
+        return;
+    }
+    const QPointer<Panel> p1 = host.panels().at(0);
+    const QPointer<Panel> p2 = host.panels().at(1);
+    const QPointer<QWidget> clockW = widgets(p1).value(0);
+    const QPointer<QWidget> qlW = widgets(p2).value(0);
+    log.shells.insert(p1->window(), "panel-1");
+    log.shells.insert(p2->window(), "panel-2");
+
+    // Unchanged panel order does not remap kept panels.
+    settings.setValue("panel-1/length", "contents");
+    settings.sync();
+    log.events.clear();
+    host.reload();
+    EXPECT(log.events.isEmpty(), "unchanged order does not remap panels");
+
+    // Adding a panel at the end keeps earlier panels mapped.
+    settings.setValue("panels", QStringList{"panel-1", "panel-2", "panel-3"});
+    settings.setValue("panel-3/position", "Bottom");
+    settings.sync();
+    log.events.clear();
+    host.reload();
+    EXPECT(log.events.isEmpty() && host.panels().size() == 3, "appending panel keeps earlier panels mapped");
+    const QPointer<Panel> p3 = host.panels().at(2);
+    log.shells.insert(p3->window(), "panel-3");
+
+    // Moving panel-3 to the front keeps panel-3 mapped and remaps panel-1, panel-2 in order.
+    settings.setValue("panels", QStringList{"panel-3", "panel-1", "panel-2"});
+    settings.sync();
+    log.events.clear();
+    host.reload();
+    EXPECT(host.panels() == QList<Panel *>({p3, p1, p2}), "panels list matches new order");
+    EXPECT(log.events == QStringList({"hide:panel-1", "hide:panel-2", "show:panel-1", "show:panel-2"}),
+           "out-of-order panels unmapped before remapping in panels order");
+    EXPECT(p1 && p2 && p3 && clockW && qlW, "kept panels and applets survive remap");
+
+    // Inserting a new panel ahead of kept panels unmaps kept panels before showing them after it.
+    settings.setValue("panels", QStringList{"panel-4", "panel-3", "panel-1", "panel-2"});
+    settings.setValue("panel-4/position", "Right");
+    settings.sync();
+    log.events.clear();
+    host.reload();
+    EXPECT(host.panels().size() == 4 && host.panels().at(0)->id() == "panel-4", "new panel inserted first");
+    EXPECT(log.events == QStringList({"hide:panel-3", "hide:panel-1", "hide:panel-2",
+                                      "show:panel-3", "show:panel-1", "show:panel-2"}),
+           "kept panels remapped after new leading panel");
+
+    // Removing the leading panel leaves remaining panels mapped without churn.
+    settings.setValue("panels", QStringList{"panel-3", "panel-1", "panel-2"});
+    settings.sync();
+    log.events.clear();
+    host.reload();
+    EXPECT(log.events.isEmpty() && host.panels() == QList<Panel *>({p3, p1, p2}),
+           "removing panel keeps remaining panels mapped");
+
+    qApp->removeEventFilter(&log);
+    settings.clear();
+}
+
 void testLayout(const QTemporaryDir &home)
 {
     QSettings settings("Forest", "Panel");
@@ -892,6 +981,7 @@ int main(int argc, char **argv)
     EXPECT(shownApplets(*host.panels().first()) == 2, "reload skips duplicate single applets and missing plugins");
 
     testReload();
+    testCornerPriorityRemap();
     testLayout(home);
     testVertical();
     testThemes();

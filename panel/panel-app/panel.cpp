@@ -121,6 +121,15 @@ void Panel::apply_settings(const QSettings &settings, Qt::Edge edge){
     geometry_manager->update_geometry();
 }
 
+void Panel::unmap() {
+    context_menu->close();
+    geometry_manager->unmap();
+}
+
+void Panel::handle_screen_change() {
+    geometry_manager->handle_geometry_change();
+}
+
 void Panel::reload_stylesheet() {
     apply_scale(/*force_stylesheet=*/true);
     update_panel_size();

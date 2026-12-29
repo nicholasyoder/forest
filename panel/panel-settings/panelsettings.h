@@ -158,6 +158,7 @@ public:
 
 private:
     void load();
+    void save_order();
     void add_panel();
     void confirm_remove(int row);
     void remove_panel(const QString &id);
@@ -165,6 +166,8 @@ private:
     settings_page *page;
     ListWidget *list = nullptr;
     AppletDelegate *delegate = nullptr;
+    ReorderListener *reorder_listener = nullptr;
+    QLabel *note_label = nullptr;
     QPushButton *add_button = nullptr;
 };
 

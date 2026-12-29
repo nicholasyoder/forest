@@ -15,6 +15,7 @@
 #include "iconwatcher.h"
 #include "paneltooltip.h"
 #include "pluginloader.h"
+#include "screentracker.h"
 #include "topleveltracker.h"
 #include "xdgactivation.h"
 
@@ -30,6 +31,10 @@ void PanelHost::setupPlug(){
     connect(new IconWatcher(this), &IconWatcher::changed, app_index, &AppIndex::changed);
     XdgActivation::instance();
     new PanelTooltip(this);
+    auto *screens = new ScreenTracker(this);
+    connect(screens, &ScreenTracker::screens_replaced, this, &PanelHost::handle_screen_change);
+    connect(screens, &ScreenTracker::geometry_changed, this, &PanelHost::handle_screen_change);
+    connect(screens, &ScreenTracker::primary_changed, this, &PanelHost::handle_screen_change);
     qApp->installEventFilter(this);
 
     reload();
@@ -60,6 +65,7 @@ void PanelHost::reload(){
 
     // Everything unwanted goes first: an applet moving to another panel may own a D-Bus name.
     const QList<Panel *> old_panels = std::exchange(shown_panels, {});
+    QList<Panel *> old_kept;
     QHash<QString, Panel *> kept;
     for (Panel *panel : old_panels) {
         const auto match = std::find_if(wanted.cbegin(), wanted.cend(),
@@ -69,7 +75,28 @@ void PanelHost::reload(){
             continue;
         }
         panel->remove_all_except(match->items);
+        old_kept.append(panel);
         kept.insert(panel->id(), panel);
+    }
+
+    // Keep the longest prefix of wanted already mapped in oldest-first order; unmap
+    // the rest first so their recreated layer surfaces land after it in `panels` order.
+    QSet<QString> stay_mapped;
+    qsizetype old_idx = 0;
+    for (const Wanted &entry : std::as_const(wanted)) {
+        const Panel *panel = kept.value(entry.config.id);
+        if (!panel)
+            break;
+        while (old_idx < old_kept.size() && old_kept.at(old_idx) != panel)
+            ++old_idx;
+        if (old_idx >= old_kept.size())
+            break;
+        stay_mapped.insert(entry.config.id);
+        ++old_idx;
+    }
+    for (Panel *panel : std::as_const(old_kept)) {
+        if (!stay_mapped.contains(panel->id()))
+            panel->unmap();
     }
 
     for (const Wanted &entry : std::as_const(wanted)) {
@@ -126,6 +153,11 @@ QList<PanelItem> PanelHost::resolve_items(const QList<panelconfig::PluginEntry> 
 void PanelHost::reloadapplet(const QString &id){
     for (Panel *panel : std::as_const(shown_panels))
         panel->reload_applet(id);
+}
+
+void PanelHost::handle_screen_change(){
+    for (Panel *panel : std::as_const(shown_panels))
+        panel->handle_screen_change();
 }
 
 void PanelHost::reload_stylesheets(){
