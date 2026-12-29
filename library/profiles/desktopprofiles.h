@@ -9,6 +9,7 @@
 #include <QStringList>
 
 #include <functional>
+#include <limits>
 #include <optional>
 
 namespace desktopprofiles {
@@ -32,6 +33,7 @@ struct ProfileInfo {
     QString description;
     QString version;
     QString dirPath;
+    int order = std::numeric_limits<int>::max();
     bool builtin = false;
     bool isPrevious = false;
     bool isSnapshot = false;

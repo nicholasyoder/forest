@@ -12,12 +12,6 @@ Kept at bullet-list altitude deliberately: when a feature needs detailed notes
 ahead of implementation, put them in `docs/<topic>.md` and link from here
 rather than turning this file into a spec. Small fixes don't need a doc.
 
-## 0.17.0 — UI size & desktop profiles (with Biome 0.9.0)
-
-Desktop profiles ([design](ui-size-and-profiles.md#desktop-profiles)):
-
-- **Ready-made profiles.** A few starting points using existing settings.
-
 ## 0.18.0 — input settings, desktop widgets & hot corners (with Biome 0.10.0)
 
 - **Keyboard settings page.** Layouts, variants, XKB options (Caps/Compose),
@@ -40,6 +34,14 @@ Desktop profiles ([design](ui-size-and-profiles.md#desktop-profiles)):
 - **Closer ready-made profiles.** True centring of applets on a panel (stretchers
   only centre between equally long sides), and window buttons on the left (with
   Biome).
+- **Panel corner priority.** Let users reorder panels in Panel Settings to
+  choose which panel owns shared corners, remap kept panels in `panels` order on
+  reload, and iterate `layer.surfaces` oldest-first in Biome's
+  `arrange_layers()` (matching sway) so the first panel wins the corner instead
+  of the newest.
+- **Per-panel theme styles.** Let themes provide multiple panel styles (e.g. a
+  flat bar alongside a translucent or shelf-like dock) and let each panel pick a
+  style, with ready-made presets able to select a theme and per-panel styles.
 - **Wide applets on vertical panels.** Make the clock, graphs etc. narrower there, or
   limit an applet to horizontal panels through its metadata.
 - **Directory menu.** Panel plugin browsing a folder as cascading `QMenu`s.

@@ -412,7 +412,11 @@ target_include_directories(desktop_profiles_test PRIVATE
     ${CMAKE_SOURCE_DIR}/panel/panel-plugins/quicklaunch
     ${CMAKE_SOURCE_DIR}/system/system-settings
 )
-target_compile_definitions(desktop_profiles_test PRIVATE TEST_THEMES_DIR="${CMAKE_SOURCE_DIR}/usr/share/forest/themes")
+target_compile_definitions(desktop_profiles_test PRIVATE
+    TEST_THEMES_DIR="${CMAKE_SOURCE_DIR}/usr/share/forest/themes"
+    TEST_PROFILES_DIR="${CMAKE_SOURCE_DIR}/usr/share/forest/profiles"
+    FOREST_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
+)
 target_link_libraries(desktop_profiles_test PRIVATE
     profiles settings-widgets fstyleloader forestbus ForestTheme::ForestTheme Qt6::Widgets Qt6::DBus
 )

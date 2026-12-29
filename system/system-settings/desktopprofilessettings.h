@@ -7,6 +7,8 @@
 #include <QObject>
 #include <QString>
 
+#include <optional>
+
 #include "desktopprofiles.h"
 #include "listwidget.h"
 #include "settings_plugin_interface.h"
@@ -19,7 +21,8 @@ class DesktopProfilesSettings : public QObject
 {
     Q_OBJECT
 public:
-    explicit DesktopProfilesSettings(QObject *parent = nullptr);
+    explicit DesktopProfilesSettings(QObject *parent = nullptr,
+                                     std::optional<desktopprofiles::Paths> paths = std::nullopt);
 
     settings_page *get_settings_item() { return settings_item; }
 
@@ -33,10 +36,12 @@ private slots:
     void undo_last_switch();
 
 private:
+    desktopprofiles::Paths effective_paths() const;
     const desktopprofiles::ProfileInfo *find_profile(const QString &id) const;
     void apply_profile(const QString &id, bool show_undo);
     void refresh_ui();
 
+    std::optional<desktopprofiles::Paths> custom_paths;
     settings_page *settings_item = nullptr;
 
     ListWidget *preset_list = nullptr;

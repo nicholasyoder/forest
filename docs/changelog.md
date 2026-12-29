@@ -3,6 +3,7 @@ Changelog
 ============
 
 * Unreleased
+  - Ship six ready-made desktop layout presets (Default, Top Bar & Dock, Top Bar & Side Dock, Centered Bottom Bar, Classic Dual Panel, and Minimal) that switch panel layouts and taskbar behaviour without changing your theme or accent
   - Add Appearance → Presets to save selectable parts of the current look and panel layout, switch between saved presets with automatic "Previous setup" backup and undo, and upgrade older presets automatically
   - Add global UI size and text size controls (75%–250%) on Appearance → Theme, scaling panels, menus, popups, notifications, Forest windows, and Biome window decorations live
   - Add live per-panel size and text size controls (75%–250%) in Panel Settings

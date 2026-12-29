@@ -466,8 +466,9 @@ private:
     bool m_clickRadio = false;
 };
 
-DesktopProfilesSettings::DesktopProfilesSettings(QObject *parent)
-    : QObject(parent)
+DesktopProfilesSettings::DesktopProfilesSettings(QObject *parent,
+                                                 std::optional<desktopprofiles::Paths> paths)
+    : QObject(parent), custom_paths(std::move(paths))
 {
     settings_item = new settings_page(QStringLiteral("appearance/presets"));
     connect(settings_item, &settings_category::opened, this, &DesktopProfilesSettings::reload_profiles);
@@ -514,6 +515,11 @@ void DesktopProfilesSettings::reload_profiles()
     refresh_ui();
 }
 
+desktopprofiles::Paths DesktopProfilesSettings::effective_paths() const
+{
+    return custom_paths ? *custom_paths : desktopprofiles::Paths::standard();
+}
+
 const desktopprofiles::ProfileInfo *DesktopProfilesSettings::find_profile(const QString &id) const
 {
     for (const desktopprofiles::ProfileInfo &p : profiles) {
@@ -525,16 +531,17 @@ const desktopprofiles::ProfileInfo *DesktopProfilesSettings::find_profile(const 
 
 void DesktopProfilesSettings::refresh_ui()
 {
-    profiles = desktopprofiles::list();
-    active_id = desktopprofiles::activeProfileId();
+    const desktopprofiles::Paths paths = effective_paths();
+    profiles = desktopprofiles::list(paths);
+    active_id = desktopprofiles::activeProfileId(paths);
 
     const desktopprofiles::ProfileInfo *activeInfo = find_profile(active_id);
     if (!activeInfo && !active_id.isEmpty()) {
         active_id.clear();
-        desktopprofiles::setActiveProfileId(QString());
+        desktopprofiles::setActiveProfileId(QString(), paths);
     }
 
-    active_modified = activeInfo ? desktopprofiles::isModified(activeInfo->id) : false;
+    active_modified = activeInfo ? desktopprofiles::isModified(activeInfo->id, paths) : false;
     const bool showCurrentUnsaved = !activeInfo || active_modified;
     const bool canUpdate = activeInfo && active_modified && !activeInfo->builtin && !activeInfo->isPrevious;
 
@@ -649,14 +656,15 @@ void DesktopProfilesSettings::save_current_setup()
         opts.includeFonts = fontsCheck->isChecked();
         opts.includeWallpaper = wallpaperCheck->isChecked();
 
-        const QString id = desktopprofiles::generateId(name);
+        const desktopprofiles::Paths paths = effective_paths();
+        const QString id = desktopprofiles::generateId(name, paths);
         QString err;
-        if (!desktopprofiles::saveCurrent(id, opts, &err)) {
+        if (!desktopprofiles::saveCurrent(id, opts, &err, paths)) {
             QMessageBox::warning(dialog, tr("Save Preset"),
                                  tr("Could not save preset: %1").arg(err));
             return;
         }
-        desktopprofiles::setActiveProfileId(id);
+        desktopprofiles::setActiveProfileId(id, paths);
         dialog->accept();
         warning_label->hide();
         refresh_ui();
@@ -673,7 +681,7 @@ void DesktopProfilesSettings::update_active_profile()
         return;
 
     QString err;
-    if (!desktopprofiles::updateProfile(active_id, &err)) {
+    if (!desktopprofiles::updateProfile(active_id, &err, effective_paths())) {
         QMessageBox::warning(preset_list->window(), tr("Update Preset"),
                              tr("Could not update preset: %1").arg(err));
         settingsrow::flash(settingsrow::row_of(preset_list), "saved", "error", 3000);
@@ -696,7 +704,7 @@ void DesktopProfilesSettings::activate_profile(const QString &id)
 
 void DesktopProfilesSettings::apply_profile(const QString &id, bool show_undo)
 {
-    const desktopprofiles::ApplyResult result = desktopprofiles::applyFiles(id, /*savePrevious=*/true);
+    const desktopprofiles::ApplyResult result = desktopprofiles::applyFiles(id, /*savePrevious=*/true, effective_paths());
     if (!result.ok) {
         QMessageBox::warning(preset_list->window(), tr("Apply Preset"),
                              tr("Could not apply preset: %1").arg(result.error));
@@ -727,7 +735,7 @@ void DesktopProfilesSettings::apply_profile(const QString &id, bool show_undo)
 
 void DesktopProfilesSettings::undo_last_switch()
 {
-    if (!desktopprofiles::find(QLatin1String(desktopprofiles::kPreviousProfileId)))
+    if (!desktopprofiles::find(QLatin1String(desktopprofiles::kPreviousProfileId), effective_paths()))
         return;
     apply_profile(QLatin1String(desktopprofiles::kPreviousProfileId), /*show_undo=*/false);
 }
@@ -765,7 +773,7 @@ void DesktopProfilesSettings::rename_profile(const QString &id)
     connect(buttons, &QDialogButtonBox::rejected, dialog, &QDialog::reject);
     connect(buttons, &QDialogButtonBox::accepted, dialog, [this, dialog, targetId, nameEdit, descEdit] {
         QString err;
-        if (!desktopprofiles::renameProfile(targetId, nameEdit->text(), descEdit->text(), &err)) {
+        if (!desktopprofiles::renameProfile(targetId, nameEdit->text(), descEdit->text(), &err, effective_paths())) {
             QMessageBox::warning(dialog, tr("Rename Preset"),
                                  tr("Could not rename preset: %1").arg(err));
             return;
@@ -797,7 +805,7 @@ void DesktopProfilesSettings::delete_profile(const QString &id)
     box->setDefaultButton(box->addButton(tr("Delete"), QMessageBox::AcceptRole));
     connect(box, &QDialog::accepted, this, [this, targetId] {
         QString err;
-        if (!desktopprofiles::deleteProfile(targetId, &err)) {
+        if (!desktopprofiles::deleteProfile(targetId, &err, effective_paths())) {
             QMessageBox::warning(preset_list->window(), tr("Delete Preset"),
                                  tr("Could not delete preset: %1").arg(err));
             return;

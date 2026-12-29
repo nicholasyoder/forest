@@ -588,13 +588,16 @@ int main(int argc, char **argv)
 
     // 7. DesktopProfilesSettings (Appearance -> Presets) UI smoke test.
     {
-        writeFile(homeDir.filePath("cfg/Forest/Forest.conf"),
+        QTemporaryDir uiRoot;
+        EXPECT(uiRoot.isValid(), "ui temp dir valid");
+        const desktopprofiles::Paths uiPaths = makePaths(uiRoot);
+        writeFile(uiPaths.configDir + "/Forest.conf",
             "[General]\nversion=0.17.0\ntheme=Round-Dark\nicon_theme=Papirus-Dark\n");
-        writeFile(homeDir.filePath("cfg/Forest/Panel.conf"),
+        writeFile(uiPaths.configDir + "/Panel.conf",
             "[General]\npanels=panel-1\n\n[panel-1]\nposition=Bottom\n"
             "applets\\1\\name=clock\napplets\\1\\id=clock-1\napplets\\size=1\n");
 
-        DesktopProfilesSettings page;
+        DesktopProfilesSettings page(nullptr, uiPaths);
         EXPECT(page.get_settings_item()->path() == "appearance/presets", "settings page path is appearance/presets");
         page.get_settings_item()->notify_opened();
 
@@ -632,8 +635,9 @@ int main(int argc, char **argv)
         desktopprofiles::SaveOptions opts;
         opts.name = QStringLiteral("Work");
         opts.description = QStringLiteral("Dual-panel work setup");
-        EXPECT(desktopprofiles::saveCurrent(QStringLiteral("work"), opts), "save Work preset in live env");
-        desktopprofiles::setActiveProfileId(QStringLiteral("work"));
+        EXPECT(desktopprofiles::saveCurrent(QStringLiteral("work"), opts, nullptr, uiPaths),
+               "save Work preset in uiPaths");
+        desktopprofiles::setActiveProfileId(QStringLiteral("work"), uiPaths);
         page.get_settings_item()->notify_opened();
         EXPECT(presetList->count() == 1, "Current (unsaved) hidden when active preset matches");
         EXPECT(presetList->item(0)->text() == "Work", "Work preset listed");
@@ -644,7 +648,7 @@ int main(int argc, char **argv)
                && presetList->item(0)->data(Qt::UserRole + 6).toBool(),
                "user preset allows inline rename and delete");
 
-        QSettings liveForest(QStringLiteral("Forest"), QStringLiteral("Forest"));
+        QSettings liveForest(uiPaths.configDir + "/Forest.conf", QSettings::IniFormat);
         liveForest.setValue(QStringLiteral("theme"), QStringLiteral("Round-Light"));
         liveForest.sync();
         page.get_settings_item()->notify_opened();
@@ -658,6 +662,140 @@ int main(int argc, char **argv)
         EXPECT(presetList->item(1)->text() == "Work"
                && presetList->item(1)->checkState() == Qt::Unchecked,
                "modified Work preset unchecked");
+
+        // Verify full UI order: Current (unsaved), custom presets, built-in presets, Previous setup.
+        writeFile(uiPaths.systemProfilesDir + "/builtin-a/profile.conf",
+            "[Profile]\nname=Built-in A\norder=10\nversion=0.17.0\n");
+        writeFile(uiPaths.systemProfilesDir + "/builtin-a/Panel.conf",
+            "[General]\npanels=panel-1\n\n[panel-1]\nposition=Top\n"
+            "applets\\1\\name=clock\napplets\\1\\id=clock-1\napplets\\size=1\n");
+        EXPECT(desktopprofiles::applyFiles(QStringLiteral("builtin-a"), true, uiPaths).ok,
+               "apply builtin-a to create Previous setup");
+        liveForest.setValue(QStringLiteral("theme"), QStringLiteral("Circle-Dark"));
+        liveForest.sync();
+        // Force a modified state against builtin-a by moving the panel to Bottom.
+        writeFile(uiPaths.configDir + "/Panel.conf",
+            "[General]\npanels=panel-1\n\n[panel-1]\nposition=Bottom\n"
+            "applets\\1\\name=clock\napplets\\1\\id=clock-1\napplets\\size=1\n");
+        page.get_settings_item()->notify_opened();
+        EXPECT(presetList->count() == 4, "all four sections present");
+        EXPECT(presetList->item(0)->data(Qt::UserRole + 4).toBool(), "row 0 is Current (unsaved)");
+        EXPECT(presetList->item(1)->data(Qt::UserRole).toString() == "work", "row 1 is custom preset");
+        EXPECT(presetList->item(2)->data(Qt::UserRole).toString() == "builtin-a", "row 2 is built-in preset");
+        EXPECT(presetList->item(3)->data(Qt::UserRole).toString() == "previous", "row 3 is Previous setup");
+    }
+
+    // 8. Shipped ready-made profiles under usr/share/forest/profiles/.
+    {
+        QTemporaryDir sub;
+        EXPECT(sub.isValid(), "shipped profiles temp dir valid");
+        desktopprofiles::Paths p = makePaths(sub);
+        p.systemProfilesDir = QStringLiteral(TEST_PROFILES_DIR);
+
+        // Create stubs for every panel plugin in the source tree.
+        const QDir pluginsDir(QStringLiteral(FOREST_SOURCE_DIR "/panel/panel-plugins"));
+        const QStringList pluginNames = pluginsDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+        EXPECT(!pluginNames.isEmpty(), "panel plugin dirs found");
+        for (const QString &name : pluginNames)
+            createDummyApplet(p.appletDir, name);
+
+        const QList<desktopprofiles::ProfileInfo> shipped = desktopprofiles::list(p);
+        QStringList shippedIds;
+        for (const auto &info : shipped)
+            shippedIds.append(info.id);
+        const QStringList expectedIds = {
+            QStringLiteral("default"),
+            QStringLiteral("top-bar-and-dock"),
+            QStringLiteral("top-bar-and-side-dock"),
+            QStringLiteral("centered-bottom-bar"),
+            QStringLiteral("classic-dual-panel"),
+            QStringLiteral("minimal"),
+        };
+        EXPECT(shippedIds == expectedIds, "shipped ready-made profiles listed in expected order");
+
+        // Spot-check key layout traits of Dock and Side Dock presets.
+        {
+            QSettings dockPanel(QStringLiteral(TEST_PROFILES_DIR "/top-bar-and-dock/Panel.conf"), QSettings::IniFormat);
+            EXPECT(dockPanel.value("panel-2/autohide").toBool(), "Top Bar & Dock bottom dock autohides");
+
+            QSettings sidePanel(QStringLiteral(TEST_PROFILES_DIR "/top-bar-and-side-dock/Panel.conf"),
+                                QSettings::IniFormat);
+            const auto panels = panelconfig::readPanels(sidePanel);
+            EXPECT(panels.size() == 2 && panels[1].applets.size() == 3
+                   && panels[1].applets[0].name == "mainmenu"
+                   && panels[1].applets[1].name == "separator"
+                   && panels[1].applets[2].name == "taskbar",
+                   "Top Bar & Side Dock puts mainmenu + separator + taskbar at top of left dock");
+        }
+
+        // Verify metadata and layout-only scope.
+        for (const auto &info : shipped) {
+            EXPECT(info.builtin && !info.isSnapshot && !info.isPrevious, "shipped profile flags");
+            EXPECT(!info.name.isEmpty() && !info.description.isEmpty(), "shipped profile name and description");
+            EXPECT(info.includesPanels && info.panelCount >= 1, "shipped profile includes panels");
+            EXPECT(!info.includesTheme && !info.includesAccent && !info.includesIconTheme
+                   && !info.includesUiSize && !info.includesFonts && !info.includesWallpaper,
+                   "shipped profile is layout-only");
+
+            // Every panel edge is unique and every applet ID is unique within the profile.
+            QSettings panelConf(info.dirPath + QStringLiteral("/Panel.conf"), QSettings::IniFormat);
+            const QList<panelconfig::PanelEntry> panels = panelconfig::readPanels(panelConf);
+            EXPECT(panels.size() == info.panelCount, "shipped panel count matches");
+            QSet<int> usedEdges;
+            QSet<QString> usedIds;
+            for (const auto &panel : panels) {
+                EXPECT(panel.edge.has_value(), "shipped panel has edge");
+                EXPECT(!usedEdges.contains(int(*panel.edge)), "shipped panel edges unique");
+                usedEdges.insert(int(*panel.edge));
+                for (const auto &a : panel.applets) {
+                    EXPECT(!usedIds.contains(a.id), "shipped applet IDs unique");
+                    usedIds.insert(a.id);
+                }
+            }
+        }
+
+        // Verify "default" matches etc/forest/Panel.conf and etc/forest/Taskbar.conf.
+        {
+            QFile::copy(QStringLiteral(FOREST_SOURCE_DIR "/etc/forest/Panel.conf"),
+                        p.configDir + QStringLiteral("/Panel.conf"));
+            QFile::copy(QStringLiteral(FOREST_SOURCE_DIR "/etc/forest/Taskbar.conf"),
+                        p.configDir + QStringLiteral("/Taskbar.conf"));
+            EXPECT(!desktopprofiles::isModified(QStringLiteral("default"), p),
+                   "stock etc/forest Panel.conf + Taskbar.conf matches Default preset");
+        }
+
+        // Set up user appearance/pins/clock settings and apply every shipped profile in sequence.
+        writeFile(p.configDir + "/Forest.conf",
+            "[General]\nversion=0.17.0\ntheme=Circle-Light\naccent_color=#e62d42\n"
+            "icon_theme=Papirus-Light\nui_size=125\nui_text_size=110\n\n"
+            "[fonts]\nui_family=Inter\nui_size=11\n\n"
+            "[desktop]\nwallpapertype=SolidColor\nwallpapercolor=#ff223344\n");
+        writeFile(p.configDir + "/panel/clock-1.conf", "[General]\n12hour=false\nshowseconds=true\n");
+
+        for (const QString &id : expectedIds) {
+            const auto res = desktopprofiles::applyFiles(id, true, p);
+            EXPECT(res.ok, "apply shipped profile succeeded");
+            EXPECT(res.warnings.isEmpty(), "apply shipped profile had no warnings");
+            EXPECT(!res.themeOrScaleChanged && !res.iconThemeChanged
+                   && !res.fontsChanged && !res.wallpaperChanged,
+                   "layout-only shipped profile did not touch appearance");
+            EXPECT(!desktopprofiles::isModified(id, p), "shipped profile unmodified right after apply");
+
+            QSettings liveForest(p.configDir + "/Forest.conf", QSettings::IniFormat);
+            EXPECT(liveForest.value("theme").toString() == "Circle-Light", "theme preserved");
+            EXPECT(liveForest.value("accent_color").toString() == "#e62d42", "accent preserved");
+            EXPECT(liveForest.value("icon_theme").toString() == "Papirus-Light", "icon theme preserved");
+            EXPECT(liveForest.value("ui_size").toInt() == 125, "ui_size preserved");
+
+            QSettings liveTaskbar(p.configDir + "/Taskbar.conf", QSettings::IniFormat);
+            EXPECT(taskbarconfig::readPins(liveTaskbar)
+                   == QStringList({QStringLiteral("forest-settings.desktop"), QStringLiteral("qterminal.desktop")}),
+                   "taskbar pins preserved across shipped profile switches");
+
+            QSettings liveClock(p.configDir + "/panel/clock-1.conf", QSettings::IniFormat);
+            EXPECT(!liveClock.value("12hour", true).toBool() && liveClock.value("showseconds", false).toBool(),
+                   "user clock settings preserved across shipped profile switches");
+        }
     }
 
     return foresttest::finish("desktop_profiles");
