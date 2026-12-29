@@ -7,6 +7,13 @@
             "keywords": ["style", "colors", "colour", "accent", "highlight", "dark", "light", "look", "round", "circle", "icons", "icon", "undo", "ui", "size", "scale", "scaling", "text", "zoom"]
         },
         {
+            "path": "appearance/presets",
+            "name": "Presets",
+            "icon": "preferences-desktop-activities",
+            "order": -10,
+            "keywords": ["preset", "presets", "layout", "layouts", "profile", "profiles", "snapshot", "save", "switch", "panel", "panels", "theme", "appearance", "backup", "restore", "undo"]
+        },
+        {
             "path": "appearance/icons",
             "name": "Icons",
             "icon": "preferences-desktop-icons",

@@ -14,10 +14,8 @@ rather than turning this file into a spec. Small fixes don't need a doc.
 
 ## 0.17.0 — UI size & desktop profiles (with Biome 0.9.0)
 
-Desktop profiles ([design](ui-size-and-profiles.md#desktop-profiles)), in order:
+Desktop profiles ([design](ui-size-and-profiles.md#desktop-profiles)):
 
-- **Save and switch profiles.** Save the current look and panel layout, and switch
-  between saved ones, with undo. Includes upgrading older profiles.
 - **Ready-made profiles.** A few starting points using existing settings.
 
 ## 0.18.0 — input settings, desktop widgets & hot corners (with Biome 0.10.0)

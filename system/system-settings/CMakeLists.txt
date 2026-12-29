@@ -3,6 +3,7 @@ forest_add_settings_plugin(system-settings
         aboutpage.cpp
         cursorthemesettings.cpp
         xcursorparse.cpp
+        desktopprofilessettings.cpp
         diagnosticreport.cpp
         fontsettings.cpp
         forestthemesettings.cpp
@@ -21,6 +22,7 @@ forest_add_settings_plugin(system-settings
         aboutpage.h
         cursorthemesettings.h
         xcursorparse.h
+        desktopprofilessettings.h
         diagnosticreport.h
         fontsettings.h
         forestthemesettings.h
@@ -41,6 +43,7 @@ forest_add_settings_plugin(system-settings
         PkgConfig::XCURSOR
         PkgConfig::UDEV
         outputs
+        profiles
         fstyleloader
         mounts
         activation

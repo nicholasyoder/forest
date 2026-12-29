@@ -19,6 +19,7 @@ public:
     explicit quicklaunch(const PanelAppletContext &context, QWidget *parent = nullptr);
 
     QWidget *widget() override { return this; }
+    void reloadSettings() override { reloadlaunchers(); }
     void onPanelEdgeChanged(Qt::Edge edge, Qt::Orientation orientation) override;
     void populateContextMenu(QMenu *menu, QWidget *target) override;
     QWidget *contextMenuAnchor(QWidget *target) override;

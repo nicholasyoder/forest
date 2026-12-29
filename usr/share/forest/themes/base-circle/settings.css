@@ -7,10 +7,10 @@
     width: 16px;
 }
 
-#themeUndoBar {
+#undoBar {
     border-radius: 12px;
 }
 
-#themeUndoDismissButton {
+#undoDismissButton {
     border-radius: 11px;
 }

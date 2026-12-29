@@ -1,14 +1,7 @@
 add_executable(forest
     main.cpp
     forest.cpp
-    settings_upgrade_manager.cpp
     forest.h
-    settings_upgrade_manager.h
-)
-
-target_include_directories(forest PRIVATE
-    ${CMAKE_SOURCE_DIR}/panel/panel-library
-    ${CMAKE_SOURCE_DIR}/panel/panel-plugins/taskbar
 )
 
 target_link_libraries(forest PRIVATE
@@ -23,6 +16,7 @@ target_link_libraries(forest PRIVATE
     forestbus
     sessionenv
     appindex
+    settingsupgrade
 )
 
 install(TARGETS forest RUNTIME DESTINATION bin)

@@ -383,18 +383,18 @@
     font-size: 8pt;
 }
 
-#themeUndoBar {
+#undoBar {
     background: palette(base);
     border: 1px solid palette(mid);
     border-radius: 4px;
     margin-top: 6px;
 }
 
-#themeUndoLabel {
+#undoLabel {
     color: palette(text);
 }
 
-#themeUndoDismissButton {
+#undoDismissButton {
     background: transparent;
     border: 1px solid transparent;
     border-radius: 3px;
@@ -403,10 +403,15 @@
     min-height: 22px;
 }
 
-#themeUndoDismissButton:hover {
+#undoDismissButton:hover {
     border-color: palette(mid);
 }
 
-#themeUndoDismissButton:pressed {
+#undoDismissButton:pressed {
     background: palette(button);
+}
+
+#profileWarningLabel {
+    color: #c0392b;
+    margin-top: 4px;
 }

@@ -17,8 +17,7 @@ class QAbstractButton;
 class QCheckBox;
 class QLabel;
 class QPushButton;
-
-class ThemeUndoBar;
+class UndoBar;
 
 class ForestThemeSettings : public QObject
 {
@@ -71,7 +70,7 @@ private:
     QCheckBox *ui_auto_text_size = nullptr;
     SizeSlider *ui_text_size_slider = nullptr;
 
-    ThemeUndoBar *undo_bar = nullptr;
+    UndoBar *undo_bar = nullptr;
     UndoSnapshot undo_snapshot;
 };
 

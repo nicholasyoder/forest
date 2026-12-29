@@ -3,6 +3,7 @@ Changelog
 ============
 
 * Unreleased
+  - Add Appearance → Presets to save selectable parts of the current look and panel layout, switch between saved presets with automatic "Previous setup" backup and undo, and upgrade older presets automatically
   - Add global UI size and text size controls (75%–250%) on Appearance → Theme, scaling panels, menus, popups, notifications, Forest windows, and Biome window decorations live
   - Add live per-panel size and text size controls (75%–250%) in Panel Settings
   - Size vertical panels to the same baseline thickness as horizontal ones, growing any panel when an applet needs more room

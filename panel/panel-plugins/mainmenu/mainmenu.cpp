@@ -75,7 +75,7 @@ mainmenu::mainmenu(MainMenuFactory *factory, const PanelAppletContext &context, 
 {
     XdgActivation::instance(); // binds asynchronously; must be ready by the first launch
     cMenu = new contextmenu();
-    setIcon(QSettings("Forest", "Main Menu").value("menuicon", "org.forest.Forest").toString());
+    reloadSettings();
 
     loadUI();
     loadMenu();
@@ -93,6 +93,12 @@ mainmenu::~mainmenu(){
         m_factory->unregisterInstance(this);
     delete pBox;
     delete cMenu;
+}
+
+void mainmenu::reloadSettings(){
+    QSettings menuSettings(QStringLiteral("Forest"), QStringLiteral("Main Menu"));
+    menuSettings.sync();
+    setIcon(menuSettings.value(QStringLiteral("menuicon"), QStringLiteral("org.forest.Forest")).toString());
 }
 
 MainMenuFactory::~MainMenuFactory(){

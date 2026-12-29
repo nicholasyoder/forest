@@ -4,26 +4,21 @@
 #include "iconthemepair.h"
 
 #include <QAbstractButton>
-#include <QApplication>
 #include <QCheckBox>
-#include <QElapsedTimer>
 #include <QEvent>
-#include <QFrame>
 #include <QHBoxLayout>
-#include <QIcon>
 #include <QLabel>
 #include <QPainter>
 #include <QPushButton>
 #include <QSettings>
 #include <QSignalBlocker>
-#include <QTimer>
-#include <QToolButton>
 #include <algorithm>
 
-#include "forestbus.h"
 #include "fstyleloader.h"
 #include "settingsrow.h"
+#include "themeapply.h"
 #include "toolkitsync.h"
+#include "undobar.h"
 
 namespace {
 
@@ -44,8 +39,6 @@ constexpr AccentPreset kAccentPresets[] = {
     {"Slate",  "#6f8396"},
 };
 
-constexpr int kUndoDurationMs = 8000;
-constexpr int kUndoTickMs = 40;
 constexpr char kMatchIconThemeKey[] = "match_icon_theme";
 
 QColor themeDefaultAccent(const QString &themeName)
@@ -121,202 +114,6 @@ private:
 };
 
 } // namespace
-
-class ThemeUndoBar : public QFrame {
-    Q_OBJECT
-public:
-    explicit ThemeUndoBar(QWidget *parent = nullptr)
-        : QFrame(parent)
-    {
-        setObjectName(QStringLiteral("themeUndoBar"));
-        setAttribute(Qt::WA_Hover);
-
-        m_layout = new QHBoxLayout(this);
-        updateLayoutMetrics();
-
-        m_label = new QLabel(this);
-        m_label->setObjectName(QStringLiteral("themeUndoLabel"));
-        m_label->setWordWrap(true);
-        m_layout->addWidget(m_label, 1);
-
-        m_undoButton = new QPushButton(tr("&Undo"), this);
-        m_undoButton->setObjectName(QStringLiteral("themeUndoButton"));
-        m_undoButton->setCursor(Qt::PointingHandCursor);
-        m_undoButton->installEventFilter(this);
-        m_layout->addWidget(m_undoButton);
-
-        m_dismissButton = new QToolButton(this);
-        m_dismissButton->setObjectName(QStringLiteral("themeUndoDismissButton"));
-        m_dismissButton->setAutoRaise(true);
-        m_dismissButton->setCursor(Qt::PointingHandCursor);
-        m_dismissButton->setToolTip(tr("Dismiss"));
-        m_dismissButton->setAccessibleName(tr("Dismiss"));
-        m_dismissButton->installEventFilter(this);
-        updateDismissIcon();
-        m_layout->addWidget(m_dismissButton);
-
-        m_tickTimer = new QTimer(this);
-        m_tickTimer->setInterval(kUndoTickMs);
-        connect(m_tickTimer, &QTimer::timeout, this, &ThemeUndoBar::onTick);
-        connect(m_undoButton, &QPushButton::clicked, this, [this] {
-            dismiss();
-            emit undoRequested();
-        });
-        connect(m_dismissButton, &QToolButton::clicked, this, &ThemeUndoBar::dismiss);
-
-        hide();
-    }
-
-    void showMessage(const QString &text) {
-        m_label->setText(text);
-        m_remainingMs = kUndoDurationMs;
-        m_hovered = underMouse();
-        m_focusInside = hasChildFocus();
-        show();
-        m_stepTimer.start();
-        if (isPaused())
-            m_tickTimer->stop();
-        else
-            m_tickTimer->start();
-        update();
-    }
-
-    void dismiss() {
-        m_tickTimer->stop();
-        m_remainingMs = 0;
-        hide();
-    }
-
-signals:
-    void undoRequested();
-
-protected:
-    void enterEvent(QEnterEvent *event) override {
-        QFrame::enterEvent(event);
-        m_hovered = true;
-        updatePauseState();
-    }
-
-    void leaveEvent(QEvent *event) override {
-        QFrame::leaveEvent(event);
-        m_hovered = false;
-        updatePauseState();
-    }
-
-    void hideEvent(QHideEvent *event) override {
-        m_tickTimer->stop();
-        QFrame::hideEvent(event);
-    }
-
-    void changeEvent(QEvent *event) override {
-        QFrame::changeEvent(event);
-        if (event->type() == QEvent::StyleChange)
-            updateLayoutMetrics();
-        if (event->type() == QEvent::StyleChange || event->type() == QEvent::PaletteChange)
-            updateDismissIcon();
-    }
-
-    bool eventFilter(QObject *watched, QEvent *event) override {
-        if (watched == m_undoButton || watched == m_dismissButton) {
-            if (event->type() == QEvent::FocusIn || event->type() == QEvent::FocusOut) {
-                QTimer::singleShot(0, this, [this] {
-                    m_focusInside = hasChildFocus();
-                    updatePauseState();
-                });
-            }
-        }
-        return QFrame::eventFilter(watched, event);
-    }
-
-    void paintEvent(QPaintEvent *event) override {
-        QFrame::paintEvent(event);
-        if (m_remainingMs <= 0)
-            return;
-
-        QPainter p(this);
-        p.setRenderHint(QPainter::Antialiasing);
-
-        const qreal fraction = std::clamp(qreal(m_remainingMs) / qreal(kUndoDurationMs), 0.0, 1.0);
-        const qreal s = fstyleloader::uiScale();
-        const qreal inset = 10.0 * s;
-        const qreal barHeight = std::max<qreal>(2.0, 3.0 * s);
-        const qreal barRadius = barHeight / 2.0;
-        const QRectF track(inset, height() - barHeight - 2.0 * s, std::max<qreal>(0.0, width() - inset * 2.0), barHeight);
-        const QRectF fill(track.left(), track.top(), track.width() * fraction, track.height());
-
-        QColor trackColor = palette().color(QPalette::Mid);
-        trackColor.setAlpha(90);
-        p.setPen(Qt::NoPen);
-        p.setBrush(trackColor);
-        p.drawRoundedRect(track, barRadius, barRadius);
-
-        QColor barColor = palette().color(QPalette::Highlight);
-        barColor.setAlpha(isPaused() ? 130 : 230);
-        p.setBrush(barColor);
-        p.drawRoundedRect(fill, barRadius, barRadius);
-    }
-
-private:
-    bool isPaused() const { return m_hovered || m_focusInside; }
-
-    bool hasChildFocus() const {
-        QWidget *fw = QApplication::focusWidget();
-        return fw && (fw == this || isAncestorOf(fw));
-    }
-
-    void updateDismissIcon() {
-        const QIcon icon = QIcon::fromTheme(QStringLiteral("window-close"));
-        if (!icon.isNull()) {
-            m_dismissButton->setIcon(icon);
-            m_dismissButton->setText({});
-        } else {
-            m_dismissButton->setIcon({});
-            m_dismissButton->setText(QStringLiteral("×"));
-        }
-    }
-
-    void updatePauseState() {
-        if (!isVisible() || m_remainingMs <= 0)
-            return;
-        if (isPaused()) {
-            if (m_tickTimer->isActive()) {
-                m_remainingMs = std::max(1, m_remainingMs - static_cast<int>(m_stepTimer.elapsed()));
-                m_tickTimer->stop();
-            }
-        } else if (!m_tickTimer->isActive()) {
-            m_stepTimer.restart();
-            m_tickTimer->start();
-        }
-        update();
-    }
-
-    void onTick() {
-        m_remainingMs -= static_cast<int>(m_stepTimer.restart());
-        if (m_remainingMs <= 0) {
-            dismiss();
-            return;
-        }
-        update();
-    }
-
-    void updateLayoutMetrics() {
-        if (!m_layout)
-            return;
-        m_layout->setContentsMargins(fstyleloader::scalePx(12), fstyleloader::scalePx(8),
-                                     fstyleloader::scalePx(10), fstyleloader::scalePx(11));
-        m_layout->setSpacing(fstyleloader::scalePx(8));
-    }
-
-    QHBoxLayout *m_layout = nullptr;
-    QLabel *m_label = nullptr;
-    QPushButton *m_undoButton = nullptr;
-    QToolButton *m_dismissButton = nullptr;
-    QTimer *m_tickTimer = nullptr;
-    QElapsedTimer m_stepTimer;
-    int m_remainingMs = 0;
-    bool m_hovered = false;
-    bool m_focusInside = false;
-};
 
 ForestThemeSettings::ForestThemeSettings()
 {
@@ -437,8 +234,8 @@ ForestThemeSettings::ForestThemeSettings()
     size_note->setWordWrap(true);
     settings_item->add_child(new settings_widget("", "", size_note, true));
 
-    undo_bar = new ThemeUndoBar;
-    connect(undo_bar, &ThemeUndoBar::undoRequested, this, &ForestThemeSettings::undo_last_change);
+    undo_bar = new UndoBar;
+    connect(undo_bar, &UndoBar::undoRequested, this, &ForestThemeSettings::undo_last_change);
     settings_item->add_child(new settings_widget("", "", undo_bar, true));
 
     sync_ui_size_ui();
@@ -674,27 +471,12 @@ void ForestThemeSettings::apply_ui_size(bool apply_self, QWidget *flash_row)
         settings, QLatin1String(foresttheme::kUiSizeKey));
     const std::optional<int> storedText = foresttheme::readUiSizePercent(
         settings, QLatin1String(foresttheme::kUiTextSizeKey));
-    const foresttheme::UiScale scale = foresttheme::readUiScale(settings);
-
-    // Biome watches its config and rescales decorations, menus, and switcher live.
-    QSettings biome_settings(QStringLiteral("Biome"), QStringLiteral("Biome"));
-    if (scale.uiPercent == foresttheme::kDefaultUiSize)
-        biome_settings.remove(QStringLiteral("Theme/scale"));
-    else
-        biome_settings.setValue(QStringLiteral("Theme/scale"), scale.uiScale());
-    if (!storedText)
-        biome_settings.remove(QStringLiteral("Theme/text_scale"));
-    else
-        biome_settings.setValue(QStringLiteral("Theme/text_scale"), scale.textScale());
-    biome_settings.sync();
 
     reset_ui_size_button->setEnabled(
         (storedUi && *storedUi != foresttheme::kDefaultUiSize) || storedText.has_value());
 
-    forestbus::callAsync(forestbus::shell, QStringLiteral("loadstylesheet"));
     // Defer rescaling our own window until commit so dragging the slider doesn't move it under the cursor.
-    if (apply_self)
-        fstyleloader::apply(QStringLiteral("settings"));
+    themeapply::applyUiSize(apply_self);
     if (flash_row)
         settingsrow::flash(settingsrow::row_of(flash_row), "saved", ok ? "true" : "error", ok ? 1000 : 3000);
 }
@@ -724,23 +506,7 @@ void ForestThemeSettings::sync_ui_size_ui()
 
 void ForestThemeSettings::apply_theme_and_accent()
 {
-    QSettings settings(QStringLiteral("Forest"), QStringLiteral("Forest"));
-    const QString theme = settings.value(QStringLiteral("theme"), foresttheme::defaultTheme()).toString();
-    const QColor accent(settings.value(QStringLiteral("accent_color")).toString());
-
-    // Biome watches its config and restyles decorations/highlights live.
-    QSettings biome_settings(QStringLiteral("Biome"), QStringLiteral("Biome"));
-    biome_settings.setValue(QStringLiteral("Theme/name"), theme);
-    if (accent.isValid())
-        biome_settings.setValue(QStringLiteral("Theme/accent"), accent.name(QColor::HexRgb));
-    else
-        biome_settings.remove(QStringLiteral("Theme/accent"));
-    biome_settings.sync();
-
-    toolkitsync::applyTheme(theme, accent);
-
-    forestbus::callAsync(forestbus::shell, QStringLiteral("loadstylesheet"));
-    fstyleloader::apply(QStringLiteral("settings")); // this page runs inside forest-settings
+    themeapply::applyThemeAndAccent(/*applySelf=*/true);
     sync_theme_list();
     sync_accent_ui();
     sync_icon_pairing_ui();
@@ -805,5 +571,3 @@ void ForestThemeSettings::sync_icon_pairing_ui()
             tr("No matching dark/light icon variant installed for %1").arg(currentIcon));
     }
 }
-
-#include "forestthemesettings.moc"

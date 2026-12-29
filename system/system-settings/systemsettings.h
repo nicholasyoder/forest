@@ -7,6 +7,7 @@
 
 #include "aboutpage.h"
 #include "hardwarepage.h"
+#include "desktopprofilessettings.h"
 #include "forestthemesettings.h"
 #include "fontsettings.h"
 #include "iconthemesettings.h"
@@ -32,6 +33,7 @@ private:
     HardwarePage *hardware_page = nullptr;
     MountsPage *mounts_page = nullptr;
     CursorThemeSettings *cursor_theme_settings = nullptr;
+    DesktopProfilesSettings *desktop_profiles_settings = nullptr;
     ForestThemeSettings *forest_theme_settings = nullptr;
     FontSettings *font_settings = nullptr;
     IconThemeSettings *icon_theme_settings = nullptr;
