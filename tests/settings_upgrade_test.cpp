@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: LGPL-3.0-or-later
 
 #include "test.h"
-#include "forest/settings_upgrade_manager.h"
+#include "settings_upgrade_manager.h"
 #include "appusage.h"
 #include "hotkeyconfig.h"
 #include "panel/panel-library/panelconfig.h"
@@ -549,6 +549,37 @@ int main(int argc, char **argv) {
         custom.sync();
         EXPECT(custom.value("desktop/wallpaper").toString() == "/home/user/custom.jpg",
                "custom wallpaper untouched by 0.17.0 upgrade");
+    }
+
+    // 13. Non-live directory upgrade (used for desktop profiles) stays isolated and skips absent files.
+    {
+        QTemporaryDir isolated;
+        EXPECT(isolated.isValid(), "isolated temp dir valid");
+        const QString dir = isolated.path();
+
+        writeFile(dir + "/Forest.conf",
+            "[General]\nversion=0.11.0\ntheme=Round-Dark\n\n"
+            "[desktop]\nwallpaper=/usr/share/wallpapers/forest/forest.jpg\nimagemode=2\n");
+        writeFile(dir + "/Panel.conf",
+            "[General]\nposition=Top\n\n[plugins]\n"
+            "plug-0001\\path=/usr/lib/forest/panel/libclock.so\nplug-0001\\enabled=true\n");
+        writeFile(dir + "/Clock.conf", "[General]\nformat=HH:mm\n");
+
+        SettingsUpgradeManager mgr(nullptr, QString(), dir);
+        mgr.upgrade_to_version(QStringLiteral("0.17.0"));
+
+        QSettings upgraded(dir + "/Forest.conf", QSettings::IniFormat);
+        EXPECT(upgraded.value("version").toString() == "0.17.0", "isolated version bumped");
+        EXPECT(upgraded.value("desktop/wallpaper").toString() == "/usr/share/wallpapers/forest/forest.svg",
+               "isolated wallpaper upgraded");
+        EXPECT(upgraded.value("desktop/imagemode").toString() == "Stretch", "isolated imagemode upgraded");
+        EXPECT(!upgraded.contains("hotkeys/size"), "non-live upgrade did not synthesize hotkeys");
+        EXPECT(!QFileInfo::exists(dir + "/Session.conf"), "absent Session.conf not created");
+        EXPECT(!QFileInfo::exists(dir + "/Volume Manager.conf"), "absent Volume Manager.conf not created");
+        EXPECT(QFileInfo::exists(dir + "/panel/clock-1.conf"), "Clock.conf migrated inside isolated dir");
+        QSettings liveForest("Forest", "Forest");
+        EXPECT(liveForest.value("desktop/wallpaper").toString() == "/home/user/custom.jpg",
+               "live config untouched by isolated directory upgrade");
     }
 
     return foresttest::finish("settings_upgrade");

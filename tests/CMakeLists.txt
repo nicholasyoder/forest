@@ -255,8 +255,6 @@ add_test(NAME unit.record_lists COMMAND record_lists_test)
 
 add_executable(settings_upgrade_test
     settings_upgrade_test.cpp
-    ${CMAKE_SOURCE_DIR}/forest/settings_upgrade_manager.cpp
-    ${CMAKE_SOURCE_DIR}/forest/settings_upgrade_manager.h
 )
 target_include_directories(settings_upgrade_test PRIVATE
     ${CMAKE_SOURCE_DIR}
@@ -264,7 +262,7 @@ target_include_directories(settings_upgrade_test PRIVATE
     ${CMAKE_SOURCE_DIR}/panel/panel-plugins/taskbar
 )
 target_compile_definitions(settings_upgrade_test PRIVATE FOREST_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
-target_link_libraries(settings_upgrade_test PRIVATE appindex hotkeyconfig forestbus sessionconfig Qt6::Core)
+target_link_libraries(settings_upgrade_test PRIVATE settingsupgrade appindex hotkeyconfig forestbus sessionconfig Qt6::Core)
 add_test(NAME unit.settings_upgrade COMMAND settings_upgrade_test)
 
 add_executable(panel_anchor_test panel_anchor_test.cpp)
@@ -396,10 +394,30 @@ target_include_directories(ui_size_test PRIVATE
 )
 target_compile_definitions(ui_size_test PRIVATE TEST_THEMES_DIR="${CMAKE_SOURCE_DIR}/usr/share/forest/themes")
 target_link_libraries(ui_size_test PRIVATE
-    settings-widgets fstyleloader forestbus ForestTheme::ForestTheme Qt6::Widgets Qt6::DBus
+    settings-widgets profiles fstyleloader forestbus ForestTheme::ForestTheme Qt6::Widgets Qt6::DBus
 )
 add_test(NAME unit.ui_size COMMAND ui_size_test)
 set_tests_properties(unit.ui_size PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
+
+add_executable(desktop_profiles_test
+    desktop_profiles_test.cpp
+    ${CMAKE_SOURCE_DIR}/system/system-settings/desktopprofilessettings.cpp
+    ${CMAKE_SOURCE_DIR}/system/system-settings/desktopprofilessettings.h
+)
+target_include_directories(desktop_profiles_test PRIVATE
+    ${CMAKE_SOURCE_DIR}
+    ${CMAKE_SOURCE_DIR}/desktop
+    ${CMAKE_SOURCE_DIR}/panel/panel-library
+    ${CMAKE_SOURCE_DIR}/panel/panel-plugins/taskbar
+    ${CMAKE_SOURCE_DIR}/panel/panel-plugins/quicklaunch
+    ${CMAKE_SOURCE_DIR}/system/system-settings
+)
+target_compile_definitions(desktop_profiles_test PRIVATE TEST_THEMES_DIR="${CMAKE_SOURCE_DIR}/usr/share/forest/themes")
+target_link_libraries(desktop_profiles_test PRIVATE
+    profiles settings-widgets fstyleloader forestbus ForestTheme::ForestTheme Qt6::Widgets Qt6::DBus
+)
+add_test(NAME unit.desktop_profiles COMMAND desktop_profiles_test)
+set_tests_properties(unit.desktop_profiles PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 60)
 
 add_subdirectory(fuzz)
 

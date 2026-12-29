@@ -37,7 +37,7 @@ GitHub releases.
    config files, themes, libraries, subpackages, dependencies added or dropped.
 7. **Settings upgrades.** If defaults in `etc/forest/*.conf` changed meaning
    (renamed keys, changed shipped hotkey actions, moved paths), add an upgrade
-   function in `forest/settings_upgrade_manager.cpp` and register it in the map.
+   function in `library/settingsupgrade/settings_upgrade_manager.cpp` and register it in the map.
 
 ## Biome
 

@@ -27,7 +27,7 @@ dependencies first:
 - **Hotkey & D-Bus action codec (`library/hotkeyconfig/`):**
   `parseDBusAction()` / `formatDBusAction()` round-trips (including `=` inside
   `arg`), `sameTarget()`, `takesActivationToken()`.
-- **Settings migrations (`forest/settings_upgrade_manager.cpp`):**
+- **Settings migrations (`library/settingsupgrade/settings_upgrade_manager.cpp`):**
   run against fixture `QSettings` files from v0.7.9 through v0.13.0 in
   `QTemporaryDir` to guarantee idempotency and no user-config clobbering.
 - **File operations (`library/fileops/filejob.cpp`):**

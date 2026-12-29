@@ -26,6 +26,7 @@ public:
     ~mainmenu() override;
 
     QWidget *widget() override { return this; }
+    void reloadSettings() override;
 
     bool isMenuVisible() const { return pBox && pBox->isVisible(); }
     void showmenu(const QString &activationToken = QString());

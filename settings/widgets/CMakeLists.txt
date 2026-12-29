@@ -9,6 +9,8 @@ add_library(settings-widgets STATIC
     settingsrow.h
     sizeslider.cpp
     sizeslider.h
+    undobar.cpp
+    undobar.h
     wallpapereditor.cpp
     wallpapereditor.h
 )
