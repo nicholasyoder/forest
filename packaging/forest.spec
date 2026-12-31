@@ -1,5 +1,5 @@
 Name:           forest
-Version:        0.16.0
+Version:        0.17.0
 Release:        1%{?dist}
 Summary:        Lightweight Qt-based desktop environment
 
@@ -30,7 +30,7 @@ BuildRequires:  pkgconfig(gio-2.0)
 BuildRequires:  python3
 BuildRequires:  dbus-daemon
 
-Requires:       biome >= 0.8.0
+Requires:       biome >= 0.9.0
 Requires:       python3
 Requires:       xdg-desktop-portal
 Requires:       xdg-desktop-portal-gtk
@@ -63,7 +63,7 @@ to encounter partially implemented features.
 Summary:        greetd greeter using the Forest theme system
 Requires:       %{name} = %{version}-%{release}
 Requires:       greetd
-Requires:       biome >= 0.8.0
+Requires:       biome >= 0.9.0
 Recommends:     xorg-x11-xinit
 Recommends:     xorg-x11-server-Xorg
 
@@ -164,6 +164,16 @@ install -pm 0644 man/*.1 %{buildroot}%{_mandir}/man1/
 %{_mandir}/man1/forest-greeter.1*
 
 %changelog
+* Thu Dec 31 2026 Nicholas Yoder <nicholasyoder@proton.me> - 0.17.0-1
+- Let users drag to reorder panels in Panel Settings to choose which panel owns shared screen corners, remapping panels live on reload
+- Ship six ready-made desktop layout presets (Default, Top Bar & Dock, Top Bar & Side Dock, Centered Bottom Bar, Classic Dual Panel, and Minimal) that switch panel layouts and taskbar behaviour without changing your theme or accent
+- Add Appearance → Presets to save selectable parts of the current look and panel layout, switch between saved presets with automatic "Previous setup" backup and undo, and upgrade older presets automatically
+- Add global UI size and text size controls (75%%–250%%) on Appearance → Theme, scaling panels, menus, popups, notifications, Forest windows, and Biome window decorations live
+- Add live per-panel size and text size controls (75%%–250%%) in Panel Settings
+- Size vertical panels to the same baseline thickness as horizontal ones, growing any panel when an applet needs more room
+- Replace the default wallpaper with a built-in abstract SVG (`forest.svg`) and render SVG wallpapers in 16-bit with dithering to eliminate dark-gradient banding
+- Add window shadows to all themes, lighter in the light ones (needs Biome 0.9.0)
+
 * Thu Dec 24 2026 Nicholas Yoder <nicholasyoder@proton.me> - 0.16.0-1
 - Support multiple instances of panel applets (including separators) with an Add/Remove applet picker in Panel Settings, applet names in `Panel.conf`, host-owned panel context menus, and per-panel popup anchoring
 - Give each Clock, Quick Launch, Sensor Monitor and CPU, memory, GPU and VRAM monitor its own settings and settings page, and allow only one of each other applet except the Desktop Switcher; launchers are now added to Quick Launch only by dragging

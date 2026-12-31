@@ -2,7 +2,7 @@
 Changelog
 ============
 
-* Unreleased
+* Release 0.17.0 - 2026-12-31
   - Let users drag to reorder panels in Panel Settings to choose which panel owns shared screen corners, remapping panels live on reload
   - Ship six ready-made desktop layout presets (Default, Top Bar & Dock, Top Bar & Side Dock, Centered Bottom Bar, Classic Dual Panel, and Minimal) that switch panel layouts and taskbar behaviour without changing your theme or accent
   - Add Appearance → Presets to save selectable parts of the current look and panel layout, switch between saved presets with automatic "Previous setup" backup and undo, and upgrade older presets automatically
@@ -10,7 +10,7 @@ Changelog
   - Add live per-panel size and text size controls (75%–250%) in Panel Settings
   - Size vertical panels to the same baseline thickness as horizontal ones, growing any panel when an applet needs more room
   - Replace the default wallpaper with a built-in abstract SVG (`forest.svg`) and render SVG wallpapers in 16-bit with dithering to eliminate dark-gradient banding
-  - Add window shadows to all themes, lighter in the light ones (needs a Biome version with shadow support)
+  - Add window shadows to all themes, lighter in the light ones (needs Biome 0.9.0)
 
 * Release 0.16.0 - 2026-12-24
   - Support multiple instances of panel applets (including separators) with an Add/Remove applet picker in Panel Settings, applet names in `Panel.conf`, host-owned panel context menus, and per-panel popup anchoring
